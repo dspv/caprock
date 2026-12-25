@@ -1,8 +1,12 @@
 # Caprock
 
-### All your coding agents in one app.
+<a id="all-your-coding-agents-in-one-app"></a>
 
-See which agent is waiting for you, what each project costs, and how close you are to your plan limit.
+### All your coding agents in one window.
+
+Run them side by side, see which one is waiting for you, and answer from the app or your phone.
+Use your other computers from the same window, and hand work from one session to another.
+Sessions you start in your own terminal show up too.
 
 Works with **Claude Code, Codex, OpenCode, Gemini CLI, Cursor** and [more](docs/agents.md).
 Free and open source, for macOS, Windows and Linux. No Caprock account and no telemetry.
@@ -66,16 +70,12 @@ Have a work and a personal account? Use both, and pick one for each new session.
 </picture>
 
 <a id="nothing-waits-on-you-unseen"></a>
-<a id="open-it-on-your-phone"></a>
-<a id="from-anywhere-through-an-encrypted-relay"></a>
 
 ## See who is waiting for you
 
-Agents that need your answer come first. For sessions you start in Caprock, answer Yes or No in the app,
-from a notification, from the Mac menu bar or on your phone.
-
-To connect your phone, scan a QR code. It works from anywhere, and the connection is end-to-end encrypted.
-[Set up your phone](docs/phone.md)
+Agents that need your answer come first. For Claude Code sessions you start in Caprock, answer Yes or No
+in the app, from a notification, from the Mac menu bar or on your phone.
+Other agents ask in their own terminal tab, and you answer there.
 
 <p>
   <picture>
@@ -89,18 +89,38 @@ To connect your phone, scan a QR code. It works from anywhere, and the connectio
   </picture>
 </p>
 
-<a id="what-each-repository-costs-and-how-close-the-limit-is"></a>
+<a id="open-it-on-your-phone"></a>
+<a id="from-anywhere-through-an-encrypted-relay"></a>
 
-## Know your costs and limits
+## Use your other computers and your phone
 
-See what each project costs. Get a warning before you reach your Claude or Codex plan limit.
+Run agents on a Mac mini, a Windows PC or a server, and work with them from your laptop.
+Type a short code once to link two computers. Then pick the computer when you start an agent.
+You see its terminal, type into it and answer it from here. [Link a computer](docs/machines.md)
 
-Costs are estimates at API list prices, not a bill. [How costs are counted](docs/agents.md#opencode-codex-and-deepseek-harness)
+To connect your phone, scan a QR code. Start an agent, reply to it or stop it from the phone's browser
+or the [iPhone app](https://apps.apple.com/app/caprock/id6827747312). [Set up your phone](docs/phone.md)
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/readme/limits-light.webp">
-  <img alt="Plan limits: Claude's 5-hour window at 85% with the time it will run out, the weekly window at 72%, Codex's weekly window at 8%, and a note suggesting Codex until Claude resets" src="docs/readme/limits.webp" width="760">
-</picture>
+Both work from anywhere, and the connection is end-to-end encrypted. Linking computers is free.
+
+## Hand work from one session to another
+
+Ask an agent to pass a task to another session. Caprock shows you the whole task first.
+The other session gets it after you approve, on the computer or on your phone.
+[How a hand-over works](docs/mcp.md#the-tools)
+
+- **Sessions in one repository see each other.** They can leave each other messages, even on different accounts.
+- **Continue in another agent.** Start a new session in the agent you choose, with a summary you read first.
+- **Say which agent does what.** Give a project one task. The lead agent does its part and starts the others for theirs.
+
+## 2nd Brain: the next agent knows what the last one decided
+
+2nd Brain keeps the decisions and findings from your sessions, each linked to the moment it came from.
+New Claude Code sessions start with the ones for that repository. Codex and other agents can search them.
+
+You can add notes by hand. Or say yes once, and your own `claude` reads finished sessions, up to a daily limit
+you choose. Linked computers share one 2nd Brain. You can bring your [Obsidian notes](docs/obsidian.md) too.
+[More about 2nd Brain](docs/app.md#2nd-brain)
 
 <a id="every-pull-request-from-agent-to-release"></a>
 
@@ -112,6 +132,20 @@ You can also commit and push without leaving the app.
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/pipeline-light.webp">
   <img alt="The Pipeline: what needs a fix, merges a day and agent spend over 14 days above; below, the next release with each open pull request's progress, its CI state per OS, what the agents spent on it and its age" src="docs/readme/pipeline.webp">
+</picture>
+
+<a id="what-each-repository-costs-and-how-close-the-limit-is"></a>
+
+## Know your costs and limits
+
+See how much of your Claude and Codex plans is left, and get a warning before you reach a limit.
+See what each project costs.
+
+Costs are estimates at API list prices, not a bill. [How costs are counted](docs/agents.md#opencode-codex-and-deepseek-harness)
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/limits-light.webp">
+  <img alt="Plan limits: Claude's 5-hour window at 85% with the time it will run out, the weekly window at 72%, Codex's weekly window at 8%, and a note suggesting Codex until Claude resets" src="docs/readme/limits.webp" width="760">
 </picture>
 
 <a id="and-the-rest"></a>
@@ -126,11 +160,10 @@ You can also commit and push without leaving the app.
 ## More you can do
 
 - **[Find any past answer](docs/overview.md#and-the-rest).** Search what your agents wrote, even after Claude Code's 30-day cleanup deletes the transcript.
-- **[Keep what matters](docs/obsidian.md).** Save decisions in 2nd Brain. Bring your Obsidian notes too.
 - **[Let agents look things up](docs/command-line.md#ask-caprock-from-your-agents).** They can read past sessions, costs and CI through MCP.
-- **[Stop at a limit](docs/costs.md#spend-controls-gemini-and-the-weekly-report).** Caprock can pause its Claude Code sessions before your plan runs out, and resume them after the reset.
+- **[Let someone watch a session](docs/share-live.md).** Send a link. They watch in a browser, read-only, with no install or account.
 - **[Talk to agents from Telegram](docs/telegram.md).** Get a message when Claude Code needs you, and reply to it.
-- **[Use your other computers](docs/machines.md).** Run agents on a Mac mini and work with them from your laptop.
+- **[Stop at a limit](docs/costs.md#spend-controls-gemini-and-the-weekly-report).** Caprock can pause its Claude Code sessions before your plan runs out, and resume them after the reset.
 - **[Run tasks unattended](docs/tasks.md).** A task is done only when your own tests pass. Off by default.
 - **[Catch agents that go in circles](docs/overview.md#and-the-rest).** Get an alert when one repeats the same call.
 - **[Export your data](docs/command-line.md#take-the-record-out).** Get every session as CSV, TSV or JSON.
@@ -152,8 +185,11 @@ Do not share it. [What is stored](docs/overview.md#what-it-is)
 
 ## For teams
 
-[Caprock Teams](https://caprock.dev/?ref=gh-team) shows your whole team's agents on one screen, on a server your team runs.
-Free for up to 5 developers.
+[Caprock Teams](https://caprock.dev/?ref=gh-team) shows what each merged pull request cost, across every agent
+and every way the company pays: API keys, seats, Bedrock or Vertex.
+It adds up the computers where Caprock is installed, on a server your team runs. Prompts and code stay on the laptops.
+Costs are estimates at API list prices, not a bill. Free for up to 5 developers.
+
 If you have a question about your team's agents, write to me, Caprock's developer, at
 [hi@caprock.dev](mailto:hi@caprock.dev?subject=Caprock%20readme%20question)
 with the subject `Caprock readme question`, and you get an answer by email.
@@ -211,16 +247,18 @@ Everything about Caprock, section by section. Open what you need.
 <details>
 <summary><b>Caprock in one paragraph</b></summary>
 
-**See every coding agent you run, wherever it runs: who is waiting on you, who is stuck, how close the limit is, and every pull request to release with what it cost.**
+**All your coding agents in one window: every agent, every subscription, every computer.**
 
-> **TL;DR:** Caprock is a free, open-source desktop app that brings Claude Code, Codex, OpenCode and Gemini CLI sessions
-> on your machine in one place: who is waiting on you, what each repo costs, and how close the limit is.
-> For developers who run several coding agents at once. Install: `brew install --cask dspv/tap/caprock-app`
-> (Windows and Linux downloads are below). Your session data stays on your computer by default. No Caprock account or telemetry.
+> **TL;DR:** Caprock is a free, open-source desktop app that puts your Claude Code, Codex, OpenCode, Gemini CLI and Cursor
+> sessions in one window, on this computer and on the others you link. See who is waiting on you, answer from your phone,
+> and hand work from one session to another. For developers who run several coding agents at once.
+> Install: `brew install --cask dspv/tap/caprock-app` (Windows and Linux downloads are below).
+> Your session data stays on your computer by default. No Caprock account or telemetry.
 
-Caprock is a free, open-source (Apache-2.0) desktop app for macOS, Windows and Linux that runs and tracks
-Claude Code, Codex, OpenCode and Gemini CLI sessions on your machine in one place: agents side by side in tabs,
-spend per repo against your plan limits, a searchable history of every session, and your agents from your phone.
+Caprock is a free, open-source (Apache-2.0) desktop app for macOS, Windows and Linux. It runs your agents side by side
+in tabs and shows the sessions you start in your own terminal. It keeps a searchable history of every session, and 2nd Brain,
+the decisions and findings your next agent can look up. It also shows each plan's limit and what each repository
+and pull request cost, estimated at API list prices.
 Optional services and integrations connect when you use them; see [what leaves the machine](SECURITY.md#what-leaves-the-machine).
 
 ```bash
@@ -242,7 +280,7 @@ Other downloads: [macOS .dmg](https://github.com/dspv/caprock/releases/latest/do
 [.rpm](https://github.com/dspv/caprock/releases/latest/download/Caprock-Linux.rpm) ·
 [the daemon on its own](docs/install.md#install)
 
-Running agents on several machines for a team? [Caprock Teams](https://caprock.dev/?ref=gh-team) puts them all on one screen, on a server in your own network.
+Paying for a team's agents? [Caprock Teams](https://caprock.dev/?ref=gh-team) shows what each merged pull request cost, across every agent and every way the company pays, on a server your team runs.
 
 Built in the open: releases and merged pull requests per month since the first commit
 ([where Caprock stands, in full](.ai/29-milestone-2026-12.md)).
@@ -261,6 +299,27 @@ runs every check on your machine and opens the pull request;
 </details>
 
 <details>
+<summary><b>Every agent in a real terminal tab</b></summary>
+
+Claude Code, Codex, OpenCode and Gemini CLI in tabs and split panes, per
+project and per git worktree, with a shell beside them. The sessions you start
+in your own terminal show up too. Keep a work and a personal Claude Code or
+Codex account side by side and pick which one each new session runs on. You can
+keep as many sign-ins as you use, for free.
+
+</details>
+
+<details>
+<summary><b>Nothing waits on you unseen</b></summary>
+
+Sessions stuck on a permission prompt come first. For the Claude Code ones Caprock
+started, answer *Yes* or *No* from the card, a notification, the menu bar or
+your phone. A notification carries **Approve** only when it shows the whole
+request, so you never answer a command you have not read.
+
+</details>
+
+<details>
 <summary><b>Every pull request, from agent to release</b></summary>
 
 The Pipeline shows the repository's pull requests with every check per job and OS,
@@ -273,27 +332,6 @@ without leaving the window.
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/changes-light.webp">
   <img alt="The Changes view on a feature branch: the pull request with its three failed Go checks and Fix with agent, the changed files, a diff, and Commit all and Commit and Push" src="docs/readme/changes.webp">
 </picture>
-
-</details>
-
-<details>
-<summary><b>Nothing waits on you unseen</b></summary>
-
-Sessions stuck on a permission prompt come first. For the ones Caprock
-started, answer *Yes* or *No* from the card, a notification, the menu bar or
-your phone. A notification carries **Approve** only when it shows the whole
-request, so you never answer a command you have not read.
-
-</details>
-
-<details>
-<summary><b>Every agent in a real terminal tab</b></summary>
-
-Claude Code, Codex, OpenCode and Gemini CLI in tabs and split panes, per
-project and per git worktree, with a shell beside them. The sessions you start
-in your own terminal show up too. Keep a work and a personal Claude Code or
-Codex account side by side and pick which one each new session runs on. You can
-keep as many sign-ins as you use, for free.
 
 </details>
 
@@ -323,8 +361,8 @@ you hit the limit.
   changing its files. Links and tags join the graph; letting agents use the
   notes is a separate choice, off by default ([guide](docs/obsidian.md)).
 - **Your agents can ask it.** `caprock mcp` lets Claude Code, Codex or any MCP
-  client read 2nd Brain, past sessions and what they wrote, cost and CI —
-  read-only; for Claude Code it is also a plugin
+  client read 2nd Brain, past sessions and what they wrote, cost and CI;
+  for Claude Code it is also a plugin
   ([details](docs/command-line.md#ask-caprock-from-your-agents)).
 - **On your phone, from anywhere.** Pair once with a QR code; an encrypted
   relay carries only ciphertext ([details](docs/phone.md)).
@@ -602,7 +640,7 @@ Caprock, 2 for a wrong flag or folder.
 <details>
 <summary><b>Ask Caprock from your agents</b></summary>
 
-`caprock mcp` is a read-only [MCP](https://modelcontextprotocol.io) server, so
+`caprock mcp` is an [MCP](https://modelcontextprotocol.io) server, so
 the agent you are working with can look things up instead of you pasting them:
 "did we decide this before?", "which session explained the SSO change?", "what
 has this repository cost this week?", "is CI green?".
@@ -622,8 +660,10 @@ claude mcp add caprock -- caprock mcp      # Claude Code
 codex mcp add caprock -- caprock mcp       # Codex
 ```
 
-It reads the running Caprock over loopback and opens no port; no tool can type
-into a session, start or stop one, or change a setting. The tools, what each
+It reads the running Caprock over loopback and opens no port. Most tools only read.
+Three do more: `tell_session` leaves another session a message, `hand_over` asks you
+to approve a task for one, and `start_teammate` starts an agent you put on that
+project's team. No tool can approve a hand-over. The tools, what each
 returns and what is redacted are in [`docs/mcp.md`](docs/mcp.md); Settings →
 2nd Brain → *Use Caprock from your agents* has the commands with a copy button.
 
@@ -1000,7 +1040,7 @@ WebFetch by domain — with the output, failure rate and a trend per group.
 
 Also free, with no cap: as many Claude Code and Codex sign-ins as you use, your
 own coding agents added by command, talking to your agents from Telegram, and
-Second Brain.
+2nd Brain.
 
 </details>
 
@@ -1115,7 +1155,9 @@ protocol.
 
 One Caprock can work on another's sessions — a MacBook on the agents running
 on a Mac mini — through the same encrypted relay, chosen by the computer
-being reached. From a terminal on each:
+being reached. In the app, open **Settings → Devices → Computers → + Connect a computer**
+on both, and type the code one shows into the other ([docs/machines.md](docs/machines.md)).
+Or from a terminal on each:
 
 1. On the computer to be reached (over SSH is fine): `caprock pair
    --computer`. It turns access from anywhere on if it is off and prints a
@@ -1125,9 +1167,7 @@ being reached. From a terminal on each:
    that printed the link, press **Allow** on the card its screen shows, or
    run `caprock machines allow <name>`. Until then it reaches nothing.
 
-In the app it is the same, with fewer commands: **Settings → Devices → Computers**
-takes the pasted link and lists the steps for the other computer; with no
-computer linked yet, the sidebar's **+ Add a machine** opens it. Once a
+Once a
 computer is allowed, the sidebar lists the sessions running on it, tagged by
 its name, and opens one — its conversation and its terminal — through this
 Caprock. **New agent** starts one there too: pick the computer, a folder on
@@ -1309,7 +1349,7 @@ restart it only when it *crashes*, never when you shut it down on purpose.
 - 🐛 **Hit a bug?** [Open an issue](https://github.com/dspv/caprock/issues).
 - 🤖 **Contribute with your AI** — [one prompt for your agent](docs/contributing-with-ai.md); the rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-*Running agents across a team? [Caprock for Teams](https://caprock.dev/teams/?ref=gh-footer#pricing) puts every laptop on one screen, in your own VPC.*
+*Paying for a team's agents? [Caprock Teams](https://caprock.dev/teams/?ref=gh-footer#pricing) shows what each merged pull request cost, on a server your team runs.*
 
 </details>
 
@@ -1328,12 +1368,10 @@ restart it only when it *crashes*, never when you shut it down on purpose.
 This repo (**[`dspv/caprock`](https://github.com/dspv/caprock)**) is the home of the
 Caprock binary and its docs. The rest of the project:
 
-| Where                                                         | What                                                                              |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| **[caprock.dev](https://caprock.dev)**                        | Website — landing, install guide, changelog                                       |
-| **[dspv/homebrew-tap](https://github.com/dspv/homebrew-tap)** | Homebrew: formula `caprock` (macOS / Linux), cask `caprock-app` (the desktop app) |
-| **[dspv/scoop-bucket](https://github.com/dspv/scoop-bucket)** | Scoop bucket (Windows) — `scoop install caprock`                                  |
-| **[Releases](https://github.com/dspv/caprock/releases)**      | Prebuilt binaries for every OS/arch                                               |
+- **[caprock.dev](https://caprock.dev)**: the website, with the install guide and the changelog.
+- **[dspv/homebrew-tap](https://github.com/dspv/homebrew-tap)**: Homebrew, with the formula `caprock` (macOS and Linux) and the cask `caprock-app` (the desktop app).
+- **[dspv/scoop-bucket](https://github.com/dspv/scoop-bucket)**: the Scoop bucket for Windows, `scoop install caprock`.
+- **[Releases](https://github.com/dspv/caprock/releases)**: prebuilt binaries for every OS and architecture.
 
 The Homebrew formula, the app's cask and the Scoop manifest are generated and
 pushed from here on each release ([docs/RELEASING.md](docs/RELEASING.md)); the website lives in its
