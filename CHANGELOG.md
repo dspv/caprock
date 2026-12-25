@@ -12,6 +12,17 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.246.0] - 2026-12-25
+
+### Added
+
+- **share:** in a team, you can let a teammate do more than watch a shared
+  session: suggest messages you send or drop, control it (write to the agent,
+  answer Yes or No), or drive it, one person at a time, until you take it
+  back. Your Caprock Teams server has to confirm who they are, by the name your
+  admin wrote beside their computer; a typed name is never enough. Every message carries its author's name, and *Who did what*
+  lists it all on your computer. See `docs/share-live.md`.
+
 ## [0.245.0] - 2026-12-25
 
 ### Added

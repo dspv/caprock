@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-25 — 0.246.0: a teammate can suggest, control and drive a shared session
+
+Phases 2 and 3 of the live link (#1511, ADR-132). They need a team server that speaks contract 1.4 and an admin who named the teammate's computer there; with an older server a link stays watch-only and Caprock says so.
+
 ### 2026-12-25 — Suggest, control and drive a shared session (phases 2 and 3)
 
 The owner can let a person their team's server confirmed suggest messages, control the session or drive it; every input carries a name and goes to a log on the owner's computer first. The team server's half (contract 1.4) is written too: its admin names each computer, and it signs a pass for a named one only. Run end to end before the merge with the real team server, two Caprocks and relay.caprock.dev: refused while unnamed, then named, confirmed, suggested, controlled, answered a permission question, drove, and lost it when the owner took it back. What is left is listed in [30-share-live.md](30-share-live.md).
