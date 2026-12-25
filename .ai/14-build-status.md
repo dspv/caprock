@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-25 — Decided: no mode without Caprock on the other computer (ADR-133)
+
+Orca and herdr install their own server over SSH as well, so there is no agentless mode to match. Instead Caprock is to install itself there in one step, for the user alone and without root. Nothing is built yet; the first step is one choice in *I already have a server*.
+
 ### 2026-12-25 — 0.246.0: a teammate can suggest, control and drive a shared session
 
 Phases 2 and 3 of the live link (#1511, ADR-132). They need a team server that speaks contract 1.4 and an admin who named the teammate's computer there; with an older server a link stays watch-only and Caprock says so.
