@@ -1,0 +1,2 @@
+-- callers: store.AddLiveShareEntry
+INSERT INTO live_share_log (ts, share_id, session_id, actor, member, action, target, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)

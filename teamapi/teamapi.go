@@ -21,7 +21,7 @@ const Major = 1
 
 // Minor grows with each optional field added under the same major. Both sides
 // ignore fields they do not know, so a minor never breaks either side.
-const Minor = 3
+const Minor = 4
 
 // Paths, under the server's base URL.
 const (
@@ -30,6 +30,7 @@ const (
 	PathReport = "/team/v1/report"
 	PathLeave  = "/team/v1/leave"
 	PathRules  = "/team/v1/rules" // minor 1: team rules come down
+	PathPass   = "/team/v1/pass"  // minor 4: who opens a live link (pass.go)
 )
 
 // Features a server may announce in Hello. A laptop shows and uses only what
@@ -40,6 +41,7 @@ const (
 	FeatureRules     = "rules"     // GET /team/v1/rules (contract 1.1)
 	FeatureMemories  = "memories"  // approved team memories come down (not in 1.0)
 	FeatureProposals = "proposals" // a memory may be proposed on a click (not in 1.0)
+	FeaturePasses    = "passes"    // POST /team/v1/pass (contract 1.4)
 )
 
 // Hello is GET /team/v1/hello, unauthenticated: who the server is and what it
@@ -51,6 +53,9 @@ type Hello struct {
 	Majors   []int    `json:"majors"`   // contract majors served, e.g. [1]
 	Minor    int      `json:"minor"`    // highest minor of the newest major
 	Features []string `json:"features"` // Feature* values
+	// PassKey (contract 1.4) checks the passes this server signs: base64url
+	// Ed25519 public key.
+	PassKey string `json:"pass_key,omitempty"`
 }
 
 // EnrolRequest is POST /team/v1/enrol. The team token is used once, here, and
@@ -199,6 +204,7 @@ const (
 	CodeRevoked          = "revoked"
 	CodeUnsupportedMajor = "unsupported_major"
 	CodeBadRequest       = "bad_request"
+	CodeUnnamed          = "unnamed" // a pass: the admin has not said whose computer this is (1.4)
 )
 
 // MaxBuckets is the most buckets one report may carry; a laptop pages above it.

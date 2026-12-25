@@ -2021,29 +2021,64 @@ DELETE /v1/live-shares/{id}/viewers/{viewer}   → LiveShare, with its new link
 - **`live_shares`** on `/v1/live` says the list changed; it carries nothing
   and goes to the machine's own clients only.
 
+**Rights, the driver and the log** (loopback only, as above):
+
+```
+PUT    /v1/live-shares/{id}/viewers/{viewer}/right {right}      → LiveShare; "suggest", "control" or ""
+PUT    /v1/live-shares/{id}/driver {viewer}                     → LiveShare; "" takes the place back
+POST   /v1/live-shares/{id}/suggestions/{suggestion} {send}     → LiveShare; sends it or drops it
+GET    /v1/sessions/{id}/live-log                               → {entries: [LiveLogEntry]}, newest 500
+POST   /v1/team/live-pass {link}                                → {url}; 404 until joined, 502 when the team server gives no pass
+```
+
+- **`LiveShare`** also has `team` (this computer is in a team), `can_type`
+  (Caprock started the session), `driver` (a viewer's id, absent: the owner)
+  and `suggestions: [{id, viewer, name, text, at}]`; a viewer has `member` and
+  `right`.
+- **`409`** when a right cannot be given: no team, a typed name, a session
+  Caprock did not start, a driver without control.
+- **`LiveLogEntry`** is `{id, ts, share_id, session_id, actor, member?, action,
+  target?, text?}`, `actor` empty for the owner. `action`: `shared`, `joined`,
+  `removed`, `right`, `driver`, `suggested`, `accepted`, `dropped`, `said`,
+  `allowed`, `denied`, `failed`, `stopped`, `expired`.
+
 **What a link's viewer can ask**, over the encrypted channel
 (`<app>/#/watch?r=<relay>&h=<link's id>&k=<link's key>&s=<secret>`), answered
 in process and never by the API above:
 
 ```
 GET  /healthz                         → ok
-POST /v1/watch/join {secret, name}    → {token, name}
+POST /v1/watch/join {secret, name, pass?} → {token, name}
 GET  /v1/watch/stream                 → NDJSON, one frame a line
 GET  /v1/watch/messages?before=<id>   → {messages, more}
+POST /v1/watch/say {text}             → {state: "suggested" | "sent" | "queued"}
+POST /v1/watch/answer {prompt, allow} → {state: "answered"}
+POST /v1/watch/driver {to}            → {state: "passed"}; "" is the owner
 ```
 
 - **The token** goes in `X-Caprock-Device`. It names a viewer of this link and
   nothing else. A name is at most 40 characters, control and invisible ones
   removed; a taken one gets ` (2)`.
+- **`pass`** is the team server's (§ Teams channel), carried to the page as
+  `&p=` in the link. With one, `name` is ignored; with the token of somebody
+  already watching, that viewer gets the confirmed name.
+- **`you`** in a frame, when it changed: `{member?, right?, may_type?,
+  driving?, driver?, pass?: [{id, name}], waiting?: [text]}`.
 - **Frames:** `{type: "view", reset?, more?, expires_at?, state?, messages?}`
   (`reset` replaces what the page holds; a message with a known `id` replaces
   it), `{type: "beat"}` every 5 s when nothing changed, `{type: "end", why}`.
 - **`state`** is `{title, project?, agent?, model?, health, phrase?, waiting?:
-  {reason, tool?, detail?}, cost_usd?}`; a message `{id, kind, text, at}`,
+  {reason, tool?, detail?, prompt?, whole?}, cost_usd?}` (`prompt` names a
+  permission question that can be answered; `whole` that `detail` is all of
+  it); a message `{id, kind, text, at}`,
   `kind` being `user`, `assistant` or `tool`.
 - **Refusals** are `{error}`: `410` `stopped` or `expired`; `403` `removed`, or
   `closed` for a secret that is not the current one; `429` `full` (50 names);
-  `400` `name`. Never `401`, which the channel reads as a lost pairing.
+  `400` `name`; `403` `pass` for a pass that is old, used or not this team's.
+  An input's: `403` `right`, `409` `driving`, `429` `waiting` (5 suggestions),
+  `400` `input` (empty, over 8 KB, control characters), `409` `session` or
+  `gone`, `403` `partly`, `503` `unavailable` (it could not be logged). Never
+  `401`, which the channel reads as a lost pairing.
 
 ### SessionStart handoff
 
@@ -13364,6 +13399,28 @@ UPDATE brain_nodes SET project = 'Omi', search = '' WHERE imported_from = 'omi' 
   `Omi`; their emptied search document is written again at the next start
   (`backfillBrainSearch`).
 
+### Live link log DDL (migration 0120)
+
+[0120_live_share_log.sql](../internal/store/migrations/0120_live_share_log.sql)
+(§ Live links; ADR-132). `text` is past redaction and at most 600 characters;
+rows go after 90 days, or with their session.
+
+```sql
+CREATE TABLE IF NOT EXISTS live_share_log (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts          INTEGER NOT NULL,           -- unix ms
+  share_id    TEXT    NOT NULL,
+  session_id  TEXT    NOT NULL,
+  actor       TEXT    NOT NULL,           -- a viewer's name; '' is the owner
+  member      TEXT    NOT NULL DEFAULT '', -- the team server's id for the actor; '' for a typed name
+  action      TEXT    NOT NULL,
+  target      TEXT    NOT NULL DEFAULT '', -- the person it was done to
+  text        TEXT    NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_live_share_log_session ON live_share_log(session_id, id);
+CREATE INDEX IF NOT EXISTS idx_live_share_log_ts ON live_share_log(ts);
+```
+
 ### Wearable exports DDL (migration 0117)
 
 [0117_brain_imports.sql](../internal/store/migrations/0117_brain_imports.sql)
@@ -14777,8 +14834,9 @@ The messages a computer joined to a Caprock Teams server exchanges with it
 definition; this section says how they are used. Example payloads, which
 the server decodes too: `teamapi/testdata/*.json`.
 
-**Version.** Contract **1.3**: `teamapi.Major` 1, `teamapi.Minor` 3 (1.1
-added rules, 1.2 merges and tags, 1.3 the person code). Every
+**Version.** Contract **1.4**: `teamapi.Major` 1, `teamapi.Minor` 4 (1.1
+added rules, 1.2 merges and tags, 1.3 the person code, 1.4 passes for live
+links). Every
 path carries the major; every report and enrolment carries both. An added
 optional field raises the minor and is ignored by a side that does not know
 it. A removed field or a changed meaning is a new major; a server answers
@@ -14787,7 +14845,7 @@ every major any of its machines still reports.
 **Endpoints**, under the base URL the user joined with (https; http only to
 localhost). Every body is JSON; every non-2xx answer is
 `{code, message}` with `code` one of `bad_token`, `revoked`,
-`unsupported_major`, `bad_request`.
+`unsupported_major`, `bad_request`, `unnamed` (1.4, a pass only).
 
 ```text
 GET  /team/v1/hello   → Hello {product: "caprock-teams", version, team, majors, minor, features}   no auth
@@ -14795,7 +14853,22 @@ POST /team/v1/enrol   EnrolRequest {token, machine_id, status, person?} → {mac
 POST /team/v1/report  UsageReport {major, minor, status, buckets[≤500]} → {accepted}              Bearer machine_secret; 401 revoked
 POST /team/v1/leave   {reason} → 204                                                               Bearer machine_secret
 GET  /team/v1/rules   If-None-Match: "<version>" → RulesResponse {version, rules[]} or 304          Bearer machine_secret; 404 = not offered
+POST /team/v1/pass    PassRequest {link} → {pass}                                                  Bearer machine_secret; 409 unnamed
 ```
+
+**Passes** (contract 1.4, feature `passes`; [ADR-132](08-decisions.md)).
+Asked only when the user confirms who they are to a teammate's live link.
+`link` is `teamapi.LinkFingerprint`: base64url SHA-256 of the link's relay id,
+a newline and its key. The answer is `<claims>.<signature>`, both base64url:
+claims `{id, link, member, name, exp}` (`member` the server's stable id for
+the person, `name` the name the team knows, `exp` unix seconds at most 5
+minutes ahead), signed Ed25519 over `caprock-live-pass-v1\n<claims>`
+(`teamapi.SignPass`). `hello` carries the public key as `pass_key`; the
+link owner's computer reads it from the server it joined and checks
+(`teamapi.VerifyPass`), one minute of clock skew allowed. The server vouches
+only for a machine its admin named, never for a Git email, which is the
+laptop's own word; for any other it answers `409 unnamed`, and Caprock tells
+the user which machine number to give the admin (`team.ErrUnnamed`).
 
 **Features** in `hello`: `usage` (report), `leave`, `rules` (1.1);
 reserved for later minors: `memories`, `proposals`. A laptop uses only what

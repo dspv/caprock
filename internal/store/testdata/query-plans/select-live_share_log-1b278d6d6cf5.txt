@@ -1,0 +1,3 @@
+-- callers: store.LiveShareLog
+SELECT id, ts, share_id, session_id, actor, member, action, target, text FROM live_share_log WHERE session_id = ? ORDER BY id DESC LIMIT ?
+    SEARCH live_share_log USING INDEX idx_live_share_log_session (session_id=?)

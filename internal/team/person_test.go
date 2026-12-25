@@ -77,7 +77,7 @@ func TestStatusAndEnrolCarryThePerson(t *testing.T) {
 	if got["person"] != st.Person || got["status"].(map[string]any)["person"] != st.Person {
 		t.Errorf("enrol = %s", b)
 	}
-	if s := StatusOf(st, "0.0.0"); s.Minor != 3 {
+	if s := StatusOf(st, "0.0.0"); s.Minor != 4 {
 		t.Errorf("minor = %d", s.Minor)
 	}
 	// A machine joined before 1.3 has no code and sends no field.

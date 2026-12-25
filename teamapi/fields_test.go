@@ -29,6 +29,7 @@ var upAllowlist = map[string][]string{
 	"Merge":        {"repo", "number", "sha", "at", "commits"},
 	"Tag":          {"repo", "name", "sha", "at"},
 	"LeaveRequest": {"reason"},
+	"PassRequest":  {"link"},
 }
 
 var upTypes = map[string]any{
@@ -40,6 +41,7 @@ var upTypes = map[string]any{
 	"Merge":        Merge{},
 	"Tag":          Tag{},
 	"LeaveRequest": LeaveRequest{},
+	"PassRequest":  PassRequest{},
 }
 
 func jsonFields(t reflect.Type) []string {

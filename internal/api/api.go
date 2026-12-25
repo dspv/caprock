@@ -1029,6 +1029,10 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/live-shares", s.handleLiveShares)
 	m.HandleFunc("POST /v1/sessions/{id}/live-share", s.handleStartLiveShare)
 	m.HandleFunc("DELETE /v1/live-shares/{id}", s.handleStopLiveShare)
+	m.HandleFunc("PUT /v1/live-shares/{id}/viewers/{viewer}/right", s.handleLiveRight)
+	m.HandleFunc("PUT /v1/live-shares/{id}/driver", s.handleLiveDriver)
+	m.HandleFunc("POST /v1/live-shares/{id}/suggestions/{suggestion}", s.handleLiveSuggestion)
+	m.HandleFunc("GET /v1/sessions/{id}/live-log", s.handleLiveLog)
 	m.HandleFunc("DELETE /v1/live-shares/{id}/viewers/{viewer}", s.handleRemoveLiveViewer)
 	// Other computers this machine reaches (ADR-067, machines.go). Loopback
 	// only, in the handlers, and on no device's allowlist: not transitive.
@@ -1427,6 +1431,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("PUT /v1/team", s.handleTeamPatch)
 	m.HandleFunc("GET /v1/team/preview", s.handleTeamPreview)
 	m.HandleFunc("POST /v1/team/leave", s.handleTeamLeave)
+	m.HandleFunc("POST /v1/team/live-pass", s.handleTeamLivePass)
 	m.HandleFunc("POST /v1/team/reload", s.handleTeamReload)
 	m.HandleFunc("POST /v1/statusline", s.handleStatusline)
 	m.HandleFunc("GET /v1/statusline/{id}", s.handleStatuslineStats)

@@ -2,12 +2,15 @@ package daemon
 
 import (
 	"context"
+	"time"
 
+	"github.com/dspv/caprock/internal/api"
 	"github.com/dspv/caprock/internal/bus"
 	"github.com/dspv/caprock/internal/event"
 	"github.com/dspv/caprock/internal/liveshare"
 	"github.com/dspv/caprock/internal/remote"
 	"github.com/dspv/caprock/internal/rollup"
+	"github.com/dspv/caprock/internal/store"
 )
 
 // newLiveShare makes the live links' manager (ADR-132). Links wait at the
@@ -15,7 +18,15 @@ import (
 // anywhere is on: a link is its own switch, one session at a time.
 func (d *Daemon) newLiveShare() *liveshare.Manager {
 	return liveshare.New(liveshare.Options{
-		Dir: d.opt.DataDir, Log: d.log,
+		Dir: d.opt.DataDir, Log: d.log, Team: d.team,
+		Record: func(e liveshare.Entry) error {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			return store.AddLiveShareEntry(ctx, d.store.DB(), store.LiveShareEntry{
+				Ts: e.At.UnixMilli(), ShareID: e.Share, SessionID: e.Session, Actor: e.Name, Member: e.Member,
+				Action: e.Action, Target: e.Target, Text: api.LiveLogText(e.Text),
+			})
+		},
 		Relay: func() (string, string) {
 			d.mu.Lock()
 			defer d.mu.Unlock()

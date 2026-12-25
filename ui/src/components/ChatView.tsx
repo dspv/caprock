@@ -1009,6 +1009,7 @@ const Message = memo(function Message({ m, sessionId, onPath, plain = false, pho
         </div>
         {origin && <div className="mt-0.5 text-[11px] text-fg-faint" data-msg-origin>{origin}</div>}
         {m.via === 'telegram' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="telegram">from Telegram</div>}
+        {m.via === 'live' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="live">from somebody on your live link</div>}
         {m.via === 'auto_resume' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="auto_resume">sent by Caprock after an API error</div>}
         {m.via === 'neighbour' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="neighbour">from another session in this repository</div>}
         {m.via === 'neighbour_elsewhere' && <div className="mt-0.5 text-[11px] text-fg-faint" data-via="neighbour_elsewhere">from a session in another repository</div>}

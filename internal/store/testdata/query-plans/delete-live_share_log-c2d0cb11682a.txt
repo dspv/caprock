@@ -1,0 +1,3 @@
+-- callers: store.AddLiveShareEntry
+DELETE FROM live_share_log WHERE ts < ?
+    SEARCH live_share_log USING INDEX idx_live_share_log_ts (ts<?)

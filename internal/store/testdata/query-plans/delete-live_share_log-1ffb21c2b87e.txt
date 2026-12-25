@@ -1,0 +1,3 @@
+-- callers: store.RemoveSession
+DELETE FROM live_share_log WHERE session_id = ?
+    SEARCH live_share_log USING INDEX idx_live_share_log_session (session_id=?)

@@ -9,6 +9,7 @@
  */
 import { useState } from 'react'
 import { api, errText, type TeamPatch, type TeamPreview, type TeamView } from '@/lib/api'
+import { extTitle } from '@/lib/externalLinks'
 import { useApi } from '@/lib/useApi'
 import { Details, Section, Toggle } from './SettingsParts'
 
@@ -88,6 +89,37 @@ function Preview() {
           )}
         </>
       )}
+    </div>
+  )
+}
+
+/** A teammate's live link, opened as oneself, so they can let this person type (ADR-132). */
+export function OpenLiveLink() {
+  const [link, setLink] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [url, setUrl] = useState('')
+  const [error, setError] = useState('')
+  const ask = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      setUrl((await api.teamLivePass(link.trim())).url)
+    } catch (e) {
+      setError(errText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="grid gap-2 text-[13px]" data-team-live-link>
+      <p><b>Open a live link</b> a teammate sent you as yourself, so they can let you suggest or type. Your team’s server is asked to confirm who you are to that link’s owner; it is sent a code made from the link, and nothing about the session.</p>
+      <div className="flex gap-2">
+        <input aria-label="A teammate’s live link" className="input min-w-0 flex-1" placeholder="Paste the link" value={link} onChange={(e) => { setLink(e.target.value); setUrl('') }} />
+        {url
+          ? <a className={`${SMALL} inline-flex items-center`} href={url} target="_blank" rel="noopener noreferrer" title={extTitle('Good for 5 minutes, once')} onClick={() => { setLink(''); setUrl('') }}>Open it</a>
+          : <button type="button" className={SMALL} disabled={busy || !link.trim()} onClick={() => void ask()}>{busy ? 'Asking…' : 'Confirm who I am'}</button>}
+      </div>
+      {error && <p role="alert" className="text-danger">{error}</p>}
     </div>
   )
 }
@@ -200,6 +232,7 @@ export function TeamsSetting() {
           </button>
         </div>
       </div>
+      <OpenLiveLink />
       <Details summary="What the next report sends">
         <Preview />
       </Details>

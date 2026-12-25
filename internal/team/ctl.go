@@ -39,6 +39,7 @@ type Controller struct {
 	parent context.Context
 	cancel context.CancelFunc
 	svc    *Service
+	keys   passKeys
 }
 
 // Start remembers the daemon's context and starts the Service if this
