@@ -25,7 +25,7 @@ export type PromptKind =
   | 'nudge-ended'
   | 'share-week' | 'share-month'
   | 'share-record' | 'share-month-end' | 'share-merged-100' | 'share-merged-500' | 'share-merged-1000' | 'share-year-2026'
-  | 'teams-banner' | 'teams-nudge' | 'teams-line-hidden' | 'teams-prs-hidden' | 'teams-seat-hidden'
+  | 'teams-banner' | 'teams-nudge' | 'teams-line-hidden' | 'teams-prs-hidden' | 'teams-seat-hidden' | 'teams-computers-hidden'
   | 'star-dismissed' | 'star-done'
   | 'setup-later' | 'setup-phone-skip' | 'setup-telegram-skip' | 'setup-collapsed' | 'setup-expanded'
   | 'setup-phone-done' | 'setup-first-seen'
@@ -85,6 +85,8 @@ const PERIOD_MS: Record<PromptKind, number> = {
   'teams-prs-hidden': 90 * DAY,
   // The line for a Team seat under Plan limits (TeamSeatLine): the same.
   'teams-seat-hidden': 90 * DAY,
+  // The line at the foot of the Computers list (ComputersTeamLine): the same.
+  'teams-computers-hidden': 90 * DAY,
   'star-dismissed': 30 * DAY,
   // "I starred it" is final.
   'star-done': Number.POSITIVE_INFINITY,
