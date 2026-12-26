@@ -8,7 +8,7 @@ const digitAt = (i: number): string | null => (i < 9 ? String(i + 1) : i === 9 ?
 
 /**
  * The theme from the keyboard (t): the same palettes as Caprock's, one press
- * away — Sunlight outdoors, Dark Pastel at night (owner, 2026-10-15). Moving
+ * away (owner, 2026-10-15). Moving
  * through the list shows each palette at once; Enter keeps it, Esc puts the
  * old one back, a digit picks directly — 1 to 9, then 0 for the tenth, as
  * the keys lie on the keyboard.

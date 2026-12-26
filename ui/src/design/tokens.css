@@ -178,7 +178,7 @@
  */
 /* The default: not light, and no other dark palette named. :where() so the
  * fallback weighs nothing; unlayered, it still beats @theme's layer. */
-:where(:root:not([data-theme="light"]):not([data-dark="graphite"], [data-dark="slate"], [data-dark="side"], [data-dark="night"])),
+:where(:root:not([data-theme="light"]):not([data-dark="graphite"], [data-dark="slate"], [data-dark="side"])),
 [data-theme="dark"][data-dark="pastel"] {
   --color-bg: #1c1d1c;
   --color-panel: #212221;
@@ -258,62 +258,6 @@
 }
 
 /*
- * Night: caprock.dev's night look (owner, 2026-12-24, translated: "our site
- * now looks like a new theme, a kind of night one … let's make one more
- * dark theme in this style"). The site's story pages (.sb-page in its
- * globals.css) set warm off-white ink on a night sky: a near-black ground
- * under a deep navy (`--sb-sky` #1d2430), the bright sky blue of its button
- * (`--btn` #9fc3f0) as the one accent, the team violet (`--team` #c0a8ee)
- * as the second hue, sage, sand and dusty rose for status (`--ok`,
- * `--g-finding`, `--err`), and a soft glow on what matters. Here: a navy
- * black ground stepping up to that sky, the site's ink, its blue for every
- * interactive element, its violet for premium and merged, and the glow
- * ([data-glow], below). Body ink 12:1 on panel-2, muted 7.1:1, faint 5.2:1,
- * the accent 8.6:1, every mark over 7:1; the accent's dark label 9.6:1.
- */
-[data-theme="dark"][data-dark="night"] {
-  --color-bg: #121419;
-  --color-panel: #171a21;
-  --color-panel-2: #1e2330;
-  --color-border: #252a35;
-  --color-border-strong: #353c4b;
-
-  --color-fg: #e3e1db;
-  --color-fg-muted: #b0aea7;
-  --color-fg-faint: #97958e;
-
-  --color-ok: #8fbc98;
-  --color-warn: #e5c79a;
-  --color-danger: #e3a0a0;
-  --color-info: #9fc3f0;
-  --color-merged: #c0a8ee;
-  --color-progress: #7fb2f5;
-
-  --color-accent: #9fc3f0;
-
-  --color-selection: rgba(159, 195, 240, 0.2);
-  --color-accent-strong: #bcd6f6;
-  --color-premium: #c0a8ee;
-  --color-premium-strong: #d3c3f5;
-
-  --color-term-bg: #121419;
-  --color-term-border: #2f3a4c;
-
-  --shadow-panel: 0 12px 32px -18px rgba(0, 0, 0, 0.75);
-}
-/* The night sky behind the page: the site's navy rising from the top, a
- * breath of its violet beside it, fixed while the page scrolls. Only on
- * the page's own ground — panels stay flat — and never in the macOS
- * window, where the page is transparent over the window's material. */
-html[data-theme="dark"][data-dark="night"]:not([data-vibrancy]) {
-  background:
-    radial-gradient(70% 55% at 70% 0%, color-mix(in srgb, #1d2430 85%, transparent), transparent 70%),
-    radial-gradient(40% 40% at 15% 0%, color-mix(in srgb, #c0a8ee 5%, transparent), transparent 70%),
-    var(--color-bg);
-  background-attachment: fixed;
-}
-
-/*
  * Light Cold: a cold white — blue-grey ground drifting into blue, blue-grey
  * borders and an electric blue accent (owner, 2026-10-11). No orange
  * anywhere, as in Dark Cold: warn is an olive yellow. Its dashboard terminal
@@ -376,62 +320,6 @@ html[data-theme="dark"][data-dark="night"]:not([data-vibrancy]) {
   --color-term-border: #33415a;
 
   --shadow-panel: 0 8px 20px -14px rgba(60, 50, 30, 0.22);
-}
-
-/*
- * Sunlight: for working in bright light (owner, 2026-10-15, translated: "a
- * screen mode for when you sit in the sun"). Glare washes out everything that
- * is not far from the ground, so there are no faint greys here: black ink on
- * pure white, the faintest text 9.8:1 on the darkest surface, every status
- * colour and the accent 7:1 or more as text on bg, panel and panel-2, dark
- * hairlines, opaque chrome, and the text one weight heavier (below).
- * theme.test.ts asserts the 7:1 floor for every text token.
- */
-[data-theme="light"][data-tone="sun"] {
-  --color-bg: #ffffff;
-  --color-panel: #ffffff;
-  --color-panel-2: #f0f0f0;
-  --color-border: #767676;
-  --color-border-strong: #3b3b3b;
-
-  --color-fg: #000000;
-  --color-fg-muted: #1f1f1f;
-  --color-fg-faint: #3b3b3b;
-
-  --color-ok: #005c19;
-  --color-warn: #6b3d00;
-  --color-danger: #9e0010;
-  --color-info: #0038b8;
-  --color-merged: #6c1ab0;
-
-  --color-accent: #0038b8;
-
-  --color-selection: rgba(0, 56, 184, 0.22);
-  --color-accent-strong: #002a8c;
-  --color-premium: #3d16c4;
-  --color-premium-strong: #2a0e8f;
-
-  --color-term-bg: #1a1b1e;
-  --color-term-border: #33415a;
-
-  /* A shadow is lost in glare; the borders above do the work. */
-  --shadow-panel: 0 0 0 1px #767676;
-
-  /* One weight heavier, and no thinning: macOS's greyscale antialiasing
-   * draws dark-on-light text visibly lighter. The variable faces take 500. */
-  font-weight: 500;
-  -webkit-font-smoothing: auto;
-}
-/* The app's chrome: hairlines dark enough to see in the sun, and an opaque
- * sidebar — a translucent one lets the desktop wash through it. */
-[data-app][data-tone="sun"] {
-  --app-sidebar-bg: var(--color-panel);
-  --app-hairline: #767676;
-  --app-hairline-strong: #3b3b3b;
-  --app-row-hover: rgba(0, 0, 0, 0.08);
-  --app-row-hover-strong: rgba(0, 0, 0, 0.14);
-  --app-row-active: rgba(0, 0, 0, 0.12);
-  --app-focus: var(--color-accent);
 }
 
 /*

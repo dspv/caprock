@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-26 — Night and Sunlight are gone
+
+The two palettes are removed from the app and from the terminal's colours (owner). A kept choice falls to Dark Pastel or Book.
+
 ### 2026-12-26 — A cloud agent's pull request says its cost is not whole
 
 The Pipeline, the Work rows, the cockpit's CI rows, Most expensive, the CI/CD section, the copied cost line and the work report mark a pull request an agent opened from the cloud (ADR-136, migration 0121). Not built: the same mark in the Teams server's figures, and a cost for the cloud part.

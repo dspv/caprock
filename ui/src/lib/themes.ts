@@ -12,7 +12,7 @@
  * can import it freely.
  */
 
-export type ThemeMode = 'dark-pastel' | 'dark-warm' | 'dark-cold' | 'dark-side' | 'night' | 'light' | 'light-cold' | 'book' | 'light-side' | 'sunlight'
+export type ThemeMode = 'dark-pastel' | 'dark-warm' | 'dark-cold' | 'dark-side' | 'light' | 'light-cold' | 'book' | 'light-side'
 
 export interface ThemeRow {
   id: ThemeMode
@@ -31,7 +31,7 @@ export interface ThemeRow {
   /** The app terminal's palette under Match app (termthemes.ts), drawn on `panel`. */
   terminal: string
   /** The dashboard and phone terminal: always dark (Terminal.tsx), in this palette's temperature. */
-  dashTerminal: 'caprock' | 'slate' | 'dark-pastel' | 'dark-side' | 'night'
+  dashTerminal: 'caprock' | 'slate' | 'dark-pastel' | 'dark-side'
   /** A soft neon glow on the focused field, the primary button and the active tab's top edge. */
   glow?: boolean
 }
@@ -61,14 +61,6 @@ export const THEMES: readonly ThemeRow[] = [
     terminal: 'dark-side', dashTerminal: 'dark-side', glow: true,
   },
   {
-    // caprock.dev's night look (owner, 2026-12-24): warm ink on a navy black
-    // night sky, the site's sky-blue button colour for the accent, its team
-    // violet beside it, and the glow. Values from the site's globals.css.
-    id: 'night', name: 'Night', theme: 'dark', sub: 'night', panel: '#171a21',
-    swatch: { bg: '#121419', panel: '#1e2330', fg: '#e3e1db', muted: '#97958e', accent: '#9fc3f0', accent2: '#c0a8ee' },
-    terminal: 'night', dashTerminal: 'night', glow: true,
-  },
-  {
     id: 'light', name: 'Light', theme: 'light', sub: 'white', panel: '#ffffff',
     swatch: { bg: '#faf9f7', panel: '#ffffff', fg: '#24211c', muted: '#6c675e', accent: '#99600a' },
     terminal: 'paper', dashTerminal: 'caprock',
@@ -87,14 +79,6 @@ export const THEMES: readonly ThemeRow[] = [
     id: 'light-side', name: 'Light Side', theme: 'light', sub: 'side', panel: '#f9f6ef',
     swatch: { bg: '#f2eee5', panel: '#f9f6ef', fg: '#1d2127', muted: '#5e636b', accent: '#1763cc', accent2: '#137a3f' },
     terminal: 'light-side', dashTerminal: 'slate', glow: true,
-  },
-  {
-    // For bright light (owner, 2026-10-15, translated: "a screen mode for
-    // when you sit in the sun"): black on pure white, no faint greys, every
-    // text colour 7:1 or more, dark hairlines, heavier text (tokens.css).
-    id: 'sunlight', name: 'Sunlight', theme: 'light', sub: 'sun', panel: '#ffffff',
-    swatch: { bg: '#ffffff', panel: '#f0f0f0', fg: '#000000', muted: '#3b3b3b', accent: '#0038b8' },
-    terminal: 'sunlight', dashTerminal: 'slate',
   },
 ]
 
@@ -134,7 +118,7 @@ export const LEGACY_LIGHT_KEY = 'caprock-light-tone'
 
 /**
  * The kept palette. The mode key wins while it agrees with `caprock-theme`;
- * otherwise (nothing kept yet, an install from before the rename, or a script
+ * otherwise (nothing kept yet, a palette since removed, an install from before the rename, or a script
  * that set only `caprock-theme`) the old keys decide: Slate is Dark Cold,
  * White Light, Paper Book, and anything else the default of its side.
  *
