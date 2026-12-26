@@ -123,7 +123,7 @@ brews:
       # skip_upload:auto below skips the push instead of failing the release.
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     homepage: "https://caprock.dev"
-    description: "Mission control for Claude Code — watch, control and orchestrate your sessions"
+    description: "All your coding agents in one window: Claude Code, Codex, OpenCode and more"
     license: "Apache-2.0"
     # Push the formula on a normal release; skip only on a prerelease (an -rc /
     # -beta tag) or when the tap token is unavailable. The release is no longer a
@@ -154,7 +154,7 @@ scoops:
       # dspv/scoop-bucket too. Missing token → empty → skip_upload:auto skips.
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     homepage: "https://caprock.dev"
-    description: "Mission control for Claude Code — watch, control and orchestrate your sessions"
+    description: "All your coding agents in one window: Claude Code, Codex, OpenCode and more"
     license: "Apache-2.0"
     # Scoop manifests have no notes field; post_install is the way to print a
     # line at install and update.
@@ -181,7 +181,7 @@ winget:
   - name: caprock
     publisher: dspv
     package_identifier: dspv.caprock
-    short_description: "Mission control for Claude Code — watch, control and orchestrate your sessions"
+    short_description: "All your coding agents in one window: Claude Code, Codex, OpenCode and more"
     license: "Apache-2.0"
     homepage: "https://caprock.dev"
     publisher_url: "https://caprock.dev"

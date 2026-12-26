@@ -79,7 +79,7 @@ func isShimName(arg0 string) bool {
 func newRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "caprock",
-		Short:         "Mission control for Claude Code — local, observe-first",
+		Short:         "All your coding agents in one window: Claude Code, Codex, OpenCode and more",
 		Long:          "Caprock watches every Claude Code session on this machine (hooks + transcripts), shows live activity, cost and loop alerts at http://127.0.0.1 on its configured port (22776 on a fresh install; `caprock url` prints it), and keeps all data local.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
