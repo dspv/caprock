@@ -1,0 +1,4 @@
+-- callers: store.Usage
+SELECT sid, COALESCE(model,''), ts / ?, COALESCE(SUM(tokens_in),0), COALESCE(SUM(tokens_out),0), COALESCE(SUM(cache_write),0), COALESCE(SUM(cache_read),0), COALESCE(SUM(cost_usd),0), COUNT(cost_usd), COALESCE(SUM(CASE WHEN cost_usd IS NULL THEN COALESCE(tokens_in,0)+COALESCE(tokens_out,0) +COALESCE(cache_write,0)+COALESCE(cache_read,0) END),0), MAX(ts) FROM events INDEXED BY idx_events_turn_agent WHERE kind = 'turn.assistant' AND ts >= ? AND internal = 0 GROUP BY 1, 2, 3
+    SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>?)
+    USE TEMP B-TREE FOR GROUP BY

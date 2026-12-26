@@ -1,6 +1,92 @@
 # From the command line
 
-Reports, exports, the health check, starting sessions from a script, and the MCP server.
+Cost and search in one line, reports, exports, the health check, starting sessions from a script, and the MCP server.
+
+- [`caprock cost`](#what-did-it-cost): tokens and estimated cost per project, session, agent, model or day
+- [`caprock search`](#which-session-was-it): find the session where an agent said something, and resume it
+- [`caprock report`](#your-numbers-ready-to-publish): your numbers, ready to publish
+- [`caprock doctor`](#is-it-caprock): what Caprock itself costs your machine
+- [`caprock export`](#take-the-record-out): every turn or session as TSV, CSV or JSON
+- [`caprock new`](#take-the-record-out): start a session from a script
+- [`caprock mcp`](#ask-caprock-from-your-agents): let your agents look things up
+
+## Where the command is
+
+- **On your `PATH`** after `brew install dspv/tap/caprock`, Scoop, the `.deb`, the `.rpm`, and `go install` when Go's
+  `bin` folder is on it.
+- **Not on your `PATH`** after the macOS app (the `.dmg` or `brew install --cask dspv/tap/caprock-app`), the Windows
+  installer and the AppImage. The app keeps a copy of the command; call it by its full path, or make an alias:
+
+```bash
+alias caprock="$HOME/Library/Application Support/caprock/bin/caprock"   # macOS
+alias caprock="$HOME/.config/caprock/bin/caprock"                       # Linux, AppImage
+```
+
+```powershell
+Set-Alias caprock "$env:APPDATA\caprock\bin\caprock.exe"               # Windows
+```
+
+## What did it cost?
+
+`caprock cost` counts the tokens of every agent Caprock reads on this computer, and what they come to at API list
+prices:
+
+```bash
+caprock cost                                # each project, the last 30 days
+caprock cost --by day --since 7d
+caprock cost --by model --since 2026-12-01
+caprock cost --by session --project shop
+caprock cost --by agent --since all --json
+```
+
+An example, with made-up figures:
+
+```
+PROJECT   INPUT   OUTPUT  CACHE WRITE  CACHE READ     COST
+shop      1,204   84,310      412,770   9,884,120   $14.02
+website     388   21,907       96,415   2,201,336    $3.61*
+Total     1,592  106,217      509,185  12,085,456   $17.63*
+
+An estimate at API list prices, not a bill. Counted from 2026-11-27; Caprock's records start 2026-07-19.
+* Includes the agent's own cost figure (OpenCode, Hermes, Cursor), not worked out by Caprock.
+```
+
+- **`--by`** is `project`, `session`, `agent`, `model` or `day`. The table shows the 40 dearest sessions and one line
+  for the rest; `--json` has every one.
+- **`--since`** takes days (`7d` is today and the six days before it, as in the app), hours (`12h`), `today`, `all`, or
+  a day.
+- **`--project`** takes a name as the table prints it.
+- **`+` after a cost** means that some tokens have no known price and are left out of it.
+- The figures are the Cost screen's, for this computer only.
+  [How the cost of each agent is worked out](agents.md#opencode-codex-and-deepseek-harness)
+
+## Which session was it?
+
+`caprock search` finds what your agents wrote, in every project and every agent at once, and prints the command that
+goes back into the session:
+
+```bash
+caprock search "rate limit"
+caprock search "SSO redirect" --project shop --since 30d
+caprock search migration --agent codex --limit 5
+caprock search "flaky test" --json
+```
+
+An example:
+
+```
+claude · shop · Fix sign-in
+  2026-12-24 14:05  The SSO redirect loops because the cookie is set on the wrong domain.
+  session  4f0c2a1e-8d55-4a53-9a0e-6b7f1f0f7a11
+  resume   cd "/Users/you/code/shop" && claude --resume 4f0c2a1e-8d55-4a53-9a0e-6b7f1f0f7a11
+```
+
+It is the search of the app's Memory screen: newest first, words and not meaning. A reply is also found by the words of
+the question it answers. When a session cannot be resumed, because Claude Code has deleted its transcript or it is
+still running, the last line says so.
+
+Both commands ask the running Caprock and change nothing; nothing leaves the computer. Without one running they say
+how to start it.
 
 ## Your numbers, ready to publish
 

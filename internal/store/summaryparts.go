@@ -919,17 +919,7 @@ func buildSummary(ctx context.Context, q Querier, from int64, spark SparkSpec, a
 			continue
 		}
 		delete(totals, sid)
-		key := in.root
-		if key == "" {
-			if roots[in.cwd] {
-				key = in.cwd
-			} else {
-				key = "cwd:" + in.cwd
-			}
-		}
-		if key == "cwd:" {
-			key = "label:" + in.label
-		}
+		key := projectKey(in, roots)
 		i, ok := byRoot[key]
 		if !ok {
 			i = len(s.Projects)

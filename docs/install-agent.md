@@ -74,8 +74,9 @@ Caprock's files:
    the AppImage (Linux); `brew uninstall caprock`, `scoop uninstall caprock`,
    or delete the binaries for any other install.
 
-The app does not put a `caprock` command on the `PATH`. With only the app, call
-the copy in the data directory by its full path, in steps 2 and 4:
+Except from the `.deb` and the `.rpm`, the app does not put a `caprock` command
+on the `PATH`. With only the app, call the copy in the data directory by its
+full path, in steps 2 and 4:
 
 - **macOS:** `~/"Library/Application Support/caprock/bin/caprock"`
 - **Windows (PowerShell):** `& "$env:APPDATA\caprock\bin\caprock.exe"`

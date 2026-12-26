@@ -60,7 +60,7 @@ var plainPayloadReads = map[string]string{
 	"internal/store/queries.go:promptPrefilter":                      "turn.user",
 	"internal/store/queries.go:MainThreadWhere":                      "prose; tool rows use mainThreadToolWhere",
 	"internal/store/queries.go:SessionNotes":                         "turn.assistant",
-	"internal/store/queries.go:SearchNotes":                          "turn.assistant and turn.user",
+	"internal/store/queries.go:SearchNotesIn":                        "turn.assistant and turn.user",
 	"internal/store/queries.go:WhereWeLeftOff":                       "turn.assistant",
 	"internal/store/remove.go:sessionDayTurns":                       "turn.assistant",
 	"internal/store/turns.go:PromptTexts":                            "turn.user rows by id",

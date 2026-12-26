@@ -1,0 +1,3 @@
+-- callers: store.Usage
+SELECT MIN(ts) FROM events INDEXED BY idx_events_turn_agent WHERE kind = 'turn.assistant' AND ts > 0
+    SEARCH events USING COVERING INDEX idx_events_turn_agent (kind=? AND ts>?)

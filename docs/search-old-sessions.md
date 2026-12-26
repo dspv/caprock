@@ -1,7 +1,14 @@
 # How do I search old Claude Code and Codex sessions?
 
 Claude Code and Codex each list their own past sessions when you resume: `claude --resume` and `codex resume --all`.
-To search what the agents wrote, across every project and both agents at once, open Caprock and search on its **Memory** screen.
+To search what the agents wrote, across every project and both agents at once, use Caprock: in a terminal,
+
+```bash
+caprock search "rate limit"
+```
+
+prints each matching reply with its date, agent and project, and the command that resumes the session. The app has the
+same search on its **Memory** screen.
 
 ## With Claude Code alone
 
@@ -32,7 +39,9 @@ the first time it runs, and new ones as they happen. [Install it](install.md)
    Each answer opens the moment in the session where it was written.
 2. **You remember what you asked.** Press the same keys and type a word from your prompt, or from the session's title,
    project or branch. Past sessions are listed under *History*.
-3. **You want an agent to look.** Connect Caprock to your agents and ask in plain words. They search with the
+3. **You are in a terminal.** `caprock search "words"`, narrowed with `--agent`, `--project` and `--since`.
+   [The command, and where to find it when only the app is installed](command-line.md#which-session-was-it)
+4. **You want an agent to look.** Connect Caprock to your agents and ask in plain words. They search with the
    `search_prose` tool. [Connect your agents](mcp.md)
 
 Caprock keeps what it has read in its own database on your computer, so a session stays searchable after Claude Code
@@ -41,8 +50,8 @@ deletes its transcript.
 ## Limits
 
 - Caprock cannot bring back a transcript that was deleted before it was installed.
-- The Memory screen searches what the agent wrote, not what you typed. Gemini CLI's replies are not read: find its
-  sessions by your question.
+- The Memory screen and `caprock search` show what the agent wrote, found by its own words or by those of the question
+  it answers. Gemini CLI's replies are not read: find its sessions by your question, under *History* in the app.
 - Once its transcript is deleted, a session can be read and searched, but Claude Code cannot continue it.
 - The search matches words, not meaning.
 - The database can contain secrets that were in your sessions. Do not share it.

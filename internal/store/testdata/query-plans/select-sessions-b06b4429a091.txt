@@ -1,0 +1,3 @@
+-- callers: store.usageTitles
+SELECT session_id, COALESCE(NULLIF(name,''), title) FROM sessions
+    SCAN sessions

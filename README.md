@@ -167,6 +167,7 @@ Costs are estimates at API list prices, not a bill. [How costs are counted](docs
 - **[Stop at a limit](docs/costs.md#spend-controls-gemini-and-the-weekly-report).** Caprock can pause its Claude Code sessions before your plan runs out, and resume them after the reset.
 - **[Run tasks unattended](docs/tasks.md).** A task is done only when your own tests pass. Off by default.
 - **[Catch agents that go in circles](docs/overview.md#and-the-rest).** Get an alert when one repeats the same call.
+- **[Ask in a terminal](docs/command-line.md#what-did-it-cost).** `caprock cost` prints tokens and estimated cost per project; `caprock search "words"` finds the session and the command that resumes it.
 - **[Export your data](docs/command-line.md#take-the-record-out).** Get every session as CSV, TSV or JSON.
 
 Details for each agent: [Codex, OpenCode, DeepSeek Harness](docs/agents.md#opencode-codex-and-deepseek-harness) ·

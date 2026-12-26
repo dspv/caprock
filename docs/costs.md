@@ -1,6 +1,17 @@
 # Costs and limits
 
-What a long context costs, how to stop at a limit, and the weekly report.
+What each project cost, what a long context costs, how to stop at a limit, and the weekly report.
+
+## What each project cost
+
+The **Cost** screen has it by project, model and day. In a terminal:
+
+```bash
+caprock cost                       # each project, the last 30 days
+caprock cost --by day --since 7d   # or by session, agent, model
+```
+
+Both are estimates at API list prices, not a bill. [All of the command's options](command-line.md#what-did-it-cost)
 
 ## What your context is costing you
 
