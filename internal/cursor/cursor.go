@@ -182,7 +182,7 @@ type Composer struct {
 	Status   string
 	Created  time.Time
 	Updated  time.Time
-	Messages int // entries in fullConversationHeadersOnly
+	Messages int // entries in fullConversationHeadersOnly, or headerLog.count
 	Archived bool
 	// Usage is Cursor's own cost per model; nil when Cursor recorded none.
 	Usage map[string]ModelUsage
@@ -252,7 +252,8 @@ func Composers(ctx context.Context, db *sql.DB) ([]Composer, error) {
 		       COALESCE(json_extract(value,'$.status'),''),
 		       COALESCE(json_extract(value,'$.createdAt'),0),
 		       COALESCE(json_extract(value,'$.lastUpdatedAt'),0),
-		       COALESCE(json_array_length(value,'$.fullConversationHeadersOnly'),0),
+		       MAX(COALESCE(json_array_length(value,'$.fullConversationHeadersOnly'),0),
+		           COALESCE(json_extract(value,'$.headerLog.count'),0)),
 		       COALESCE(json_extract(value,'$.isArchived'),0),
 		       COALESCE(json_extract(value,'$.usageData'),''),
 		       COALESCE(json_extract(value,'$.contextTokensUsed'),0),
@@ -341,24 +342,37 @@ func millis(ms float64) time.Time {
 }
 
 // HeaderIDs is the chat's messages in order: fullConversationHeadersOnly's
-// bubble ids.
+// bubble ids, or, in a chat that has a headerLog (read from version 3.36.4,
+// the app renamed Grok Build), those of its composerConvHeaders:<id>:<nnnnnn>
+// rows, each an array of the same entries. Rows past headerLog.chunkCount are
+// left over from before a rewrite. One statement, so the row and its chunks
+// are of one moment.
 func HeaderIDs(ctx context.Context, db *sql.DB, composerID string) ([]string, error) {
+	lo, hi := keyRange("composerConvHeaders:" + composerID + ":")
 	rows, err := db.QueryContext(ctx, `
-		SELECT COALESCE(json_extract(j.value,'$.bubbleId'),'')
+		SELECT '' AS chunk, j.key AS n, COALESCE(json_extract(j.value,'$.bubbleId'),'')
 		FROM cursorDiskKV, json_each(cursorDiskKV.value,'$.fullConversationHeadersOnly') j
-		WHERE cursorDiskKV.key = ? AND json_valid(cursorDiskKV.value)
-		ORDER BY j.key`, "composerData:"+composerID)
+		WHERE cursorDiskKV.key = ?1 AND json_valid(cursorDiskKV.value)
+		UNION ALL
+		SELECT c.key, j.key, COALESCE(json_extract(j.value,'$.bubbleId'),'')
+		FROM cursorDiskKV r, cursorDiskKV c, json_each(CASE WHEN json_valid(c.value) THEN c.value ELSE '[]' END) j
+		WHERE r.key = ?1 AND json_valid(r.value) AND c.key >= ?2 AND c.key < ?3
+		  AND CAST(substr(c.key, length(?2) + 1) AS INTEGER) < json_extract(r.value,'$.headerLog.chunkCount')
+		ORDER BY 1, 2`, "composerData:"+composerID, lo, hi)
 	if err != nil {
 		return nil, fmt.Errorf("cursor: read chat order: %w", err)
 	}
 	defer rows.Close()
 	var out []string
+	seen := map[string]bool{}
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var chunk, id string
+		var n int64
+		if err := rows.Scan(&chunk, &n, &id); err != nil {
 			return nil, err
 		}
-		if id != "" {
+		if id != "" && !seen[id] {
+			seen[id] = true
 			out = append(out, id)
 		}
 	}
@@ -753,6 +767,27 @@ func Workspaces(ctx context.Context, userDir string) map[string]string {
 		}
 	}
 	return out
+}
+
+// headerFolder is the folder a chat belongs to by its composerHeaders row,
+// where Cursor keeps it since the table replaced each window's own list
+// (allComposers, which Workspaces reads): the row's workspace.json, else the
+// folder the row itself names. "" when there is no row or no such table.
+func headerFolder(ctx context.Context, db *sql.DB, userDir, composerID string) string {
+	var ws, uri string
+	if err := db.QueryRowContext(ctx, `
+		SELECT COALESCE(workspaceId,''),
+		       COALESCE(CASE WHEN json_valid(value) THEN json_extract(value,'$.workspaceIdentifier.uri.external') END,'')
+		FROM composerHeaders WHERE composerId = ?`, composerID).Scan(&ws, &uri); err != nil {
+		return ""
+	}
+	// The id is a folder's name; one that would lead elsewhere is not used.
+	if userDir != "" && ws != "" && ws == filepath.Base(ws) && ws != ".." {
+		if d := workspaceFolder(filepath.Join(userDir, "workspaceStorage", ws, "workspace.json")); d != "" {
+			return d
+		}
+	}
+	return fileURIPath(uri)
 }
 
 func windowChats(ctx context.Context, path string) []string {

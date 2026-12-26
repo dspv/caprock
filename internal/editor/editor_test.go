@@ -44,6 +44,20 @@ func TestDetectMac(t *testing.T) {
 	}
 }
 
+// Cursor's app has two names: the one an older install keeps, and Grok Build.
+func TestDetectMacFindsCursorUnderEitherName(t *testing.T) {
+	for _, app := range []string{"/Applications/Cursor.app", "/Applications/Grok Build.app"} {
+		es := Detect(nativeterm.Probe{
+			GOOS: "darwin", Home: "/Users/me",
+			IsDir:  func(p string) bool { return p == app },
+			IsExec: func(string) bool { return false },
+		})
+		if len(es) != 1 || es[0].ID != "cursor" || es[0].app != app {
+			t.Errorf("%s: detected %+v", app, es)
+		}
+	}
+}
+
 func TestDetectLinuxUsesTheLoginPath(t *testing.T) {
 	p := nativeterm.Probe{
 		GOOS:  "linux",

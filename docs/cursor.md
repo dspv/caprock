@@ -10,7 +10,8 @@ tokens Cursor sends on each request beyond what you typed.
 
 ## Setup
 
-None for the editor. If Cursor is installed and has been used, Caprock finds
+None for the editor, under its old name or as the Grok Build desktop app it was
+renamed to; the data stays in the folder named Cursor. If it is installed and has been used, Caprock finds
 its database and reads it within a few seconds, including every chat from
 before you installed Caprock. It looks where Cursor keeps it:
 `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` on macOS,
