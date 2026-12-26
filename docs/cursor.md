@@ -32,7 +32,9 @@ it does anything else.
   marked with a cube. The agent switch in the header gains `cursor`.
 - **Cost.** What Cursor recorded is part of every total. A **Cursor** panel
   under the totals shows it by model, with the request count Cursor kept.
-  Cursor writes a cost for some chats and not others; a chat without one shows
+  Cursor writes a cost for some chats and not others, and the Grok Build app
+  wrote neither tokens nor cost for the chat it was checked with (version
+  3.36.4, December 2026); a chat without one shows
   its tokens and *none recorded*, and the totals say they are partial, rather
   than Caprock guessing a price.
 - **Beyond what you type.** The same panel estimates, per model, how many

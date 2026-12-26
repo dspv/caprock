@@ -106,3 +106,39 @@ func TestHeaderFolder(t *testing.T) {
 		t.Errorf("a chat it does not list: %q", got)
 	}
 }
+
+// The shape of a real chat written by version 3.36.4 (2026-12-26), its words
+// replaced: a reply's id is the prompt's with "/s:<n>" after it, and no
+// tokens or cost are recorded.
+func TestAReplyIDMayHoldAColon(t *testing.T) {
+	h := newHarness(t)
+	const id = "c1"
+	ids := []string{"p1", "p1/s:0", "p1/s:1"}
+	h.put(t, "composerData:"+id, map[string]any{
+		"_v": 18, "composerId": id, "name": "Check", "status": "completed", "createdAt": 1798314533640, "lastUpdatedAt": 1798314539053,
+		"fullConversationHeadersOnly": []any{}, "usageData": map[string]any{}, "modelConfig": map[string]any{"modelName": "grok-4.7"},
+		"headerLog": map[string]any{"chunkSize": 256, "chunkCount": 1, "count": 3, "generation": "g"},
+	})
+	var list []any
+	for i, b := range []map[string]any{
+		{"type": 1, "text": "are you there", "modelInfo": map[string]any{"modelName": "grok-4.7"}, "createdAt": "2026-12-26T19:48:53.640Z"},
+		{"type": 2, "thinking": map[string]any{"text": "a greeting"}, "thinkingDurationMs": 1875, "createdAt": "2026-12-26T19:48:57.175Z"},
+		{"type": 2, "text": "I am here", "createdAt": "2026-12-26T19:48:59.053Z"},
+	} {
+		b["bubbleId"], b["tokenCount"] = ids[i], map[string]any{"inputTokens": 0, "outputTokens": 0}
+		h.put(t, "bubbleId:"+id+":"+ids[i], b)
+		list = append(list, map[string]any{"bubbleId": ids[i], "type": b["type"]})
+	}
+	h.put(t, "composerConvHeaders:"+id+":000000", list)
+	h.once(t)
+	if n := h.count(t, `kind = 'turn.user' AND CAST(payload AS TEXT) LIKE '%are you there%'`); n != 1 {
+		t.Errorf("%d prompts", n)
+	}
+	if n := h.count(t, `kind = 'turn.assistant' AND CAST(payload AS TEXT) LIKE '%I am here%'`); n != 1 {
+		t.Errorf("%d replies", n)
+	}
+	turns, err := TokensByTurn(h.ctx, h.w, id, ids)
+	if err != nil || len(turns) != 3 {
+		t.Errorf("token figures of %d messages, %v", len(turns), err)
+	}
+}
