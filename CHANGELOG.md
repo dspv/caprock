@@ -12,6 +12,38 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.249.0] - 2026-12-26
+
+### Added
+
+- **machines:** a Claude Code session continues on another of your computers.
+  *Continue on <name>…* in its menu takes the conversation, the commits that
+  computer does not have and the uncommitted changes there, into a new
+  worktree, and the session goes on where it was. Bring it back the same way.
+  Files git ignores, `.env` among them, stay where they are, and the window
+  says what goes before anything is sent.
+
+### Changed
+
+- **daemon:** less memory and fewer git processes beside an open window. The
+  list of a session's changed files no longer carries every patch: a patch is
+  read when you open its file. A repository's address and branch are asked of
+  git only when the repository changed, and in a very large checkout `git
+  status` rests longer between an agent's edits.
+- **hooks:** every start of `caprock`, a session's hooks included, is a little
+  quicker: a check only Pocket needs is no longer prepared each time.
+- **release:** resting the pointer on the check squares in the Release section
+  opens the same card the CI section has: every check with its system, state
+  and time, the failed first, in place of a small tooltip per square.
+
+### Fixed
+
+- **changes:** a branch's changed files are its own. Where the local `master` or
+  `main` had not been pulled for a while, everything merged since was counted
+  as the branch's changes too.
+- **cockpit:** the Recent tools heading stays on one line: *1 failed* and
+  *2,640 calls*, where a narrow panel broke each figure in two.
+
 ## [0.248.0] - 2026-12-26
 
 ### Added

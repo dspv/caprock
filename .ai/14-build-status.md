@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-26 — 0.249.0: a session moves to another computer, a lighter daemon
+
+A Claude Code session continues on another of the user's computers (#1540, ADR-137), less memory and fewer git processes (#1541), a quicker start (#1542), the release checks' card and the Recent tools heading (#1543). The move between two physical computers is still to be checked, on the released build.
+
 ### 2026-12-26 — The daemon holds less memory beside an open window
 
 The session diff comes without patches until a file is opened, from one git instead of ten; repository addresses are asked of git only when the repository changed; git status rests where it is slow; the collector runs at `GCPercent` 50. Footprint on the stand 157–189 → 98–100 MB, the window's page 209 → 153 MB, figures and method in [10-infrastructure.md § Profiling the daemon](10-infrastructure.md). Not measured on Windows or Linux.
