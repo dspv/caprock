@@ -81,7 +81,7 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ### 2026-12-26 — The daemon holds less memory beside an open window
 
-The session diff comes without patches until a file is opened, from one git instead of ten; repository addresses are asked of git only when the repository changed; git status rests where it is slow; the collector runs at `GCPercent` 50. Footprint on the stand 181 → 100 MB, figures and method in [10-infrastructure.md § Profiling the daemon](10-infrastructure.md). Not measured on Windows or Linux.
+The session diff comes without patches until a file is opened, from one git instead of ten; repository addresses are asked of git only when the repository changed; git status rests where it is slow; the collector runs at `GCPercent` 50. Footprint on the stand 157–189 → 98–100 MB, the window's page 209 → 153 MB, figures and method in [10-infrastructure.md § Profiling the daemon](10-infrastructure.md). Not measured on Windows or Linux.
 
 ### 2026-12-26 — A Claude Code session continues on another computer
 

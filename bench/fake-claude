@@ -12,6 +12,12 @@
 # The benchmark knows what it typed, so it waits for "> <line>" in the output.
 import os, sys, threading, time, random
 
+if sys.argv[1:2] == ["mcp"]:
+    # The inspector's Connectors read `claude mcp list`: log lines here were
+    # drawn as 4,000 connectors.
+    print("No MCP servers configured.")
+    sys.exit(0)
+
 fd_in = sys.stdin.fileno()
 if os.name == "nt":
     # ConPTY: one key at a time from the console (run-windows.ps1).

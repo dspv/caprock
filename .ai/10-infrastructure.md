@@ -540,24 +540,33 @@ it, a temp HOME under `sandbox-exec` with no writes to the real one, a build
 with the SQLite allocator counted; Playwright's headless shell on the
 workspace with three sessions, each fed real transcript lines and hooks, 36
 events in 25 s, after a 25 s warm-up. One of the sessions is on a branch with
-a few hundred changed files. Three runs of each build, the last two pairs
-interleaved, the middle of the three given:
+a few hundred changed files. Two runs of each build, interleaved:
 
-- **Footprint:** 181 → 122 MB (168–183 before, 105–123 after) from the changes
-  below, → 100 MB with `GCPercent` 50 as well (two runs, 99 and 100).
-- **CPU:** 2.5 → 2.3% of a core, the same within the runs' noise; 2.3 and
-  2.5 with `GCPercent`.
-- **The session diff** (`GET /v1/sessions/{id}/diff`): 4.7 MB in 426 ms →
-  57 KB in 200 ms. The window asked for every patch every 20 s to show names
+- **Footprint:** 189 and 157 MB → 98 and 100 MB. In earlier runs of the same
+  stand the changes below alone gave 105–123 MB, and `GCPercent` 50 the rest.
+- **CPU:** 2.6% of a core in all four.
+- **The window's page,** in Playwright's WebKit instead (`footprint` of its
+  WebContent process, four samples 30 s apart in each of two runs): 209 MB on
+  average (177–256) → 153 MB (132–171), with the same 2,834 elements.
+- **The session diff** (`GET /v1/sessions/{id}/diff`): 4.7 MB in about 450 ms
+  → 58 KB in 190 ms. The window asked for every patch every 20 s to show names
   and counts, and kept the last eight answers. Patches are now read as files
   are opened, the diff is one `git diff` instead of four, and an untracked
   file costs no process.
-- **git processes** in those 25 s: 34 → 23. What is left is `git status` for
+- **git processes** in those 25 s: 28 → 22 or 23. What is left is `git status` for
   the projects being worked in, one per project about every 4 s; it now rests
   where it is slow (21-app.md § Projects, *Git state without polling*). A
   repository's address and branch (`gitremote.Lookup`, five processes) are
   asked of git once a minute only when its `HEAD`, settings or remotes'
   default branches changed, else every 15 minutes (`internal/api/repocache.go`).
+
+**A hook's start,** the same day, 120 runs of each: the desktop app's
+`caprock hook` 9.9 ms, the separate `caprock-hook` of the archives and
+Homebrew 5.2 ms (median). An agent's step runs two. About 3.4 ms of the first
+is package initialisation (`GODEBUG=inittrace=1`), most of it small; the one
+large piece, 0.7 ms, was Pocket's key pattern and is gone. A pattern with a
+large repeat (`{8,500}`) at package level costs every start: bound the length
+in code instead.
 
 What these cost on Windows, where starting a process is dearer, was not
 measured.
