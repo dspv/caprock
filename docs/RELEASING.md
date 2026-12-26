@@ -337,7 +337,9 @@ nothing) and attaches the files after goreleaser has published the release
   missing the script fails and the previous release stays Latest, so no button
   404s. When the macOS build was cancelled (GitHub gave it no macOS runner)
   `app-latest` is skipped instead, and `rerun-no-runner.yml` re-runs the
-  macOS build, `app-macos` and `app-latest` once the run ends; nothing to do
+  macOS build, `app-macos` and `app-latest` once the run ends (also when
+  `app-latest` ran after all and failed for the missing `.dmg`, as at
+  v0.250.0); nothing to do
   by hand unless that re-run also finds no runner (then *Re-run failed jobs*
   on the run, or `make app-release` below). A prerelease is never marked Latest. Before the mark it writes
   **`latest.json`**, the app updater's manifest, from the attached `.sig`
