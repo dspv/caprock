@@ -354,8 +354,11 @@ func (t *Tailer) watchLoop(ctx context.Context, w *fsnotify.Watcher) {
 			if ev.Has(fsnotify.Create) {
 				if fi, err := os.Stat(ev.Name); err == nil && fi.IsDir() {
 					_ = w.Add(ev.Name)
-					// A new project dir may already contain a transcript.
+					// A new project dir may already contain a transcript,
+					// written before the watch: read now, not at the next
+					// rescan (a session moved here arrives this way, ADR-137).
 					_ = t.discover(w)
+					t.markUnder(ev.Name)
 				}
 			}
 			if strings.HasSuffix(ev.Name, ".jsonl") && ev.Has(fsnotify.Create|fsnotify.Write) {
@@ -373,6 +376,26 @@ func (t *Tailer) watchLoop(ctx context.Context, w *fsnotify.Watcher) {
 				return
 			}
 		}
+	}
+}
+
+// markUnder has the known files under dir read at once.
+func (t *Tailer) markUnder(dir string) {
+	t.mu.Lock()
+	n := len(t.dirty)
+	for p := range t.files {
+		if strings.HasPrefix(p, dir+string(filepath.Separator)) {
+			t.dirty[p] = struct{}{}
+		}
+	}
+	n = len(t.dirty) - n
+	t.mu.Unlock()
+	if n == 0 {
+		return
+	}
+	select {
+	case t.wake <- struct{}{}:
+	default:
 	}
 }
 

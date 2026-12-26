@@ -212,6 +212,12 @@ func (d *Daemon) ownClaudeDir() string {
 	if d.opt.TranscriptRoot != "" {
 		return filepath.Dir(d.opt.TranscriptRoot)
 	}
+	return ownClaudePaths().Dir
+}
+
+// ownClaudePaths is where the user's own Claude Code keeps itself, by the
+// login shell's environment.
+func ownClaudePaths() subs.Paths {
 	home, _ := os.UserHomeDir()
 	env := userenv.Cached()
 	getenv := func(k string) string {
@@ -222,7 +228,7 @@ func (d *Daemon) ownClaudeDir() string {
 		}
 		return ""
 	}
-	return subs.DefaultPaths(subs.AgentClaude, home, getenv).Dir
+	return subs.DefaultPaths(subs.AgentClaude, home, getenv)
 }
 
 func samePath(a, b string) bool {

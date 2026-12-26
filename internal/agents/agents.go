@@ -128,6 +128,15 @@ type SpawnRequest struct {
 	// MarkBrainAutomation, written in the spawn's transaction). Nothing else
 	// in Caprock changes for it.
 	Automation bool `json:"automation,omitempty"`
+	// Note is one line for the agent about how this session came to be, after
+	// the project's instructions in its system prompt: a session moved here
+	// from another computer is told so (ADR-137). Claude Code only, from the
+	// daemon, never from a request.
+	Note string `json:"-"`
+	// SetUp is the checkout a worktree was just made from, when Cwd is in one
+	// Spawn did not make itself: readied as Spawn's own is (ADR-050), its
+	// .worktreeinclude files copied and the project's setup command run.
+	SetUp *FreshWorktree `json:"-"`
 	// Name is the session's name, the one Rename sets (sessions.name),
 	// written in the spawn's transaction so the session never shows without
 	// it. The API has made it one line already; "" leaves it unnamed.
@@ -135,6 +144,13 @@ type SpawnRequest struct {
 	Args []string `json:"args,omitempty"` // extra args
 	Cols int      `json:"cols,omitempty"`
 	Rows int      `json:"rows,omitempty"`
+}
+
+// FreshWorktree is a worktree made outside Spawn: its folder, and the
+// checkout it was made from.
+type FreshWorktree struct {
+	Dir  string
+	From string
 }
 
 // Agent is a live owned session.
@@ -727,6 +743,9 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 			setup = m.prepareWorktree(ctx, req.Cwd, wt)
 		}
 	}
+	if req.SetUp != nil {
+		setup = m.prepareWorktree(ctx, req.SetUp.From, madeWorktree{Dir: req.SetUp.Dir, Repo: req.SetUp.From, Fresh: true})
+	}
 	agent := req.Agent
 	if agent == "" {
 		agent = AgentClaude
@@ -796,6 +815,9 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 		if m.ProjectTeam != nil && (agent == AgentClaude || agent == AgentCodex || agent == AgentGrok || agent == AgentHermes) {
 			team = m.ProjectTeam(cwd, agent)
 			in.SystemPrompt = withPreamble(in.SystemPrompt, team)
+		}
+		if agent == AgentClaude {
+			in.SystemPrompt = withPreamble(in.SystemPrompt, req.Note)
 		}
 		in.PreambleFile = brain.PreambleFile
 		// A JSON or TOML value through a Windows batch shim's cmd.exe line

@@ -477,6 +477,9 @@ func clipProse(s string) string {
 // store dedupes on (session, key), which cannot see that, so the copy was
 // priced a second time.
 //
+// A reply that came with a session moved here from another computer was paid
+// for and counted there (turns_paid_away, migration 0122).
+//
 // Only a row with usage counts as the payer. Claude Code zeroes the usage
 // scalars of the first messages it preserves across a compaction, so a copy
 // can arrive with nothing on it — and if that copy happened to be stored
@@ -490,7 +493,8 @@ func TurnPaidElsewhere(ctx context.Context, q Querier, msgID, sessionID string) 
 		SELECT 1 FROM events INDEXED BY idx_events_turn_msg
 		WHERE kind = 'turn.assistant' AND msg_id = ? AND sid IS NOT (SELECT sid FROM sessions WHERE session_id = ?)
 		  AND COALESCE(tokens_in,0)+COALESCE(tokens_out,0)+COALESCE(cache_read,0)+COALESCE(cache_write,0) > 0
-		LIMIT 1`, msgID, sessionID).Scan(&one)
+		UNION ALL SELECT 1 FROM turns_paid_away WHERE msg_id = ?
+		LIMIT 1`, msgID, sessionID, msgID).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
