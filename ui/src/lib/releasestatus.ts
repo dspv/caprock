@@ -28,7 +28,7 @@
  */
 import type { CIState, ReleaseCI, WorkRepo } from './api'
 import type { BranchPR } from './branches'
-import { checkCounts, checkTone, ciTone, type CITone } from './ci'
+import { checkCounts, checkTone, ciTone, keyStep, nameOS, sumChecks, type ChecksSummary, type CITone, type PipeNode } from './ci'
 import type { PullRequest } from './github'
 import type { JourneyPillStep } from './journey'
 import { AGENT_COST_NOTE, costText, type BoardCard, type BoardRelease } from './prboard'
@@ -103,7 +103,26 @@ export interface PRChecksRead {
 export interface CheckSquare {
   name: string
   state: CITone
+  /** What the hover card lists beside the name (squaresSummary): when it ran, on which system, the step it failed at, its page. */
+  started_at?: number
+  completed_at?: number
+  os?: string
+  step?: string
+  jobId?: number
+  url?: string
 }
+
+/** The squares' checks as the CI section's hover card lists them (components/CheckSummary CheckList), each keyed by its square's place. */
+export function squaresSummary(jobs: readonly CheckSquare[], now: number): ChecksSummary {
+  return sumChecks(jobs.map((j, i): PipeNode => {
+    const end = j.completed_at || (j.state === 'running' ? now : 0)
+    const ms = j.started_at && end > j.started_at ? end - j.started_at : undefined
+    return { key: squareKey(i), name: j.name, tone: j.state, ms, os: j.os || nameOS(j.name), step: j.step, jobId: j.jobId, url: j.url }
+  }), jobs, now)
+}
+
+/** The key squaresSummary gives the square at `i`. */
+export const squareKey = (i: number) => `q${i}`
 
 const CHECKS_STATE: Record<PullRequest['checks']['state'], PRChecksRead['state']> = { pending: 'running', fail: 'fail', pass: 'pass', none: 'none', no_runner: 'no_runner' }
 
@@ -117,7 +136,7 @@ export function checksRead(number: number, checks: PullRequest['checks'] | undef
   if (!checks || !state) return undefined
   const c = checkCounts(checks.items)
   const failed = checks.items.filter((x) => x.state === 'fail').map((x) => x.name).slice(0, 3)
-  const jobs = checks.items.map((x): CheckSquare => ({ name: x.name, state: checkTone(x) }))
+  const jobs = checks.items.map((x): CheckSquare => ({ name: x.name, state: checkTone(x), started_at: x.started_at, completed_at: x.completed_at, jobId: x.job_id || undefined, url: x.url }))
   return { number, state, done: c.total - c.running - c.queued, total: c.total, ...(failed.length ? { failed } : {}), ...(jobs.length ? { jobs } : {}) }
 }
 
@@ -636,7 +655,11 @@ export function mainChecks(ci: CIState | undefined, o: { branch?: string; since?
   return {
     branch: o.branch || ci.branch || 'the default branch', state,
     done: jobs.filter((j) => j.status === 'completed').length, total: jobs.length,
-    failed: failed.slice(0, 3), jobs: jobs.map((j) => ({ name: j.name, state: ciTone(j) })), sha: ci.head_sha ? ci.head_sha.slice(0, 7) : undefined,
+    failed: failed.slice(0, 3), sha: ci.head_sha ? ci.head_sha.slice(0, 7) : undefined,
+    jobs: jobs.map((j): CheckSquare => {
+      const state = ciTone(j)
+      return { name: j.name, state, started_at: j.started_at, completed_at: j.completed_at, os: j.os, step: state === 'fail' ? keyStep(j)?.name : undefined, jobId: j.id, url: j.html_url }
+    }),
     ...(ci.head_sha ? { head: ci.head_sha } : {}),
   }
 }

@@ -1637,7 +1637,7 @@ describe('the recent tool calls', () => {
     expect(shot).not.toHaveTextContent('S=/tmp')
     // No bar; the heading says what the total counts, and the failures.
     expect(list.querySelector('[role="meter"]')).toBeNull()
-    expect(list.querySelector('[data-tools-total]')).toHaveTextContent('40 this session')
+    expect(list.querySelector('[data-tools-total]')).toHaveTextContent(/^40 calls$/)
     expect(list.querySelector('[data-tools-failed]')).toHaveTextContent('1 failed')
   })
 

@@ -1980,7 +1980,7 @@ function Timeline({ runs, total, now, cwd }: { runs: ToolRun[]; total?: number; 
   const groups = useMemo(() => toolGroups(runs, TIMELINE_ROWS, cwd), [runs, cwd])
   const failed = groups.reduce((n, g) => n + (g.run.failed ? g.count : 0), 0)
   const scope = typeof total === 'number' && total > 0
-    ? <span data-tools-total className="num text-fg-faint" title="Every tool call this session has made, its subagents' included">{total.toLocaleString('en-US')} this session</span>
+    ? <span data-tools-total className="min-w-0 truncate text-fg-faint" title="Every tool call this session has made, its subagents' included"><span className="num">{total.toLocaleString('en-US')}</span> {total === 1 ? 'call' : 'calls'}</span>
     : null
   if (look === 'compact') {
     const g = groups[0]
@@ -2002,8 +2002,9 @@ function Timeline({ runs, total, now, cwd }: { runs: ToolRun[]; total?: number; 
     <section aria-label="Recent tool calls" data-look="full" className="grid gap-2">
       <div className="flex min-w-0 items-center gap-2">
         <LookLabel name="Recent tools" full onToggle={() => set.look('tools', 'compact')} />
-        <span className="ml-auto flex items-baseline gap-2 text-[11.5px]">
-          {failed > 0 && <span data-tools-failed className="num text-danger" title="Failed calls among the rows below">{failed} failed</span>}
+        {/* One line at any width (owner's screenshot, 2026-12-26: *1 failed* and *2,640 this session* each broke in two). */}
+        <span className="ml-auto flex min-w-0 items-baseline gap-2 whitespace-nowrap text-[11.5px]">
+          {failed > 0 && <span data-tools-failed className="shrink-0 text-danger" title="Failed calls among the rows below"><span className="num">{failed}</span> failed</span>}
           {scope}
         </span>
       </div>

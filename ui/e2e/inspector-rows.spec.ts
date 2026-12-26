@@ -63,3 +63,43 @@ test('folded section rows shorten their summaries and never reach past the inspe
   await page.locator('[data-section-frame="changes"]').hover()
   await expect.poll(opaque).toEqual(['changes'])
 })
+
+// Owner's screenshot, 2026-12-26: the Recent tools heading broke in two,
+// *1 / failed* and *2,640 this / session*.
+test('the Recent tools heading stays on one line at every inspector width', async ({ app, page }) => {
+  const at = (ago: number) => new Date(Date.now() - ago).toISOString()
+  await page.route(/\/v1\/sessions\/[^/]+\/events\?/, (r) => r.fulfill(json([
+    { id: 1, ts: at(60_000), kind: 'tool.pre', tool: 'Bash', payload: { tool_use_id: 't1', tool_input: { command: 'go test ./...' } } },
+    { id: 2, ts: at(58_000), kind: 'tool.post', tool: 'Bash', payload: { tool_use_id: 't1', is_error: true } },
+  ])))
+  await page.route(/\/v1\/sessions(\/[^/?]+)?(\?[^/]*)?$/, async (r) => {
+    if (r.request().method() !== 'GET') return r.fallback()
+    const res = await r.fetch()
+    const body = await res.json() as unknown
+    const busy = (s: { stats?: { tool_calls?: number } }) => { if (s?.stats) s.stats.tool_calls = 2640 }
+    if (Array.isArray(body)) body.forEach(busy)
+    else busy(body as object)
+    await r.fulfill({ response: res, json: body })
+  })
+  await app.open()
+  await app.openSession('alpha').catch(async () => {
+    await app.row(app.session('alpha').name).first().click()
+  })
+  const head = page.locator('[data-section-frame="tools"] section > div').first()
+  await expect(head.locator('[data-tools-failed]')).toHaveText('1 failed')
+  await expect(head.locator('[data-tools-total]')).toHaveText('2,640 calls')
+  for (const w of [280, 300, 324, 360, 460]) {
+    await page.evaluate((px) => document.documentElement.style.setProperty('--app-inspector-w', `${px}px`), w)
+    await page.waitForTimeout(150)
+    const m = await head.evaluate((el) => {
+      const total = el.querySelector<HTMLElement>('[data-tools-total]')!
+      return { h: el.getBoundingClientRect().height, cut: total.scrollWidth > total.clientWidth, over: total.getBoundingClientRect().right > el.getBoundingClientRect().right + 0.5 }
+    })
+    expect(m.h, `one line at ${w}px`).toBeLessThanOrEqual(24)
+    expect({ cut: m.cut, over: m.over }, `whole at ${w}px`).toEqual({ cut: false, over: false })
+  }
+  if (process.env.CAPROCK_SHOTS_DIR) {
+    await page.evaluate(() => document.documentElement.style.removeProperty('--app-inspector-w'))
+    await page.locator('[data-section-frame="tools"]').screenshot({ path: `${process.env.CAPROCK_SHOTS_DIR}/tools-heading.png` })
+  }
+})
