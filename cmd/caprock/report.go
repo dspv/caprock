@@ -124,6 +124,11 @@ type Report struct {
 	GeneratedAt string `json:"generated_at"`
 	Caprock     string `json:"caprock_version"`
 
+	// ReadingHistory is set while the daemon's first read of this computer's
+	// sessions is not finished: every total below is then short (a first
+	// start printed $1 of $4, 2026-12-26). Absent once it is.
+	ReadingHistory bool `json:"reading_history,omitempty"`
+
 	CostUSD        float64 `json:"cost_usd"`
 	PricingVersion string  `json:"pricing_version"`
 	CostBasis      string  `json:"cost_basis"`
@@ -420,8 +425,28 @@ func buildReport(port int) (Report, error) {
 	if err := getJSON(port, "/v1/history?range=all", &hist); err != nil {
 		return Report{}, err
 	}
-	return assembleReport(sum, plan, hist, version.Version), nil
+	rep := assembleReport(sum, plan, hist, version.Version)
+	rep.ReadingHistory = readingHistory(port)
+	return rep, nil
 }
+
+// readingHistory reports whether the daemon says its first read of this
+// computer's sessions is still going. A daemon that does not say is taken as
+// done: the figures are then printed as they always were.
+func readingHistory(port int) bool {
+	var st struct {
+		Ingest *struct {
+			BackfillDone *bool `json:"backfill_done"`
+		} `json:"ingest"`
+	}
+	if err := getJSON(port, "/v1/status", &st); err != nil {
+		return false
+	}
+	return st.Ingest != nil && st.Ingest.BackfillDone != nil && !*st.Ingest.BackfillDone
+}
+
+// stillReading goes above the figures, so they are not quoted without it.
+const stillReading = "Not complete yet: Caprock is still reading this computer's earlier sessions. Run this again in a few minutes."
 
 // assembleReport is the pure half, so the shaping rules are testable without a
 // daemon: what is omitted, when a multiple may be computed, and what the caveat
@@ -605,6 +630,13 @@ func fmtUSD0(v float64) string {
 // "the first two lines" still carries the qualifier; someone quoting only the
 // headline has visibly cut something off.
 func writeReportText(out io.Writer, r Report) error {
+	if r.ReadingHistory {
+		fmt.Fprintln(out, stillReading)
+		if r.Window == nil {
+			return nil
+		}
+		fmt.Fprintln(out)
+	}
 	if r.Window == nil {
 		fmt.Fprintln(out, "Nothing recorded yet — no sessions have been captured on this machine.")
 		fmt.Fprintln(out, "Start a Claude Code session with the daemon running, then run this again.")
@@ -700,6 +732,13 @@ func writeReportText(out io.Writer, r Report) error {
 // writeReportMarkdown prints the same facts as a table, for a README or a post
 // that renders markdown and would otherwise collapse the plain block's columns.
 func writeReportMarkdown(out io.Writer, r Report) error {
+	if r.ReadingHistory {
+		fmt.Fprintln(out, stillReading)
+		if r.Window == nil {
+			return nil
+		}
+		fmt.Fprintln(out)
+	}
 	if r.Window == nil {
 		fmt.Fprintln(out, "Nothing recorded yet — no sessions have been captured on this machine.")
 		return nil

@@ -680,3 +680,45 @@ func TestReportTextSaysWhyTheWorkBlockIsMissing(t *testing.T) {
 		t.Errorf("the withholding reason is not printed:\n%s", b.String())
 	}
 }
+
+// Right after a first start the totals are short: the daemon is still reading
+// the sessions already on the computer. The report says so above the figures,
+// in every shape, and says nothing once the read is done or when a daemon
+// does not tell.
+func TestReportSaysWhenTheFirstReadIsNotDone(t *testing.T) {
+	const empty = `{"totals":{"days":0},"daily":[]}`
+	for _, tc := range []struct {
+		name, status, history string
+		want                  bool
+	}{
+		{"reading", `{"ingest":{"backfill_done":false}}`, sampleHistory, true},
+		{"reading, nothing counted yet", `{"ingest":{"backfill_done":false}}`, empty, true},
+		{"done", `{"ingest":{"backfill_done":true}}`, sampleHistory, false},
+		{"does not say", `{}`, sampleHistory, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			routes := reportRoutes(sampleSummary, flatPlan, tc.history)
+			routes["/v1/status"] = func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(tc.status)) }
+			fakeDaemon(t, routes)
+			for _, args := range [][]string{{"report"}, {"report", "--markdown"}} {
+				out, err := runCLI(t, args...)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.HasPrefix(out, "Not complete yet"); got != tc.want {
+					t.Errorf("%v: says it is not complete = %v, want %v:\n%s", args, got, tc.want, out)
+				}
+				if strings.Contains(out, "Nothing recorded yet") {
+					t.Errorf("%v: claims nothing was recorded", args)
+				}
+			}
+			out, err := runCLI(t, "report", "--json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(out, `"reading_history": true`); got != tc.want {
+				t.Errorf("--json: reading_history = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
