@@ -26,9 +26,9 @@ function seed(kv: Record<string, string>) {
 }
 
 describe('the palette table', () => {
-  it('lists ten palettes, dark ones first, with unique ids and their sub-attribute', () => {
-    expect(THEME_MODES).toEqual(['dark-pastel', 'dark-warm', 'dark-cold', 'dark-side', 'night', 'light', 'light-cold', 'book', 'light-side', 'sunlight'])
-    expect(THEMES.map((t) => t.name)).toEqual(['Dark Pastel', 'Dark Warm', 'Dark Cold', 'Dark Side', 'Night', 'Light', 'Light Cold', 'Book', 'Light Side', 'Sunlight'])
+  it('lists eight palettes, dark ones first, with unique ids and their sub-attribute', () => {
+    expect(THEME_MODES).toEqual(['dark-pastel', 'dark-warm', 'dark-cold', 'dark-side', 'light', 'light-cold', 'book', 'light-side'])
+    expect(THEMES.map((t) => t.name)).toEqual(['Dark Pastel', 'Dark Warm', 'Dark Cold', 'Dark Side', 'Light', 'Light Cold', 'Book', 'Light Side'])
     const keys = THEMES.map((t) => `${t.theme}/${t.sub}`)
     expect(new Set(keys).size).toBe(THEMES.length)
   })
@@ -89,67 +89,9 @@ describe('the calm palettes', () => {
     expect(contrast(c.panel!, c.accent!)).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('Night: body 7:1, muted and faint and accent 4.5:1, marks 3:1, on every surface; the accent carries a dark label', () => {
-    const c = block('[data-theme="dark"][data-dark="night"] {')
-    for (const g of ['bg', 'panel', 'panel-2']) {
-      expect(contrast(c.fg!, c[g]!), `fg on ${g}`).toBeGreaterThanOrEqual(7)
-      for (const k of ['fg-muted', 'fg-faint', 'accent', 'accent-strong', 'info']) expect(contrast(c[k]!, c[g]!), `${k} on ${g}`).toBeGreaterThanOrEqual(4.5)
-      for (const k of ['ok', 'warn', 'danger', 'premium', 'merged', 'progress']) expect(contrast(c[k]!, c[g]!), `${k} on ${g}`).toBeGreaterThanOrEqual(3)
-    }
-    // A filled accent button carries text-bg or text-panel as its label, a filled danger one the ground.
-    expect(contrast(c.bg!, c.accent!)).toBeGreaterThanOrEqual(7)
-    expect(contrast(c.panel!, c.accent!)).toBeGreaterThanOrEqual(7)
-    expect(contrast(c.bg!, c.danger!)).toBeGreaterThanOrEqual(4.5)
-  })
-
   it('Dark Cold’s softer accent still reads at 4.5:1 on every surface', () => {
     const c = block('[data-theme="dark"][data-dark="slate"] {')
     for (const g of ['bg', 'panel', 'panel-2']) expect(contrast(c.accent!, c[g]!), g).toBeGreaterThanOrEqual(4.5)
-  })
-})
-
-describe('Sunlight, for bright light', () => {
-  // Glare washes out whatever is near the ground (owner, 2026-10-15): every
-  // text token holds 7:1 (WCAG AAA) on every surface, not just body ink.
-  const c = block('[data-theme="light"][data-tone="sun"] {')
-  const TEXT = ['fg', 'fg-muted', 'fg-faint', 'accent', 'accent-strong', 'info', 'ok', 'warn', 'danger', 'merged', 'premium', 'premium-strong']
-
-  it('is black on pure white', () => {
-    expect(c.fg).toBe('#000000')
-    expect(c.bg).toBe('#ffffff')
-    expect(c.panel).toBe('#ffffff')
-  })
-
-  it('keeps every text token at 7:1 or more on bg, panel and panel-2', () => {
-    for (const g of ['bg', 'panel', 'panel-2']) {
-      for (const k of TEXT) expect(contrast(c[k]!, c[g]!), `${k} on ${g}`).toBeGreaterThanOrEqual(7)
-    }
-    // A filled accent button carries the panel colour as its label.
-    expect(contrast(c.panel!, c.accent!)).toBeGreaterThanOrEqual(7)
-  })
-
-  it('draws borders you can see in glare: 3:1 or more as a non-text edge', () => {
-    for (const g of ['bg', 'panel', 'panel-2']) {
-      for (const k of ['border', 'border-strong']) expect(contrast(c[k]!, c[g]!), `${k} on ${g}`).toBeGreaterThanOrEqual(3)
-    }
-  })
-
-  it('keeps its status colours apart from each other and from the ink', () => {
-    const hues = ['accent', 'ok', 'warn', 'danger', 'merged', 'premium'].map((k) => c[k]!)
-    expect(new Set([...hues, c.fg, c['fg-faint']]).size).toBe(hues.length + 2)
-  })
-
-  it('sets heavier, unthinned text and opaque, dark app hairlines', () => {
-    const css = readFileSync(join(ui, 'src', 'design', 'tokens.css'), 'utf8')
-    const at = css.indexOf('[data-theme="light"][data-tone="sun"] {')
-    const body = css.slice(at, css.indexOf('}', at))
-    expect(body).toContain('font-weight: 500;')
-    expect(body).toContain('-webkit-font-smoothing: auto;')
-    const app = css.slice(css.indexOf('[data-app][data-tone="sun"] {'))
-    const appBody = app.slice(0, app.indexOf('}'))
-    expect(appBody).toContain('--app-sidebar-bg: var(--color-panel);')
-    const hair = /--app-hairline: (#[0-9a-f]{6});/.exec(appBody)![1]!
-    expect(contrast(hair, c.panel!)).toBeGreaterThanOrEqual(3)
   })
 })
 
@@ -218,7 +160,6 @@ describe('the kept palette', () => {
     act(() => result.current[1]()) // Dark Warm
     act(() => result.current[1]()) // Dark Cold
     act(() => result.current[1]()) // Dark Side
-    act(() => result.current[1]()) // Night
     expect(result.current[0]).toBe('dark')
     act(() => result.current[1]()) // Light
     expect(result.current[0]).toBe('light')
@@ -234,7 +175,6 @@ describe('theme-color', () => {
     expect(themeColor(null, null)).toBe(THEME_COLORS['dark-pastel'])
     expect(themeColor('dark', null, 'graphite')).toBe('#211f1d')
     expect(themeColor('dark', null, 'side')).toBe('#15111d')
-    expect(themeColor('dark', null, 'night')).toBe('#171a21')
     expect(themeColor('light', 'paper')).toBe(THEME_COLORS.book)
     expect(themeColor('light', null)).toBe(THEME_COLORS.book)
     expect(themeColor('light', 'white')).toBe('#ffffff')
@@ -270,8 +210,16 @@ describe('the pre-paint script in index.html', () => {
     ['old white', { 'caprock-theme': 'light', 'caprock-light-tone': 'white' }, false],
     ['a script set light over a dark mode', { 'caprock-theme': 'light', 'caprock-theme-mode': 'dark-side' }, false],
     ['an unknown mode', { 'caprock-theme': 'dark', 'caprock-theme-mode': 'gone' }, false],
+    ['Night, removed', { 'caprock-theme': 'dark', 'caprock-theme-mode': 'night' }, true],
+    ['Sunlight, removed', { 'caprock-theme': 'light', 'caprock-theme-mode': 'sunlight' }, false],
     ...THEME_MODES.map((m): [string, Record<string, string>, boolean] => [m, { 'caprock-theme': THEMES.find((t) => t.id === m)!.theme, 'caprock-theme-mode': m }, m === 'dark-warm']),
   ]
+
+  it('keeps the side of a palette since removed: Night goes to Dark Pastel, Sunlight to Book, whatever the OS', () => {
+    const at = (kv: Record<string, string>, light: boolean) => resolveMode((k) => kv[k] ?? null, light)
+    expect(at({ 'caprock-theme': 'dark', 'caprock-theme-mode': 'night' }, true)).toBe('dark-pastel')
+    expect(at({ 'caprock-theme': 'light', 'caprock-theme-mode': 'sunlight' }, false)).toBe('book')
+  })
 
   it.each(cases)('paints what lib/themes.ts resolves: %s', (_name, kv, light) => {
     prefers(light)

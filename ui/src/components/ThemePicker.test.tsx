@@ -8,12 +8,12 @@ afterEach(() => {
 })
 
 describe('the theme picker', () => {
-  it('groups the ten palettes: Dark, then Light', () => {
+  it('groups the palettes: Dark, then Light', () => {
     localStorage.setItem('caprock-theme', 'dark')
     render(<ThemePicker />)
     const names = (g: string) => within(screen.getByRole('group', { name: g })).getAllByRole('radio').map((r) => r.textContent?.replace('✓', ''))
-    expect(names('Dark')).toEqual(['Dark Pastel', 'Dark Warm', 'Dark Cold', 'Dark Side', 'Night'])
-    expect(names('Light')).toEqual(['Light', 'Light Cold', 'Book', 'Light Side', 'Sunlight'])
+    expect(names('Dark')).toEqual(['Dark Pastel', 'Dark Warm', 'Dark Cold', 'Dark Side'])
+    expect(names('Light')).toEqual(['Light', 'Light Cold', 'Book', 'Light Side'])
   })
 
   it('tries a palette on hover, puts the kept one back on leave, and keeps one on click', () => {
