@@ -67,10 +67,10 @@ test('folded section rows shorten their summaries and never reach past the inspe
 // Owner's screenshot, 2026-12-26: the Recent tools heading broke in two,
 // *1 / failed* and *2,640 this / session*.
 test('the Recent tools heading stays on one line at every inspector width', async ({ app, page }) => {
-  const at = Date.now() - 60_000
+  const at = (ago: number) => new Date(Date.now() - ago).toISOString()
   await page.route(/\/v1\/sessions\/[^/]+\/events\?/, (r) => r.fulfill(json([
-    { id: 1, ts: at, kind: 'tool.pre', tool: 'Bash', payload: { tool_use_id: 't1', tool_input: { command: 'go test ./...' } } },
-    { id: 2, ts: at + 2_000, kind: 'tool.post', tool: 'Bash', payload: { tool_use_id: 't1', is_error: true } },
+    { id: 1, ts: at(60_000), kind: 'tool.pre', tool: 'Bash', payload: { tool_use_id: 't1', tool_input: { command: 'go test ./...' } } },
+    { id: 2, ts: at(58_000), kind: 'tool.post', tool: 'Bash', payload: { tool_use_id: 't1', is_error: true } },
   ])))
   await page.route(/\/v1\/sessions(\/[^/?]+)?(\?[^/]*)?$/, async (r) => {
     if (r.request().method() !== 'GET') return r.fallback()
