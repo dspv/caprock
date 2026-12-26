@@ -1,0 +1,2 @@
+-- callers: store.SetSessionMove
+INSERT INTO session_moves(session_id, machine, name, remote_session, at) VALUES(?, ?, ?, ?, ?) ON CONFLICT(session_id) DO UPDATE SET machine = excluded.machine, name = excluded.name, remote_session = excluded.remote_session, at = excluded.at
