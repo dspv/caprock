@@ -53,7 +53,9 @@ type TelemetryEvent struct {
 	TS        time.Time
 	// Model is set on api_response and config.
 	Model string
-	// Tokens, all zero unless this is an api_response.
+	// Google's counts, all zero unless this is an api_response: TokensIn is
+	// the whole prompt, cached part included, and TokensOut leaves the
+	// thoughts out. Tokens is what they come to.
 	TokensIn   int
 	TokensOut  int
 	CacheRead  int
@@ -121,6 +123,16 @@ func ParseTelemetryAt(r io.Reader) ([]TelemetryEvent, int64, error) {
 	return out, <-done, nil
 }
 
+// usageOf reads an api_response's token counts, in Google's own terms: how
+// they add up is Tokens.
+func usageOf(a map[string]any) TelemetryEvent {
+	return TelemetryEvent{
+		TokensIn: num(a["input_token_count"]), TokensOut: num(a["output_token_count"]),
+		CacheRead: num(a["cached_content_token_count"]), Thoughts: num(a["thoughts_token_count"]),
+		ToolTokens: num(a["tool_token_count"]),
+	}
+}
+
 func decode(a map[string]any) (TelemetryEvent, bool) {
 	name, _ := a["event.name"].(string)
 	sid, _ := a["session.id"].(string)
@@ -136,11 +148,8 @@ func decode(a map[string]any) (TelemetryEvent, bool) {
 	case evAPIResponse:
 		ev.Kind = event.KindTurnAssistant
 		ev.Model, _ = a["model"].(string)
-		ev.TokensIn = num(a["input_token_count"])
-		ev.TokensOut = num(a["output_token_count"])
-		ev.CacheRead = num(a["cached_content_token_count"])
-		ev.Thoughts = num(a["thoughts_token_count"])
-		ev.ToolTokens = num(a["tool_token_count"])
+		u := usageOf(a)
+		ev.TokensIn, ev.TokensOut, ev.CacheRead, ev.Thoughts, ev.ToolTokens = u.TokensIn, u.TokensOut, u.CacheRead, u.Thoughts, u.ToolTokens
 		ev.DurationMS = num(a["duration_ms"])
 	case evToolCall:
 		// Gemini reports a tool call once, after it has run — there is no

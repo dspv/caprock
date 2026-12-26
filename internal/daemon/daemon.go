@@ -627,6 +627,11 @@ func (d *Daemon) run(ctx context.Context) error {
 		if _, err := d.rec.RepairForkedTurns(ctx); err != nil && ctx.Err() == nil {
 			d.log.Warn("could not take copied fork turns out of the totals", "component", "rollup", "err", err)
 		}
+		// Once: a Gemini prompt's cached part was counted twice. Before the
+		// pricing passes, which read the tokens it corrects.
+		if _, err := gemini.RepairTokens(ctx, d.rec); err != nil && ctx.Err() == nil {
+			d.log.Warn("could not recount stored Gemini turns", "component", "gemini", "err", err)
+		}
 		if _, err := d.rec.ApplyCorrections(ctx); err != nil && ctx.Err() == nil {
 			d.log.Warn("could not correct turns the previous pricing table priced wrongly", "component", "rollup", "err", err)
 		}
