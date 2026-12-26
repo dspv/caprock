@@ -569,10 +569,19 @@ func TestDialsIPv6Loopback(t *testing.T) {
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "v6") })}
 	go func() { _ = srv.Serve(ln) }()
 	defer srv.Close()
+	port := ln.Addr().(*net.TCPAddr).Port
 	m, _ := newManager(t)
-	sh, err := m.Start(fmt.Sprintf("http://localhost:%d", ln.Addr().(*net.TCPAddr).Port))
+	sh, err := m.Start(fmt.Sprintf("http://localhost:%d", port))
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The port is taken on [::1] only, so the system may hand the same number
+	// to the share, which these tests bind on 127.0.0.1: the proxy then dials
+	// the share itself first and gets its 421 (the v0.249.0 release run).
+	if u, err := url.Parse(sh.URL); err != nil {
+		t.Fatal(err)
+	} else if u.Port() == fmt.Sprint(port) {
+		t.Skip("the share got the dev server's own port number")
 	}
 	res, err := phone(t).Get(sh.URL)
 	if err != nil {
