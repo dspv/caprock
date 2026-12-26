@@ -89,10 +89,10 @@ func (a *Agent) sawSetupMarker(chunk []byte) bool {
 	return true
 }
 
-// awaitSetup waits until a session's setup is over, its process ends, or the
+// AwaitSetup waits until a session's setup is over, its process ends, or the
 // setup's own time limit (plus a margin) has passed. True unless the process
 // ended.
-func (a *Agent) awaitSetup() bool {
+func (a *Agent) AwaitSetup() bool {
 	if a.setupDone == nil {
 		return true
 	}

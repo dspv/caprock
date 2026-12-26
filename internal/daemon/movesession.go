@@ -151,10 +151,13 @@ func (a *agentAdapter) MoveFinished(ctx context.Context, m api.MoveManifest, to 
 	}
 	var end api.MoveEnd
 	live := sess.Status != store.StatusEnded
-	_, held := d.mgr.Get(id)
+	// After a /clear the terminal is still filed under this id but runs the
+	// session that followed: that one is not the one that moved.
+	ag, held := d.mgr.Get(id)
+	held = held && ag.Current() == id
 	switch {
 	case !live && !held:
-	case sessionmove.UsedSince(transcript, m.ConversationBytes):
+	case sessionmove.UsedSince(transcript, m.ConversationBytes), live && d.midTurn(ctx, id, time.Now()):
 		end.LeftRunning, end.UsedMeanwhile = true, true
 	case !sess.Owned || !held:
 		end.LeftRunning = true
@@ -228,6 +231,7 @@ func (a *agentAdapter) MoveReceive(ctx context.Context, m api.MoveManifest, repo
 			d.movedNotes.Delete(id)
 			if conversation != "" {
 				_ = os.Remove(conversation)
+				d.forgetFailedMove(ctx, id)
 			}
 			placed.Undo(ctx)
 		}
@@ -282,6 +286,9 @@ func (a *agentAdapter) MoveReceive(ctx context.Context, m api.MoveManifest, repo
 	if err != nil {
 		return got, err
 	}
+	// The project's setup command runs first in that terminal, for minutes
+	// maybe: Claude Code has not started until it is over.
+	ag.AwaitSetup()
 	select {
 	case <-ag.Done():
 		why := "Claude Code closed as soon as it started"
@@ -295,6 +302,27 @@ func (a *agentAdapter) MoveReceive(ctx context.Context, m api.MoveManifest, repo
 	}
 	got.SessionID, got.Cwd, got.Branch, got.Renamed = ag.SessionID, ag.Cwd, placed.Branch, placed.Renamed
 	return got, nil
+}
+
+// forgetFailedMove takes out the row of a session that did not start here: it
+// has no conversation, and the one it came from goes on where it was.
+func (d *Daemon) forgetFailedMove(ctx context.Context, id string) {
+	ctx = context.WithoutCancel(ctx)
+	err := d.store.WithTx(ctx, func(q store.Querier) error {
+		rows, err := store.FindRemovalCandidates(ctx, q, []string{id}, "")
+		if err != nil {
+			return err
+		}
+		for _, c := range rows {
+			if _, err := store.RemoveSession(ctx, q, c, time.Local, time.Now().UnixMilli()); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		d.log.Warn("a session that did not arrive is still listed", "component", "move", "session", id, "err", err)
+	}
 }
 
 // lastWords is the last line of a terminal's text, clipped.

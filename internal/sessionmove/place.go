@@ -67,13 +67,34 @@ func Place(ctx context.Context, repo, pack string, c Checkout, w Work) (p Placed
 	if err = p.takeBranch(ctx, c); err != nil {
 		return p, err
 	}
-	if p.Dir, err = agents.AddWorktreeOn(ctx, repo, p.Branch); err != nil {
+	p.Dir, err = agents.AddWorktreeOn(ctx, repo, p.Branch)
+	if err != nil && p.Renamed == "" {
+		// Git keeps the branch for something no worktree lists: a rebase of
+		// it under way here. A branch of its own, then.
+		p.Undo(ctx)
+		p = Placed{repo: repo, head: w.Head, Renamed: "in use"}
+		if err = p.newBranch(ctx, c.Branch); err != nil {
+			return p, err
+		}
+		p.Dir, err = agents.AddWorktreeOn(ctx, repo, p.Branch)
+	}
+	if err != nil {
 		return p, err
 	}
 	if w.Tree != "" {
+		// A sparse copy would leave out what lies outside its cone, and lose
+		// the edits there: this worktree has every file.
+		if on, _ := git(ctx, p.Dir, "config", "--type=bool", "--get", "core.sparseCheckout"); on == "true" {
+			if _, err = git(ctx, p.Dir, "sparse-checkout", "disable"); err != nil {
+				return p, err
+			}
+		}
 		// Files and index as they were on disk, then the index alone back to
 		// what was staged: the rest reads as unstaged and untracked again.
 		if _, err = git(ctx, p.Dir, "read-tree", "--reset", "-u", w.Tree); err != nil {
+			return p, err
+		}
+		if err = allOnDisk(ctx, p.Dir); err != nil {
 			return p, err
 		}
 		if _, err = git(ctx, p.Dir, "read-tree", w.Index); err != nil {
@@ -82,6 +103,47 @@ func Place(ctx context.Context, repo, pack string, c Checkout, w Work) (p Placed
 		_, _ = git(ctx, p.Dir, "update-index", "-q", "--refresh")
 	}
 	return p, nil
+}
+
+// allOnDisk fails when a file of the index is not in the worktree. Existence
+// alone: a file a filter rewrites reads as changed the moment it is there.
+func allOnDisk(ctx context.Context, dir string) error {
+	flagged, err := gitCall{dir: dir}.run(ctx, "ls-files", "-v", "-z")
+	if err != nil {
+		return err
+	}
+	for _, l := range strings.Split(flagged, "\x00") {
+		if strings.HasPrefix(l, "S ") || strings.HasPrefix(l, "s ") {
+			return fmt.Errorf("%s did not arrive: git left it out of the new worktree", l[2:])
+		}
+	}
+	gone, err := gitCall{dir: dir}.run(ctx, "ls-files", "-d", "-z")
+	if err != nil {
+		return err
+	}
+	if first, _, _ := strings.Cut(gone, "\x00"); first != "" {
+		return fmt.Errorf("%s did not arrive: it is not in the new worktree", first)
+	}
+	return nil
+}
+
+// branchHere is the branch of that name here. Where file names have no case
+// (macOS, Windows) git answers for "topic" with "Topic", another branch: that
+// one is other, and the name is not free.
+func branchHere(ctx context.Context, repo, name string) (at string, other bool, err error) {
+	out, err := git(ctx, repo, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads")
+	if err != nil {
+		return "", false, err
+	}
+	for _, l := range strings.Split(out, "\n") {
+		id, ref, _ := strings.Cut(strings.TrimSpace(l), " ")
+		b := strings.TrimPrefix(ref, "refs/heads/")
+		if b == name {
+			return id, false, nil
+		}
+		other = other || strings.EqualFold(b, name)
+	}
+	return "", other, nil
 }
 
 // takeBranch puts a branch at the head: the one it had there when that loses
@@ -94,13 +156,18 @@ func (p *Placed) takeBranch(ctx context.Context, c Checkout) error {
 		}
 	}
 	ref := "refs/heads/" + b
-	at := ""
+	at, other := "", false
 	if b != "" {
-		at, _ = git(ctx, p.repo, "rev-parse", "--verify", "--quiet", ref)
+		var err error
+		if at, other, err = branchHere(ctx, p.repo, b); err != nil {
+			return err
+		}
 	}
 	switch {
 	case b == "":
 		p.Renamed = "detached"
+	case other && at == "":
+		p.Renamed = "in use"
 	case at == "":
 		// refs/heads/feat blocks refs/heads/feat/x: then a new name too.
 		if _, err := git(ctx, p.repo, "update-ref", ref, p.head, strings.Repeat("0", len(p.head))); err == nil {
@@ -131,6 +198,11 @@ func (p *Placed) takeBranch(ctx context.Context, c Checkout) error {
 			return nil
 		}
 	}
+	return p.newBranch(ctx, b)
+}
+
+// newBranch puts a new branch, named after b, at the head.
+func (p *Placed) newBranch(ctx context.Context, b string) error {
 	base := "caprock/moved"
 	if b != "" {
 		base += "-" + strings.ReplaceAll(b, "/", "-")

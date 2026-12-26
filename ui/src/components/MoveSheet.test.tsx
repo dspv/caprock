@@ -94,6 +94,25 @@ describe('the move sheet', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  it('can be closed while it starts there, and still opens it', async () => {
+    let end!: () => void
+    const enc = new TextEncoder()
+    const last = new Promise<void>((r) => { end = r }).then(() => ({ done: false, value: enc.encode(JSON.stringify({ moved }) + '\n') }))
+    const reads = [Promise.resolve({ done: false, value: enc.encode(JSON.stringify({ step: 'starting' }) + '\n') }), last]
+    const base = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => url !== '/v1/moves' ? base(url, init) : Promise.resolve({
+      ok: true, body: { getReader: () => ({ read: () => reads.shift() ?? Promise.resolve({ done: true }) }) },
+    })))
+    const onMoved = sheet()
+    await press()
+    await screen.findByText(/^Starting it on M5/)
+    fireEvent.click(screen.getByText('Close', { selector: 'button' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    end()
+    await waitFor(() => expect(onMoved).toHaveBeenCalled())
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('brings one here from another computer, or on to a third', async () => {
     machines = [m5, box]
     sheet('m5')

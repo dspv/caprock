@@ -114,7 +114,7 @@ func TestMoveThatDoesNotStartThereLeavesTheOriginal(t *testing.T) {
 	}{
 		"failed there":      {answers: []MoveProgress{{State: moveFailed, Error: "no claude"}}, state: "error"},
 		"stopped answering": {err: &moveErr{state: "offline", msg: "gone"}, state: "unknown"},
-		"forgotten there":   {err: &moveErr{state: "error", msg: errMoveGone.Error()}, state: "error"},
+		"restarted there":   {answers: []MoveProgress{{State: moveWorking}}, err: &moveErr{state: "gone", msg: errMoveGone.Error()}, state: "unknown"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, out, in := moveEnds(t)
@@ -128,6 +128,18 @@ func TestMoveThatDoesNotStartThereLeavesTheOriginal(t *testing.T) {
 				t.Errorf("order: %s", got)
 			}
 		})
+	}
+}
+
+// A request to start that never arrived is sent again, not waited for.
+func TestMoveAsksToStartAgain(t *testing.T) {
+	s, out, in := moveEnds(t)
+	in.answers = []MoveProgress{{State: moveReceiving}, {State: moveReceiving}, {State: moveWorking}, {State: moveDone, Arrived: &MoveArrived{SessionID: "s2"}}}
+	if _, err := s.runMove(context.Background(), moveAsk{Session: "s1", To: "m5"}, out, in, "M5", func(any) {}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(in.calls, " "); got != "begin start start" {
+		t.Errorf("order: %s", got)
 	}
 }
 

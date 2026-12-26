@@ -36,6 +36,8 @@ const (
 	// maxHave bounds the commits offered to the other computer to say which
 	// it already has.
 	maxHave = 2000
+	// newestHave are the newest of them, every one.
+	newestHave = 1200
 )
 
 // Refusal is why a checkout cannot be moved as it stands, in words for the
@@ -75,6 +77,8 @@ type Checkout struct {
 	// Nested are repositories inside the checkout that it does not track:
 	// they stay where they are.
 	Nested []string `json:"nested,omitempty"`
+	// Hidden are changed files git was told to take as unchanged: they stay.
+	Hidden []string `json:"hidden,omitempty"`
 }
 
 // Dirty reports whether there is anything uncommitted to bring.
@@ -182,7 +186,53 @@ func Inspect(ctx context.Context, dir string) (Checkout, error) {
 	if err := checkSize(c.Top, st); err != nil {
 		return c, err
 	}
+	c.Hidden = hiddenEdits(ctx, c.Top)
 	return c, checkLFS(ctx, c, st)
+}
+
+// hiddenEdits are the files changed on disk that git was told to take as
+// unchanged (update-index --assume-unchanged, --skip-worktree). Their user hid
+// them on purpose, so they stay, and that is said.
+func hiddenEdits(ctx context.Context, top string) []string {
+	flags, err := gitCall{dir: top}.run(ctx, "ls-files", "-v", "-z")
+	if err != nil {
+		return nil
+	}
+	hidden := map[string]bool{}
+	for _, l := range strings.Split(flags, "\x00") {
+		if len(l) < 3 || (l[0] != 'S' && (l[0] < 'a' || l[0] > 'z')) || strings.ContainsRune(l, '\n') {
+			continue
+		}
+		if fi, err := os.Lstat(filepath.Join(top, filepath.FromSlash(l[2:]))); err == nil && fi.Mode().IsRegular() {
+			hidden[l[2:]] = true
+		}
+	}
+	if len(hidden) == 0 {
+		return nil
+	}
+	staged, err := gitCall{dir: top}.run(ctx, "ls-files", "-s", "-z")
+	if err != nil {
+		return nil
+	}
+	var paths, ids []string
+	for _, l := range strings.Split(staged, "\x00") {
+		meta, p, ok := strings.Cut(l, "\t")
+		if f := strings.Fields(meta); ok && hidden[p] && len(f) == 3 {
+			paths, ids = append(paths, p), append(ids, f[1])
+		}
+	}
+	out, err := gitCall{dir: top, stdin: strings.NewReader(strings.Join(paths, "\n") + "\n")}.run(ctx, "hash-object", "--stdin-paths")
+	now := fields(out)
+	if err != nil || len(now) != len(ids) {
+		return nil
+	}
+	var edited []string
+	for i, id := range now {
+		if id != ids[i] {
+			edited = append(edited, paths[i])
+		}
+	}
+	return edited
 }
 
 // underWay names an operation git has stopped in the middle of. Its state
@@ -274,7 +324,7 @@ type status struct {
 // conflict, and a submodule with changes of its own.
 func readStatus(ctx context.Context, top string) (status, error) {
 	var s status
-	out, err := gitCall{dir: top}.run(ctx, "--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=all")
+	out, err := gitCall{dir: top}.run(ctx, "--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=none")
 	if err != nil {
 		return s, err
 	}
@@ -371,14 +421,33 @@ func checkLFS(ctx context.Context, c Checkout, s status) error {
 	return nil
 }
 
-// Have lists commits of the checkout's history, newest first, for the other
-// computer to say which it already has.
+// Have lists commits of the checkout's history for the other computer to say
+// which it already has: the newest ones, then older ones of the main line at
+// growing distances, so a copy far behind is still found to share most of it.
 func Have(ctx context.Context, top string) []string {
-	out, err := git(ctx, top, "rev-list", "--max-count="+strconv.Itoa(maxHave), "HEAD")
+	out, err := git(ctx, top, "rev-list", "--max-count="+strconv.Itoa(newestHave), "HEAD")
 	if err != nil {
 		return nil
 	}
-	return fields(out)
+	have := fields(out)
+	if len(have) < newestHave {
+		return have
+	}
+	out, err = git(ctx, top, "rev-list", "--first-parent", "HEAD")
+	if err != nil {
+		return have
+	}
+	seen := make(map[string]bool, len(have))
+	for _, id := range have {
+		seen[id] = true
+	}
+	line := fields(out)
+	for i := 0; i < len(line) && len(have) < maxHave; i += 1 + i/64 {
+		if !seen[line[i]] {
+			have = append(have, line[i])
+		}
+	}
+	return have
 }
 
 // Known are the commits of ids the repository at dir has.
@@ -470,10 +539,10 @@ func packUpTo(ctx context.Context, c Checkout, known []string, tmp, out string, 
 	}
 	lw := &limitWriter{w: f, left: limit}
 	_, err = gitCall{dir: c.Top, env: env, stdin: strings.NewReader(in.String()), out: lw}.
-		run(ctx, "pack-objects", "--revs", "--stdout", "--thin", "--delta-base-offset", "-q")
+		run(ctx, "pack-objects", "--no-use-bitmap-index", "--revs", "--stdout", "--thin", "--delta-base-offset", "-q")
 	if err != nil {
 		if lw.over {
-			return w, refuse("the commits and changes the other computer lacks are over %d MB: push the branch first, then move", limit>>20)
+			return w, refuse("the other computer lacks over %d MB of commits and changes: run git fetch in its copy of the repository, and push here what is not pushed, then move", limit>>20)
 		}
 		return w, err
 	}
@@ -520,6 +589,8 @@ func snapshot(ctx context.Context, c Checkout, tmp string, env []string) (index,
 		return "", "", err
 	}
 	env = append(append([]string{}, env...), "GIT_INDEX_FILE="+idx)
+	// A split index would write its shared half into the repository.
+	env = append(env, "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.splitIndex", "GIT_CONFIG_VALUE_0=false")
 	g := gitCall{dir: c.Top, env: env}
 	commit := func(parent, msg string) (string, error) {
 		t, err := g.run(ctx, "write-tree")

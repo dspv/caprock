@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dspv/caprock/internal/pairing"
@@ -221,6 +222,8 @@ type moveJob struct {
 	written  [moveFiles]int64
 	progress MoveProgress
 	touched  time.Time
+	// closed: its files are gone. Read under the jobs' lock alone.
+	closed atomic.Bool
 }
 
 func (j *moveJob) path(file int) string { return filepath.Join(j.dir, moveFileNames[file]) }
@@ -249,7 +252,7 @@ func (js *moveJobs) add(root string, now time.Time) (string, *moveJob, error) {
 	defer js.mu.Unlock()
 	open := 0
 	for _, j := range js.jobs {
-		if j.dir != "" {
+		if !j.closed.Load() {
 			open++
 		}
 	}
@@ -264,6 +267,7 @@ func (js *moveJobs) add(root string, now time.Time) (string, *moveJob, error) {
 		js.jobs = map[string]*moveJob{}
 	}
 	js.jobs[id] = j
+	js.sweepLater(id)
 	return id, j, nil
 }
 
@@ -293,7 +297,19 @@ func (j *moveJob) clear() {
 	if j.dir != "" {
 		_ = os.RemoveAll(j.dir)
 		j.dir = ""
+		j.closed.Store(true)
 	}
+}
+
+// sweepLater has a move nobody finishes removed once it has been idle, with
+// or without another one to prompt it.
+func (js *moveJobs) sweepLater(id string) {
+	time.AfterFunc(moveIdle+time.Minute, func() {
+		js.sweep(time.Now())
+		if js.get(id) != nil {
+			js.sweepLater(id)
+		}
+	})
 }
 
 func (js *moveJobs) sweep(now time.Time) {

@@ -63,6 +63,10 @@ function MoveSheet({ target, onMoved }: { target: MoveTarget; onMoved: (r: MoveR
   const [round, setRound] = useState(0)
   const [progress, setProgress] = useState<MoveProgress>()
   const [done, setDone] = useState<{ r: MoveResult; notes: string[] }>()
+  // Closed while it starts there, which nothing can call back: it goes on,
+  // and the sheet returns only with something to say.
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => { setHidden(false) }, [target])
   const abort = useRef<AbortController | null>(null)
   const moving = progress !== undefined
 
@@ -99,14 +103,15 @@ function MoveSheet({ target, onMoved }: { target: MoveTarget; onMoved: (r: MoveR
       if (notes.length === 0) { closeMove(); return }
       setDone({ r, notes })
     } catch (e) {
-      if (!abort.current.signal.aborted) { setError(errText(e)); setCheck(undefined); setRound((x) => x + 1) }
+      if (!abort.current?.signal.aborted) { setError(errText(e)); setCheck(undefined); setRound((x) => x + 1) }
     }
     abort.current = null
     setProgress(undefined)
+    setHidden(false)
   }
-  // Once it is starting there it can no longer be called back.
   const held = progress?.step === 'starting'
-  const close = () => { if (!held) closeMove() }
+  const close = () => { if (held) setHidden(true); else closeMove() }
+  if (hidden) return null
 
   return (
     <Sheet
@@ -116,7 +121,7 @@ function MoveSheet({ target, onMoved }: { target: MoveTarget; onMoved: (r: MoveR
       footer={done
         ? <SheetButton primary onClick={closeMove}>Done</SheetButton>
         : <>
-            <SheetButton onClick={close} disabled={held}>Cancel</SheetButton>
+            <SheetButton onClick={close}>{held ? 'Close' : 'Cancel'}</SheetButton>
             {(c?.refusal || error) && !moving && !ready
               ? <SheetButton onClick={retry}>Check again</SheetButton>
               : <SheetButton primary data-move-session disabled={!ready} onClick={() => void go()}>{moving ? 'Moving…' : missing ? 'Clone and move' : 'Move'}</SheetButton>}

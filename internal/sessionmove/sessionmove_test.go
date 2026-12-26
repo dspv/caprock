@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -285,7 +286,7 @@ func TestAPackOverTheLimitIsRefused(t *testing.T) {
 	tmp := t.TempDir()
 	_, err = packUpTo(context.Background(), c, nil, tmp, filepath.Join(tmp, "pack"), 64)
 	var r Refusal
-	if !errors.As(err, &r) || !strings.Contains(r.Msg, "push the branch first") {
+	if !errors.As(err, &r) || !strings.Contains(r.Msg, "run git fetch in its copy") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -437,5 +438,139 @@ func TestUsedSince(t *testing.T) {
 		if got := UsedSince(p, int64(len(first))); got != c.want {
 			t.Errorf("%q: %v", c.text, got)
 		}
+	}
+}
+
+// A sparse copy there still gets every file of the work.
+func TestASparseCopyThereGetsEverything(t *testing.T) {
+	here, gh, there, gt := pair(t)
+	write(t, here, "other/o.txt", "o\n")
+	gh("add", "-A")
+	gh("commit", "-qm", "other")
+	gt("pull", "-q")
+	gt("sparse-checkout", "set", "sub")
+	write(t, here, "other/o.txt", "edited\n")
+	write(t, here, "other/new.txt", "new\n")
+	p, err := move(t, here, there)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read(t, p.Dir, "other/o.txt") != "edited\n" || read(t, p.Dir, "other/new.txt") != "new\n" {
+		t.Error("work outside the cone did not arrive")
+	}
+	if got := runner(t, p.Dir)("status", "--porcelain"); got != " M other/o.txt\n?? other/new.txt" {
+		t.Errorf("status there: %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(there, "other", "o.txt")); err == nil {
+		t.Error("the copy that was there is no longer sparse")
+	}
+}
+
+// Where file names have no case, "topic" would move the "Topic" checked out.
+func TestABranchThatDiffersInCaseIsAnotherBranch(t *testing.T) {
+	here, gh, there, gt := pair(t)
+	gt("switch", "-qc", "Topic")
+	was := gt("rev-parse", "HEAD")
+	gh("switch", "-qc", "topic")
+	write(t, here, "c.txt", "c\n")
+	gh("add", "-A")
+	gh("commit", "-qm", "c")
+	p, err := move(t, here, there)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Branch != "caprock/moved-topic" || p.Renamed != "in use" {
+		t.Errorf("%+v", p)
+	}
+	if gt("rev-parse", "HEAD") != was || gt("status", "--porcelain", "--untracked-files=no") != "" {
+		t.Error("the checkout that was there changed")
+	}
+}
+
+func TestABranchBeingRebasedThereIsInUse(t *testing.T) {
+	here, gh, there, gt := pair(t)
+	gh("switch", "-qc", "feat")
+	gt("switch", "-qc", "feat")
+	write(t, there, "a.txt", "theirs\n")
+	gt("commit", "-qam", "theirs")
+	gt("switch", "-qc", "base", "main")
+	write(t, there, "a.txt", "base\n")
+	gt("commit", "-qam", "base")
+	at := gt("rev-parse", "feat")
+	gh("fetch", "-q", there, "feat")
+	gh("reset", "-q", "--hard", "FETCH_HEAD")
+	write(t, here, "c.txt", "c\n")
+	gh("add", "-A")
+	gh("commit", "-qm", "c")
+	cmd := exec.Command("git", "-C", there, "rebase", "base", "feat")
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("no conflict to stop at: %s", out)
+	}
+	p, err := move(t, here, there)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Branch != "caprock/moved-feat" || p.Renamed != "in use" || gt("rev-parse", "feat") != at {
+		t.Errorf("%+v, feat at %s", p, gt("rev-parse", "feat"))
+	}
+}
+
+// A copy thousands of commits behind is still found to share its history.
+func TestACopyFarBehindIsSentOnlyWhatItLacks(t *testing.T) {
+	here, gh, there, gt := pair(t)
+	var in strings.Builder
+	for i := range 3000 {
+		from := ""
+		if i == 0 {
+			from = "from refs/heads/main^0\n"
+		}
+		in.WriteString("commit refs/heads/main\ncommitter T <t@example.com> " + strconv.Itoa(1700000000+i) + " +0000\ndata 1\nx\n" + from + "\n")
+	}
+	cmd := exec.Command("git", "-C", here, "fast-import", "--quiet")
+	cmd.Stdin = strings.NewReader(in.String())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	gh("branch", "old", "main~2500")
+	gt("fetch", "-q", "origin", "old")
+	ctx := context.Background()
+	have := Have(ctx, here)
+	if len(have) > maxHave {
+		t.Errorf("%d offered", len(have))
+	}
+	known := Known(ctx, there, have)
+	if len(known) < 2 {
+		t.Fatalf("known there: %d", len(known))
+	}
+	if n, err := strconv.Atoi(gh(append([]string{"rev-list", "--count", "main", "--not"}, known...)...)); err != nil || n > 2600 {
+		t.Errorf("%d commits to send, 2500 are missing (%v)", n, err)
+	}
+}
+
+func TestChangesGitWasToldToIgnoreAreNamed(t *testing.T) {
+	here, gh, _, _ := pair(t)
+	gh("update-index", "--assume-unchanged", "a.txt")
+	gh("update-index", "--skip-worktree", "sub/b.txt")
+	c, err := Inspect(context.Background(), here)
+	if err != nil || len(c.Hidden) != 0 {
+		t.Fatalf("unchanged: %v %v", c.Hidden, err)
+	}
+	write(t, here, "a.txt", "mine\n")
+	write(t, here, "sub/b.txt", "mine\n")
+	if c, err = Inspect(context.Background(), here); err != nil || strings.Join(c.Hidden, " ") != "a.txt sub/b.txt" {
+		t.Errorf("%v %v", c.Hidden, err)
+	}
+}
+
+func TestASplitIndexWritesNothingHere(t *testing.T) {
+	here, gh, there, _ := pair(t)
+	gh("config", "core.splitIndex", "true")
+	write(t, here, "a.txt", "edited\n")
+	before, _ := filepath.Glob(filepath.Join(here, ".git", "sharedindex.*"))
+	if _, err := move(t, here, there); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := filepath.Glob(filepath.Join(here, ".git", "sharedindex.*")); len(after) != len(before) {
+		t.Errorf("written in the repository: %v", after)
 	}
 }

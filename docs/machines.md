@@ -577,6 +577,8 @@ computer…**.
   other computer's own copy lists in `.worktreeinclude` is copied from there,
   and the project's setup command runs, as for any new worktree. The agent is
   told what did not come;
+- edits in files you told git to take as unchanged (`--assume-unchanged`,
+  `--skip-worktree`): the window counts them;
 - the original: its files, branch and conversation are left as they are. If
   Caprock started the session, it ends once the new one runs; otherwise it
   stays open and you close it.
@@ -589,9 +591,12 @@ it first.
 
 **When it cannot:** in the middle of a turn or while subagents work, it waits
 and tries again by itself. During a merge or a rebase, with changes inside a
-submodule, with Git LFS files not pushed, or with more than 100 MB of changes,
-it says so and nothing is moved. A folder without git does not move. If
-anything fails on the way, the session here keeps running.
+submodule, with Git LFS files not pushed, or when the other computer lacks more
+than 100 MB of commits and changes, it says so and nothing is moved. A folder without git does not move. If
+anything fails on the way, the session here keeps running. A project's setup
+command can make the start take minutes: close the window, it goes on by
+itself. If the other computer stops answering just then, the window says to
+look there first, and the session here is left alone.
 
 **What travels** goes through the same end-to-end encrypted link as the
 session's terminal, between your own two computers. What was spent before the

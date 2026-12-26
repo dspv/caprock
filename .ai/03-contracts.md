@@ -636,7 +636,7 @@ the target runs its ordinary Host and gate, and pairs it as a computer
     `from` and `to` are linked computers' ids, one of them may be absent for
     this computer:
     - **`POST /v1/moves/check`** `{session, from?, to?}` → `{from, to, branch?,
-      unpushed, changed, new, nested?, live, owned, shells?, monitors?, repo?,
+      unpushed, changed, new, nested?, hidden?, live, owned, shells?, monitors?, repo?,
       clone_url?, asks?, signed_out?, refusal?, state?}`: what would go, with
       nothing sent. `refusal` is why it cannot, in words; `state` is `wait` (a
       turn or a subagent), `missing` (no copy of the repository there),

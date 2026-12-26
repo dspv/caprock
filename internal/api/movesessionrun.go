@@ -42,6 +42,9 @@ var (
 	// moveLostFor is how long the other computer may not answer while the
 	// session starts there before the move is given up as unknown.
 	moveLostFor = 3 * time.Minute
+	// moveStartMax bounds the start there as a whole: over a project's setup
+	// command at its longest (wtsetup.DefaultTimeout).
+	moveStartMax = 15 * time.Minute
 )
 
 // moveErr is why a move stopped, and what the page does about it: "update"
@@ -254,6 +257,8 @@ func (s *Server) moveCall(ctx context.Context, id string, st peers.Status, wait 
 		case e.V != 0, res.StatusCode == http.StatusNotFound, res.StatusCode == http.StatusMethodNotAllowed, res.StatusCode == http.StatusNotImplemented,
 			res.StatusCode == http.StatusForbidden && isMoveTarget(st.Kind, st.Role):
 			return &moveErr{state: "update", msg: "Update Caprock on " + st.Name + ": the one there cannot move sessions yet"}
+		case res.StatusCode == http.StatusGone:
+			return &moveErr{state: "gone", msg: e.Error}
 		case res.StatusCode == http.StatusForbidden:
 			return &moveErr{state: "error", msg: st.Name + " does not let this computer start sessions there"}
 		case e.Error == "":
@@ -292,6 +297,8 @@ type MoveCheck struct {
 	Changed  int    `json:"changed"`
 	New      int    `json:"new"`
 	Nested   int    `json:"nested,omitempty"`
+	// Hidden are changed files git was told to take as unchanged: they stay.
+	Hidden int `json:"hidden,omitempty"`
 	// Live and Owned: whether the session there is ended by the move.
 	Live     bool `json:"live"`
 	Owned    bool `json:"owned"`
@@ -350,6 +357,7 @@ func (s *Server) checkMove(ctx context.Context, out moveLeaving, in moveArriving
 		return st, MoveLook{}, stop(err)
 	}
 	c.From, c.Branch, c.Unpushed, c.Changed, c.New, c.Nested = st.Computer, st.Checkout.Branch, st.Checkout.Unpushed, st.Checkout.Changed, st.Checkout.New, len(st.Checkout.Nested)
+	c.Hidden = len(st.Checkout.Hidden)
 	c.Live, c.Owned, c.Shells, c.Monitors = st.Live, st.Owned, st.Shells, st.Monitors
 	if st.Refusal != "" {
 		c.Refusal, c.State = st.Refusal, "error"
@@ -551,16 +559,25 @@ func (s *Server) runMove(ctx context.Context, ask moveAsk, out moveLeaving, in m
 // that drops meanwhile is waited out: until it says, nobody knows whether the
 // session runs, and the one here must not be ended.
 func (s *Server) awaitArrival(ctx context.Context, in moveArriving, id, to string) (MoveArrived, error) {
+	unknown := &moveErr{state: "unknown", msg: to + " stopped answering while the session was starting there. It may be running: look there before you go on here. Nothing here was ended."}
 	p, err := in.start(ctx, id)
-	lost := time.Now()
-	for {
+	began := time.Now()
+	lost := began
+	for first := true; ; first = false {
 		var me *moveErr
+		if !first && time.Since(began) > moveStartMax {
+			return MoveArrived{}, unknown
+		}
 		switch {
 		case err == nil:
 			lost = time.Now()
+		case errors.As(err, &me) && me.state == "gone" && !first:
+			// Its daemon restarted meanwhile: a session it had started
+			// outlives that, and it no longer knows of the move.
+			return MoveArrived{}, unknown
 		case errors.As(err, &me) && (me.state == "offline" || me.state == "timeout"):
 			if time.Since(lost) > moveLostFor {
-				return MoveArrived{}, &moveErr{state: "unknown", msg: to + " stopped answering while the session was starting there. It may be running: look there before you go on here. Nothing here was ended."}
+				return MoveArrived{}, unknown
 			}
 		default:
 			return MoveArrived{}, err
@@ -576,6 +593,11 @@ func (s *Server) awaitArrival(ctx context.Context, in moveArriving, id, to strin
 		}
 		sleepCtx(ctx, movePoll)
 		p, err = in.progress(ctx, id)
+		if err == nil && p.State == moveReceiving {
+			// The request to start never arrived. Asking again is safe: it
+			// starts once.
+			p, err = in.start(ctx, id)
+		}
 		if err != nil {
 			p = MoveProgress{}
 		}

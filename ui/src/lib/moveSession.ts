@@ -24,6 +24,7 @@ export interface MoveCheck {
   changed: number
   new: number
   nested?: number
+  hidden?: number
   live: boolean
   owned: boolean
   shells?: number
@@ -97,6 +98,7 @@ export function goesAlong(c: MoveCheck): string[] {
 export function staysBehind(c: MoveCheck): string[] {
   const out = ['Files git ignores: .env, installed packages, build output']
   if (c.nested) out.push(`${n(c.nested, 'repository', 'repositories')} inside this one`)
+  if (c.hidden) out.push(`${n(c.hidden, 'changed file')} git was told to ignore changes in`)
   if (c.live && c.owned) out.push(`The original, with its files and conversation. It ends once the session runs on ${c.to}`)
   else if (c.live) out.push(`The original, still open: Caprock did not start it, so close it yourself`)
   return out
@@ -130,7 +132,7 @@ export function stepText(p: MoveProgress, to: string): string {
     case 'cloning': return `Cloning the repository on ${to}…`
     case 'packing': return 'Packing the changes and the conversation…'
     case 'sending': return p.total ? `Sending: ${Math.floor(((p.sent ?? 0) / p.total) * 100)}%` : 'Sending…'
-    case 'starting': return `Starting it on ${to}…`
+    case 'starting': return `Starting it on ${to}… If the project has a setup command, that runs first and can take minutes.`
   }
 }
 
