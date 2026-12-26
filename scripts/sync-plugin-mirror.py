@@ -5,10 +5,11 @@
     scripts/sync-plugin-mirror.py --push     # and commit and push that
 
 Claude's plugin directory reads the plugin from a repository of its own. The
-mirror is plugins/caprock with three differences, all made here: its README is
-scripts/plugin-mirror/README.md (it stands alone, and names the mirror in the
-install commands), its marketplace.json is this repository's with the plugin at
-the root, and plugin.json names the mirror as its repository. Files the plugin
+mirror is plugins/caprock with four differences, all made here: its README and
+its macOS and Linux launcher are the ones in scripts/plugin-mirror (what the
+directory's check asks of them is in docs/RELEASING.md), its marketplace.json is
+this repository's with the plugin at the root, and plugin.json names the mirror
+as its repository. Files the plugin
 no longer has are removed from the mirror.
 
 By hand, never from release.yml: each push is a new version for the directory
@@ -46,7 +47,9 @@ def write(out, root=ROOT):
         path = os.path.join(out, name)
         shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
     shutil.copytree(os.path.join(root, "plugins", "caprock"), out, dirs_exist_ok=True)
-    shutil.copyfile(os.path.join(root, "scripts", "plugin-mirror", "README.md"), os.path.join(out, "README.md"))
+    own = os.path.join(root, "scripts", "plugin-mirror")
+    shutil.copyfile(os.path.join(own, "README.md"), os.path.join(out, "README.md"))
+    shutil.copy(os.path.join(own, "caprock-mcp"), os.path.join(out, "scripts", "caprock-mcp"))
     plugin = load(out, ".claude-plugin", "plugin.json")
     plugin["repository"] = MIRROR
     dump(os.path.join(out, ".claude-plugin", "plugin.json"), plugin)
