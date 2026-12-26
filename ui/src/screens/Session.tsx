@@ -29,6 +29,7 @@ import { MovedTo } from '@/components/MoveSheet'
 import { RelayChain, RelayMenu } from '@/components/RelayDialog'
 import { OpenInTerminal } from '@/components/OpenInTerminal'
 import { DiffFiles } from '@/components/DiffFiles'
+import { useFilePatches } from '@/lib/filePatches'
 import { SessionCommit } from '@/components/SessionCommit'
 import { NewPill } from '@/components/NewPill'
 import { useStickToBottom } from '@/lib/useStickToBottom'
@@ -892,6 +893,7 @@ function ChangesTab({ id, s }: { id: string; s: SessionDetail }) {
   // changes means seeing both at once, and the old one-at-a-time accordion
   // made that impossible — opening the second closed the first.
   const [open, setOpen] = useState<Set<string>>(new Set())
+  const files = useFilePatches(id, diff.data?.files, open)
   // Wrapped on a phone, where a sideways scroll per line is the slower read;
   // one long row per line on a desktop, as a diff is usually read there.
   const [wrap, setWrap] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 639px)').matches)
@@ -964,7 +966,7 @@ function ChangesTab({ id, s }: { id: string; s: SessionDetail }) {
         }
       >
         {d.files.length === 0 && <Empty title="Clean working tree" />}
-        <DiffFiles files={d.files} open={open} setOpen={setOpen} wrap={wrap} onAsk={canAsk ? ask : undefined} />
+        <DiffFiles files={files} open={open} setOpen={setOpen} wrap={wrap} onAsk={canAsk ? ask : undefined} />
       </Panel>
       {alsoTouched.length > 0 && <TouchedPanel s={s} only={alsoTouched} />}
     </div>

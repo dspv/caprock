@@ -1889,7 +1889,10 @@ there, and worktrees as first-class places to work.
 - **Git state without polling.** The daemon watches each project's `.git`
   (`HEAD`, `index`, `refs/`, `worktrees/`) with fsnotify, debounces 300 ms,
   then runs `git status --porcelain=v2 --branch` under a 5-second timeout with
-  at most two git processes at once. Remotes and branch lists are cached and
+  at most two git processes at once. An agent's edits, which do not touch
+  `.git`, ask after 2 s, and where git status is slow not before twenty times
+  as long as the last one took (30 s at most), so a very large checkout does
+  not keep git running the whole time an agent works in it. Remotes and branch lists are cached and
   refreshed only when `refs/` or `config` changes. Results go out as `project`
   frames on `/v1/live`: `{id, branch, ahead, behind, changed, worktrees[],
   waiting}`.

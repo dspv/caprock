@@ -141,7 +141,7 @@ func (s *Service) noteSession(ctx context.Context, sess store.Session) {
 		}
 	}
 	if want == "git" && p.Kind == store.ProjectKindRepo {
-		s.schedule(p.ID, "", editDebounce)
+		s.scheduleEdit(p.ID)
 		return
 	}
 	s.scheduleFrame(p.ID)

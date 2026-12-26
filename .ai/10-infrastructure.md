@@ -534,6 +534,34 @@ file cache does not hold the database, the owner's case.
   row for the prompt prefilter and 137 MB the prose index: agents ask it,
   not the window, and an index of the prompts' text would take the first.
 
+**What an open window makes the daemon do, 2026-12-26.** The stand: a copy of
+a real database (76,000 events, 763 sessions), its transcripts copied beside
+it, a temp HOME under `sandbox-exec` with no writes to the real one, a build
+with the SQLite allocator counted; Playwright's headless shell on the
+workspace with three sessions, each fed real transcript lines and hooks, 36
+events in 25 s, after a 25 s warm-up. One of the sessions is on a branch with
+a few hundred changed files. Three runs of each build, the last two pairs
+interleaved, the middle of the three given:
+
+- **Footprint:** 181 → 122 MB (168–183 before, 105–123 after) from the changes
+  below, → 100 MB with `GCPercent` 50 as well (two runs, 99 and 100).
+- **CPU:** 2.5 → 2.3% of a core, the same within the runs' noise; 2.3 and
+  2.5 with `GCPercent`.
+- **The session diff** (`GET /v1/sessions/{id}/diff`): 4.7 MB in 426 ms →
+  57 KB in 200 ms. The window asked for every patch every 20 s to show names
+  and counts, and kept the last eight answers. Patches are now read as files
+  are opened, the diff is one `git diff` instead of four, and an untracked
+  file costs no process.
+- **git processes** in those 25 s: 34 → 23. What is left is `git status` for
+  the projects being worked in, one per project about every 4 s; it now rests
+  where it is slow (21-app.md § Projects, *Git state without polling*). A
+  repository's address and branch (`gitremote.Lookup`, five processes) are
+  asked of git once a minute only when its `HEAD`, settings or remotes'
+  default branches changed, else every 15 minutes (`internal/api/repocache.go`).
+
+What these cost on Windows, where starting a process is dearer, was not
+measured.
+
 ## Release checklist
 
 Cadence: about one release a day bundling every merged pull request, an out-of-band patch only for breakage ([docs/RELEASING.md § How often to release](../docs/RELEASING.md#how-often-to-release-2026-11-24)).

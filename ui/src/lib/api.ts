@@ -798,7 +798,20 @@ export interface GeminiReply {
   usage: GeminiUsage
 }
 
-export interface FileDiff { path: string; status: string; additions: number; deletions: number; patch?: string; binary?: boolean }
+export interface FileDiff {
+  path: string
+  status: string
+  additions: number
+  deletions: number
+  patch?: string
+  binary?: boolean
+  /** The path a renamed file had. */
+  from?: string
+  /** The new file's line its first change is at. */
+  line?: number
+  /** Changes when the file is written: its patch is then read again (lib/filePatches). */
+  rev?: string
+}
 export interface DiffResult { root: string; branch: string; files: FileDiff[]; stat: string; base?: string; base_branch?: string }
 
 export interface ModelShare {
@@ -3633,7 +3646,16 @@ export const api = {
   },
   /** The task list the session's agent keeps for itself (TodoWrite, TaskCreate/TaskUpdate, update_plan). */
   todos: (id: string) => get<SessionTodos>(`/v1/sessions/${encodeURIComponent(id)}/todos`),
-  diff: (id: string) => get<DiffResult>(`/v1/sessions/${encodeURIComponent(id)}/diff`),
+  /** What the session changed, a line a file: no patches, which are read as files are opened (lib/filePatches). */
+  diff: (id: string) => get<DiffResult>(`/v1/sessions/${encodeURIComponent(id)}/diff?patch=0`),
+  /** The same with every patch in it: megabytes on a long branch, so only when all of them are opened at once. */
+  diffFull: (id: string) => get<DiffResult>(`/v1/sessions/${encodeURIComponent(id)}/diff`),
+  /** One file of it, with its patch. */
+  diffFile: (id: string, path: string, from?: string) => {
+    const q = new URLSearchParams({ path })
+    if (from) q.set('from', from)
+    return get<FileDiff>(`/v1/sessions/${encodeURIComponent(id)}/diff?${q.toString()}`)
+  },
   /** The session's latest PRs, with CI and review when GitHub is connected (the session deck). */
   sessionPRs: (id: string) => get<SessionPRs>(`/v1/sessions/${encodeURIComponent(id)}/prs`),
   /** Re-run a session PR's checks on GitHub: its failed jobs, else every finished run (the deck's Re-run checks). */

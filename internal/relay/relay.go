@@ -136,7 +136,7 @@ func lastPassage(notes []store.AssistantNote) *store.AssistantNote {
 }
 
 func gitSummary(ctx context.Context, cwd string) *Git {
-	res, err := gitdiff.Diff(ctx, cwd)
+	res, err := gitdiff.Summary(ctx, cwd)
 	if err != nil {
 		return &Git{NotRepo: true, Files: []string{}}
 	}

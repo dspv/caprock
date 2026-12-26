@@ -39,3 +39,20 @@ func applyMemoryLimit(log *slog.Logger) int64 {
 	}
 	return SoftMemoryLimit
 }
+
+// GCPercent is how much the Go heap may grow over what is live before it is
+// collected (GOGC), unless GOGC says otherwise. The runtime's own 100 keeps as
+// much garbage as live data; the daemon runs all day beside the agents it
+// watches and spends a few percent of a core, so memory is the dearer of the
+// two. Measured 2026-12-26 on a copy of a real database with three busy
+// sessions and a window (10-infrastructure.md § Profiling the daemon):
+// footprint 122 MB at 100 and 100 MB at 50, the CPU the same.
+const GCPercent = 50
+
+// applyGCPercent sets GCPercent unless GOGC is set, in which case the runtime
+// already applied that one.
+func applyGCPercent() {
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(GCPercent)
+	}
+}

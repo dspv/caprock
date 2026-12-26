@@ -316,7 +316,7 @@ function Changes({ sessionId, editor, onReview, onOpenFile }: { sessionId: strin
                 ) : editor && diff.root && f.status !== 'deleted' ? (
                   <button
                     type="button"
-                    onClick={() => editor.open(joinPath(diff.root, f.path), f.path, undefined, firstChangedLine(f.patch))}
+                    onClick={() => editor.open(joinPath(diff.root, f.path), f.path, undefined, f.line ?? firstChangedLine(f.patch))}
                     className="mono min-w-0 flex-1 truncate text-left text-fg hover:text-accent hover:underline"
                     title={`Open ${f.path} in ${editor.name}`}
                   >

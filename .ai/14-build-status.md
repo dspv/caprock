@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-26 — The daemon holds less memory beside an open window
+
+The session diff comes without patches until a file is opened, from one git instead of ten; repository addresses are asked of git only when the repository changed; git status rests where it is slow; the collector runs at `GCPercent` 50. Footprint on the stand 181 → 100 MB, figures and method in [10-infrastructure.md § Profiling the daemon](10-infrastructure.md). Not measured on Windows or Linux.
+
 ### 2026-12-26 — A Claude Code session continues on another computer
 
 *Continue on <name>…* on a session's menu moves the conversation, the commits the other computer lacks and the uncommitted changes into a new worktree there, and back the same way (ADR-137, migration 0122). Run over two real daemons and the relay in `internal/smoke/movesession_test.go`, and the resumed conversation against a stand-in API with Claude Code 2.1.358. Not built: other agents, folders without git. Not yet run between two physical computers.
