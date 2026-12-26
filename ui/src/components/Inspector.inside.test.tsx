@@ -45,8 +45,8 @@ describe('the inspector beside a shell running an agent session', () => {
     const host = screen.getByRole('region', { name: 'The shell: Shell 1' })
     expect(within(host).getByRole('button', { name: 'Close the shell' })).toBeInTheDocument()
     expect(within(host).getByRole('button', { name: 'Stop the shell…' })).toBeInTheDocument()
-    // The dashboard link opens the agent session's page, not the shell's.
-    expect(within(host).getByRole('link', { name: 'Open in the dashboard' }).getAttribute('href')).toContain('a1')
+    // No Dashboard link: the actions are the shell's own (owner, 2026-12-26).
+    expect(within(host).queryByRole('link')).toBeNull()
   })
 
   it('is the shell’s again once the agent exits', () => {

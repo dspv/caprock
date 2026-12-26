@@ -585,6 +585,8 @@ var controllerRoutes = map[string]bool{
 	// resumed in a new process — as continuing one is. Bypass is allowed
 	// as it is for a start (ADR-034); its one-time consent is the machine's.
 	"POST /v1/agents/{id}/permission-mode": true,
+	// ADR-135: the running session's model and effort, for this session only.
+	"POST /v1/agents/{id}/model": true,
 
 	// The chat field: send or queue a message, and change, drop or send now
 	// one that waits (ADR-053). Typing, as /input is.

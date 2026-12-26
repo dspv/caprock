@@ -182,6 +182,8 @@ func (a *agentAdapter) restartInMode(ctx context.Context, ag *agents.Agent, want
 	if want == agents.ModeDefault {
 		flag = "manual"
 	}
+	// Read before the process goes: what was picked goes with it.
+	picked, _ := a.m.Picked(id)
 	a.m.SetRestarting(id, true)
 	// Cleared a moment after the new process is up: each terminal's socket
 	// reads the flag as the old process exits, and must not miss it.
@@ -193,6 +195,14 @@ func (a *agentAdapter) restartInMode(ctx context.Context, ag *agents.Agent, want
 	req := map[string]any{"cwd": ag.Cwd, "resume": id, "permission_mode": flag, "cols": cols, "rows": rows}
 	if facts.Model != "" {
 		req["model"] = facts.Model
+	}
+	// A model or effort picked from Caprock since (ADR-135) was for this
+	// session, so it stays with it.
+	if picked.Family != "" {
+		req["model"] = picked.Family
+	}
+	if picked.Effort != "" {
+		req["effort"] = picked.Effort
 	}
 	if _, _, err := a.Spawn(context.WithoutCancel(ctx), req); err != nil {
 		return view, modeErr(http.StatusConflict, "stuck",

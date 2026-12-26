@@ -460,6 +460,15 @@ others. Installing it: [install-app.md](install-app.md).
   Code's bypass warning on this computer; before that it is a restart that
   asks for it. A session started in your own terminal shows its mode without
   the menu: change it there with Shift+Tab.
+- **The model, while it runs.** The model in the inspector (*Opus 5.6 · high*)
+  is a menu for a Claude Code session Caprock started: pick another model or
+  another effort and the session goes on with it, conversation and all. It is
+  for that session only; new sessions start as before. You can do it while
+  the agent works: the reply under way ends on the old model. On another
+  model the next reply re-reads the whole conversation, so that one costs
+  more. If there is unsent text in the session's prompt, Caprock leaves it
+  and asks you to send or clear it first. A session started in your own
+  terminal changes there, with `/model`.
 - **Tab names.** A tab is named after its agent, with *+N* for the panes
   split beside it.
 - **New project.** ⌘O, *Add project* at the top of the sidebar, or *New

@@ -149,8 +149,8 @@ test('a session on another computer opens in the same tab as a local one: termin
   await app.chord('i')
   await expect(remoteInspector).toBeVisible()
 
-  // The cockpit's Dashboard shows that computer's Session view over the tab, with a way back.
-  await remoteInspector.getByRole('link', { name: 'Open in the dashboard' }).click()
+  // A link to the session's page shows that computer's Session view over the tab, with a way back.
+  await remoteInspector.evaluate((el, id) => { el.ownerDocument.defaultView!.location.hash = `#/session/${id}` }, sid)
   await expect(frame.getByRole('button', { name: /Back to the tab/ })).toBeVisible()
   await frame.getByRole('button', { name: /Back to the tab/ }).click()
   await expect(frame.locator('[data-machine-tab-page]')).toHaveCount(0)

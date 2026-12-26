@@ -4161,7 +4161,13 @@ export const api = {
   /** Switch an owned session's mode by Shift+Tab, or with `restart`, resume it in a new process in that mode. */
   setPermissionMode: (id: string, mode: string, restart = false) =>
     post<PermissionModeView>(`/v1/agents/${encodeURIComponent(id)}/permission-mode`, { mode, restart }),
+  /** Put an owned Claude Code session on another model, effort or both, for that session only (ADR-135). */
+  setSessionModel: (id: string, pick: { model?: string; effort?: string }) =>
+    post<SessionModel>(`/v1/agents/${encodeURIComponent(id)}/model`, pick),
 }
+
+/** POST /v1/agents/{id}/model: what Claude Code says the session runs on now. */
+export interface SessionModel { session_id: string; model: string; effort?: string }
 
 /** GET /v1/sessions/{id}/permission-mode (ADR-054). */
 export interface PermissionModeView {

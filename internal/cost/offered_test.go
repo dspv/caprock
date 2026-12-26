@@ -11,24 +11,31 @@ import (
 	"github.com/dspv/caprock/internal/gemini"
 )
 
-// launchMenus is the file that holds the model lists the New agent dialog,
-// the phone sheet and Quick chat offer (MODELS, GEMINI_MODELS).
-const launchMenus = "../../ui/src/components/SpawnDialog.tsx"
+// The files that hold the model lists the New agent dialog, the phone sheet,
+// Quick chat and a session's model chip offer: MODELS and GEMINI_MODELS.
+const (
+	claudeMenu = "../../ui/src/lib/claudeModels.ts"
+	geminiMenu = "../../ui/src/components/SpawnDialog.tsx"
+)
 
-// offeredInUI reads the model ids out of an exported list in SpawnDialog.tsx:
+// offeredInUI reads the model ids out of a list a page exports:
 // `export const NAME: [...][] = [ ['id', 'label'], ... ]`.
-func offeredInUI(t *testing.T, src, name string) []string {
+func offeredInUI(t *testing.T, file, name string) []string {
 	t.Helper()
-	block := regexp.MustCompile(`(?s)export const ` + name + `\b[^=]*=\s*\[(.*?)\n\]`).FindStringSubmatch(src)
+	b, err := os.ReadFile(filepath.FromSlash(file))
+	if err != nil {
+		t.Fatalf("read %s: %v", file, err)
+	}
+	block := regexp.MustCompile(`(?s)export const ` + name + `\b[^=]*=\s*\[(.*?)\n\]`).FindStringSubmatch(string(b))
 	if block == nil {
-		t.Fatalf("%s: no `export const %s` list; the test must follow the list if it moved", launchMenus, name)
+		t.Fatalf("%s: no `export const %s` list; the test must follow the list if it moved", file, name)
 	}
 	var ids []string
 	for _, m := range regexp.MustCompile(`\[\s*'([^']+)'\s*,`).FindAllStringSubmatch(block[1], -1) {
 		ids = append(ids, m[1])
 	}
 	if len(ids) == 0 {
-		t.Fatalf("%s: %s lists no model", launchMenus, name)
+		t.Fatalf("%s: %s lists no model", file, name)
 	}
 	return ids
 }
@@ -48,11 +55,6 @@ func TestEveryOfferedModelIsPriced(t *testing.T) {
 	if err != nil {
 		t.Fatalf("embedded table: %v", err)
 	}
-	b, err := os.ReadFile(filepath.FromSlash(launchMenus))
-	if err != nil {
-		t.Fatalf("read %s: %v", launchMenus, err)
-	}
-	src := string(b)
 	offered := map[string]string{
 		agents.DeepSeekModel:          "Claude Code on DeepSeek (internal/agents)",
 		agents.DeepSeekModel + "[1m]": "Claude Code on DeepSeek, main model (internal/agents)",
@@ -60,10 +62,10 @@ func TestEveryOfferedModelIsPriced(t *testing.T) {
 		agents.KimiFastModel:          "Claude Code on Kimi, Haiku tier (internal/agents)",
 		gemini.DefaultModel:           "Gemini CLI default (internal/gemini)",
 	}
-	for _, id := range offeredInUI(t, src, "MODELS") {
-		offered[id] = "Claude Code models (SpawnDialog MODELS)"
+	for _, id := range offeredInUI(t, claudeMenu, "MODELS") {
+		offered[id] = "Claude Code models (claudeModels MODELS)"
 	}
-	for _, id := range offeredInUI(t, src, "GEMINI_MODELS") {
+	for _, id := range offeredInUI(t, geminiMenu, "GEMINI_MODELS") {
 		offered[id] = "Gemini CLI models (SpawnDialog GEMINI_MODELS)"
 	}
 	for id, where := range offered {

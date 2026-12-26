@@ -348,6 +348,9 @@ type Manager struct {
 	// modes is each owned session's permission mode as last seen: from its
 	// own hooks, or read off its screen after a switch.
 	modes map[string]seenMode
+	// picked is the model and effort each owned session was switched to from
+	// Caprock (modelswitch.go); modeMu guards it.
+	picked map[string]PickedModel
 	// restarting marks a session being stopped to be resumed in another
 	// mode, so its terminals are told to reconnect rather than that it ended.
 	restarting map[string]bool

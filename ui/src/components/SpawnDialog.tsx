@@ -1,3 +1,4 @@
+import { MODELS } from '@/lib/claudeModels'
 import { useState, type ReactNode } from 'react'
 import { narrowScreen } from '@/lib/phone'
 import { CloseButton, DialogBackdrop } from './Dialog'
@@ -46,38 +47,7 @@ export const GEMINI_MODELS: [value: string, label: string][] = [
   ['gemini-3.5-flash', 'Flash 3.5 · most capable'],
 ]
 
-// Ordered most capable first, and labelled with the axis someone actually
-// picks on: price relative to the others. The ranking is pricing.json's, per
-// million output tokens (Fable 5.2 40, Opus 5.6 20, Sonnet 5.6 10, Haiku 5.5 0.5) — the figures
-// the Cost screen bills these sessions with, not a remembered ordering.
-//
-// Each label stays within 25 characters: the New agent sheet gives the model
-// half a row, in a monospace face, and a longer one was cut off mid-word
-// (owner, 2026-10-09). A test holds every label to that width.
-//
-// Each label carries the exact version. "Opus 5" read as "the current Opus"
-// to the owner, who picked it on 2026-10-07 and got the older model while
-// Opus 5.5 was out and missing from this list. A family name without its
-// version is a promise about recency the list cannot keep; the test against
-// pricing.json fails the build when a newer model of a family is priced but
-// not offered here.
-//
-// Fable 5 was missing entirely, which is the same failure the Gemini list
-// above already made once: a list written from what came to mind rather than
-// from what the machine can run. `claude --help` names `fable` alongside
-// `opus` and `sonnet` as the aliases for the latest models, pricing.json
-// carries `claude-fable-5`, and it answered a real prompt on this machine.
-// `claude-mythos-5` is in pricing.json too and is deliberately NOT here: the
-// real binary rejects it with "may not exist or you may not have access to
-// it". Being in the pricing table means we can cost a model, never that this
-// account can call it — the only proof that belongs in this list is a live
-// answer from the real `claude`.
-export const MODELS: [value: string, label: string][] = [
-  ['claude-fable-5-2', 'Fable 5.2 · top, priciest'],
-  ['claude-opus-5-6', 'Opus 5.6 · all-rounder'],
-  ['claude-sonnet-5-6', 'Sonnet 5.6 · fast, cheap'],
-  ['claude-haiku-5-5', 'Haiku 5.5 · cheapest'],
-]
+export { MODELS }
 
 // The permission modes and the picker live in PermissionPicker.tsx; re-exported
 // here for the callers that have always imported them from this file.

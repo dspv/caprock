@@ -1255,6 +1255,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/agents/{id}/answer", s.handleAnswerQuestion)
 	m.HandleFunc("GET /v1/sessions/{id}/permission-mode", s.handlePermissionMode)
 	m.HandleFunc("POST /v1/agents/{id}/permission-mode", s.handleSetPermissionMode)
+	m.HandleFunc("POST /v1/agents/{id}/model", s.handleSetSessionModel)
 	m.HandleFunc("POST /v1/paste", s.handlePaste)
 	// What the owner's other computer drops on a session here, into its
 	// folder (drop.go, issue #1346); on the computer allowlist only.

@@ -13837,3 +13837,38 @@ name nothing; this one names repositories, for one reader.
 
 **Revisit if** people ask for a PDF by name, or for merge requests on GitLab
 to be counted.
+
+## ADR-135 — A running session's model changes through Claude Code's own menu, for that session only
+
+**Date:** 2026-12-26 · **Status:** accepted (owner asked for it, translated:
+"sometimes I want to change the model right from here, is there an option?")
+
+**Context.** The model was chosen at the start; changing it later meant
+typing in the terminal. Measured with Claude Code 2.1.358 against a local
+stand-in for its API, so nothing was spent and no setting of the user's was
+touched:
+
+- `/model <name>` and `/effort <level>` switch at once and **also save the
+  pick as the default for every new session**.
+- `/model` alone opens a menu whose `s` is *use this session only*; it holds
+  the effort too (←/→). It opens during a turn as well.
+- Leaving a model the conversation is cached for asks *Switch model?*: the
+  next reply re-reads all of it.
+- `claude --resume <id> --model … --effort …` does it as well, in a new
+  process.
+
+**Decision.** Caprock drives the menu, one key at a time, reading the screen
+after each, as it does for the permission mode (ADR-054), and takes the pick
+with `s`. It answers *Switch model?* with Yes, because its own menu says what
+that costs before the pick. Anything unexpected is Escape and a sentence.
+Text waiting in the prompt is never sent or lost: `/model` typed after it is
+taken back.
+
+**Not chosen.** *Typing `/model sonnet`*: a click on one session would change
+every session started later. *Restarting with `--model`*: it ends what runs in
+the background and waits for the turn. *Codex*: its menu was not measured; its
+chip stays words. *Models outside the four families*: Claude Code's menu does
+not name them.
+
+**Revisit if** Claude Code takes a session-only model by a command or an API,
+or its menu changes and the switch starts answering `stuck`.

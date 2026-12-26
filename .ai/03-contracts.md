@@ -2499,6 +2499,38 @@ POST /v1/agents/{id}/permission-mode   {mode, restart?} → the same view, after
 - **Devices.** GET is a read for every paired device; POST is a
   controller's (ADR-034).
 
+### Model of a running session
+
+ADR-135. Code: `internal/agents/modelswitch.go`,
+`internal/daemon/sessionmodel.go`, `internal/api/sessionmodel.go`,
+`ui/src/components/ModelChip.tsx`, `ui/src/lib/sessionModel.ts`.
+
+```
+POST /v1/agents/{id}/model   {model?, effort?} → {session_id, model, effort?}
+```
+
+- **The body** names one of the two at least. `model` is `fable`, `opus`,
+  `sonnet` or `haiku`, or a full id of that family (`claude-opus-5-6`): the
+  version is the one Claude Code's own menu has. `effort` is `low`, `medium`,
+  `high`, `xhigh` or `max`; absent, it is what Claude Code gives the model.
+- **The answer** is what Claude Code said it set: `model` with its version
+  (`Sonnet 5.6`), `effort` absent for a model that takes none. The session's
+  row (`model`, `effort`) changes with its next reply and hook.
+- **How.** `/model` typed at the prompt, the arrows to the row and the
+  effort, `s` (*use this session only*), and Enter on *Switch model?*, the
+  screen read after every key (3 s each at most). Nothing is saved as the
+  default for new sessions. The session's queue is held meanwhile. A running
+  turn does not refuse it: the request in flight ends on the old model.
+- **A restart** in another permission mode keeps what was picked here.
+- **Errors** are `{error, code}`, the menu closed and the session as it was:
+  400 for a body naming neither or an unknown word; 409 `not_owned`, `prompt`
+  (a permission prompt or question on the screen), `draft` (text in the
+  prompt, left there); 422 `unsupported` (not Claude Code), `unavailable`
+  (the model is not in the menu, or takes no such effort), `old` (a Claude
+  Code whose menu has no *this session only*), `stuck` (the menu did not open
+  or the switch was not confirmed). 501 when the daemon has no switcher.
+- **Devices.** A controller's (ADR-034), as typing is.
+
 ### Terminal socket, protocol v2
 
 Every output byte has an offset and every input frame a sequence number, so a reconnect resumes from the last byte the client has, without repainting, and a keystroke resent after a drop is typed once ([21-app.md § Terminal protocol v2](21-app.md#terminal-protocol-v2)). Code: `internal/api/termv2.go`, `internal/termbuf`, `ui/src/lib/termv2.ts`.
@@ -4807,6 +4839,7 @@ POST   /v1/agents/{id}/queue         {text} → {sent, queued?, queue: QueueView
 POST   /v1/agents/{id}/queue/resend  {ids?} → {session_id, resumed, started, queue: QueueView}; messages an ended session never got, sent to a new session of the same agent in the same folder (§ Queued messages)
 GET    /v1/sessions/{id}/compaction  → CompactionView; the session's last compaction measured, its estimated cost and saving with a savings series, whether one runs or waits, and what this machine's keep (§ Compact context)
 GET    /v1/stats/compactions         ?range= | ?from=&to= → CompactionPeriod; a period's compactions: count, estimated cost, saved, net (§ Compact context)
+POST   /v1/agents/{id}/model         {model?, effort?} → {session_id, model, effort?}; an owned Claude Code session on another model or effort, for that session only (§ Model of a running session)
 POST   /v1/agents/{id}/compact       → {sent, queued?, queue: QueueView}; /compact typed into an owned Claude Code session now or when its turn ends; 409 not owned, not Claude Code, or compacting already
 POST   /v1/agents/{id}/signal        {action: pause|resume|kill|end} → 204 (owned PTYs only; end = SIGTERM, SIGKILL after 5s)
 GET    /v1/agents/{id}/permission    → {permission: {id, tool, detail, always?, since, queued?, agent_id?, agent_type?, waiting?, from_screen?} | null}; the oldest prompt an owned session waits on, queued = how many more are outstanding, waiting = all of them when two or more, from_screen = read off the terminal (no hook reported it)

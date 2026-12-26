@@ -218,6 +218,7 @@ func (m *Manager) forgetMode(sessionID string) {
 	m.modeMu.Lock()
 	defer m.modeMu.Unlock()
 	delete(m.modes, sessionID)
+	delete(m.picked, sessionID)
 }
 
 // SessionMode is an owned Claude Code session's permission mode, as best

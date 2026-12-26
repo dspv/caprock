@@ -64,8 +64,8 @@ type Entry struct {
 	// Default is the model its own config names, "" for none known.
 	Default string `json:"default,omitempty"`
 	// Models are the choices its own files list. Claude Code's and Gemini
-	// CLI's are the page's own checked lists (SpawnDialog.tsx) and are empty
-	// here.
+	// CLI's are the page's own checked lists (ui/src/lib/claudeModels.ts,
+	// SpawnDialog.tsx) and are empty here.
 	Models []Model `json:"models"`
 	// Efforts are the reasoning efforts it takes at launch, lowest first
 	// (agents.EffortLevels: Claude Code's --effort, Codex's
