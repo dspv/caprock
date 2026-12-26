@@ -182,7 +182,7 @@ function Request({ detail }: { detail: string }) {
       {more && gist && (
         <p className="mono break-words text-[12.5px] font-medium text-fg" title={detail}>{gist}</p>
       )}
-      <pre className={`mono overflow-auto whitespace-pre-wrap break-words rounded-sm border border-border bg-panel-2 px-2 py-1.5 text-[12px] text-fg ${open ? 'max-h-60' : 'max-h-[5.4em] overflow-hidden'}`} title={open ? undefined : detail}>
+      <pre className={`mono overflow-auto whitespace-pre-wrap break-words rounded-sm border border-border bg-panel-2 px-2 py-1.5 text-[12px] text-fg ${open ? 'max-h-[min(15rem,30vh)]' : 'max-h-[5.4em] overflow-hidden'}`} title={open ? undefined : detail}>
         {detail}
       </pre>
       {long && (
