@@ -67,7 +67,7 @@ func (s *Service) PullsSince(ctx context.Context, repo Repo, since int64, maxPag
 // sincePull is p as the header github_prs keeps; a fork's has no Head.
 func sincePull(repo Repo, p apiPull) BranchPR {
 	pr := BranchPR{Number: p.Number, URL: p.HTMLURL, Title: p.Title, State: p.state(), Draft: p.Draft,
-		Base: p.Base.Ref, HeadSHA: p.Head.SHA, CreatedAt: unixMS(p.CreatedAt), MergedAt: p.mergedMS(), Head: p.Head.Ref}
+		Base: p.Base.Ref, HeadSHA: p.Head.SHA, CreatedAt: unixMS(p.CreatedAt), MergedAt: p.mergedMS(), Head: p.Head.Ref, CloudAgent: p.cloudAgent()}
 	if p.Head.Repo != nil && !strings.EqualFold(p.Head.Repo.FullName, repo.FullName()) {
 		pr.Head = ""
 	}

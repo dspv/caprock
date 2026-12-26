@@ -362,6 +362,23 @@ describe('the Pipeline page', () => {
     vi.unstubAllGlobals()
   })
 
+  it('says a cloud agent’s part is missing from the cost, in the row, the detail and the copied line', async () => {
+    withBoard()
+    const st = h.stats as { prs: Record<string, unknown>[] }
+    st.prs = st.prs.map((p) => (p.number === 22 ? { ...p, cloud_agent: 'cursor' } : p.number === 21 ? { ...p, cloud_agent: 'claude' } : p))
+    render(<PipelineView sessionId="s1" session={session} visible onBack={() => {}} pr={22} />)
+    const button = await screen.findByRole('button', { name: 'Copy cost for this PR' })
+    expect(button).toHaveAttribute('title', expect.stringContaining('(2 sessions, Claude Code). What Cursor spent on it in the cloud is not included. Counted by'))
+    const cell = (n: number) => document.querySelector(`[data-prs-row="${n}"] [data-prs-cost]`)!
+    expect(cell(22)).toHaveTextContent('$3.50')
+    expect(cell(22)).toHaveTextContent('+ cloud')
+    expect(cell(22)).toHaveAttribute('title', expect.stringMatching(/^Cursor opened this pull request from the cloud\. What it spent there is not counted/))
+    // With no cost recorded the word stands where the dash was.
+    expect(cell(21)).toHaveTextContent(/^cloud$/)
+    expect(document.querySelector('[data-prs-row="20"] [data-prs-cloud]')).toBeNull()
+    expect(document.querySelector('[data-prs-pill="cloud"]')).toHaveTextContent('Cursor in the cloud, not counted')
+  })
+
   it('says when copying the cost line was refused', async () => {
     withBoard()
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: () => Promise.reject(new Error('no')) } })

@@ -59,6 +59,9 @@ type BranchPR struct {
 	// the Pipeline row's chips (owner, 2026-10-14, translated: "if PRs
 	// have labels, show them too").
 	Labels []Label `json:"labels,omitempty"`
+	// CloudAgent is the agent that opened it from a vendor's cloud or from
+	// GitHub Actions, whose spend no computer here saw (cloudagent.go).
+	CloudAgent string `json:"cloud_agent,omitempty"`
 }
 
 // maxLabels bounds the labels a pull request carries in the list.
@@ -109,7 +112,7 @@ func ownPulls(repo Repo, list []apiPull) []ownPull {
 			continue
 		}
 		pr := BranchPR{Number: p.Number, URL: p.HTMLURL, Title: p.Title, State: p.state(), Draft: p.Draft,
-			Base: p.Base.Ref, HeadSHA: p.Head.SHA, CreatedAt: unixMS(p.CreatedAt), MergedAt: p.mergedMS(), Head: p.Head.Ref}
+			Base: p.Base.Ref, HeadSHA: p.Head.SHA, CreatedAt: unixMS(p.CreatedAt), MergedAt: p.mergedMS(), Head: p.Head.Ref, CloudAgent: p.cloudAgent()}
 		if p.ClosedAt != nil {
 			pr.ClosedAt = unixMS(*p.ClosedAt)
 		}

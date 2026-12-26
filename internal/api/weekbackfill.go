@@ -156,7 +156,7 @@ func (s *Server) readPRsSince(ctx context.Context, gh *github.Service, slug stri
 		rows := make([]store.GitHubPR, 0, len(prs))
 		for _, p := range prs {
 			rows = append(rows, store.GitHubPR{Number: p.Number, URL: p.URL, Title: p.Title, Head: p.Head, State: p.State,
-				CreatedAt: p.CreatedAt, MergedAt: p.MergedAt, ClosedAt: p.ClosedAt, UpdatedAt: p.UpdatedAt})
+				CreatedAt: p.CreatedAt, MergedAt: p.MergedAt, ClosedAt: p.ClosedAt, UpdatedAt: p.UpdatedAt, CloudAgent: p.CloudAgent})
 		}
 		if err := s.d.Store.UpsertGitHubPRs(ctx, slug, rows, at); err != nil {
 			s.d.Log.Warn("github: keeping the older pull requests failed", "component", "api", "repo", slug, "err", err)

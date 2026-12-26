@@ -26,6 +26,9 @@ type GitHubPR struct {
 	MergedAt  int64
 	ClosedAt  int64
 	UpdatedAt int64
+	// CloudAgent opened it from a vendor's cloud or GitHub Actions; "" for
+	// none known (github.BranchPR.CloudAgent).
+	CloudAgent string
 }
 
 // UpsertGitHubPRs keeps the headers of a pull request list just read for
@@ -43,12 +46,13 @@ func (s *Store) UpsertGitHubPRs(ctx context.Context, repo string, prs []GitHubPR
 	}
 	defer func() { _ = tx.Rollback() }()
 	stmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO github_prs(repo, number, url, title, head, state, created_at, merged_at, closed_at, updated_at, seen_at)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO github_prs(repo, number, url, title, head, state, created_at, merged_at, closed_at, updated_at, seen_at, cloud_agent)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(repo, number) DO UPDATE SET
 		  url = excluded.url, title = excluded.title, head = excluded.head, state = excluded.state,
 		  created_at = excluded.created_at, merged_at = excluded.merged_at, closed_at = excluded.closed_at,
-		  updated_at = excluded.updated_at, seen_at = excluded.seen_at
+		  updated_at = excluded.updated_at, seen_at = excluded.seen_at,
+		  cloud_agent = excluded.cloud_agent
 		WHERE excluded.updated_at >= github_prs.updated_at`)
 	if err != nil {
 		return err
@@ -59,7 +63,7 @@ func (s *Store) UpsertGitHubPRs(ctx context.Context, repo string, prs []GitHubPR
 			continue
 		}
 		if _, err := stmt.ExecContext(ctx, repo, p.Number, p.URL, p.Title, p.Head, p.State,
-			p.CreatedAt, p.MergedAt, p.ClosedAt, p.UpdatedAt, seenAt); err != nil {
+			p.CreatedAt, p.MergedAt, p.ClosedAt, p.UpdatedAt, seenAt, p.CloudAgent); err != nil {
 			return err
 		}
 	}
@@ -81,7 +85,10 @@ type KnownPR struct {
 	// it. A period keeps the pull requests whose At falls in it.
 	At    int64   `json:"at"`
 	Spend PRSpend `json:"spend"`
-	head  string
+	// CloudAgent opened it where Caprock does not run, so Spend leaves out
+	// what it spent there (GitHubPR.CloudAgent).
+	CloudAgent string `json:"cloud_agent,omitempty"`
+	head       string
 }
 
 // PRURLPrefix is the address every pull request of repo ("owner/name")
@@ -100,7 +107,7 @@ func KnownPRs(ctx context.Context, q Querier, repoRoot, repo string) ([]KnownPR,
 	byURL := map[string]*KnownPR{}
 	var all []*KnownPR
 	rows, err := q.QueryContext(ctx, `
-		SELECT number, url, title, head, state, merged_at, closed_at, updated_at
+		SELECT number, url, title, head, state, merged_at, closed_at, updated_at, cloud_agent
 		FROM github_prs WHERE repo = ?`, repo)
 	if err != nil {
 		return nil, err
@@ -108,7 +115,7 @@ func KnownPRs(ctx context.Context, q Querier, repoRoot, repo string) ([]KnownPR,
 	for rows.Next() {
 		var p KnownPR
 		var merged, closed, updated int64
-		if err := rows.Scan(&p.Number, &p.URL, &p.Title, &p.head, &p.State, &merged, &closed, &updated); err != nil {
+		if err := rows.Scan(&p.Number, &p.URL, &p.Title, &p.head, &p.State, &merged, &closed, &updated, &p.CloudAgent); err != nil {
 			rows.Close()
 			return nil, err
 		}

@@ -22,6 +22,7 @@
  * At its head, the Pipeline's own figures for the repository the Pipeline
  * shows, with the way to the page (components/PipelineCard.tsx).
  */
+import { cloudNote } from '@/lib/cloudAgent'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { settingsLink } from '@/lib/settingsOpen'
 import { api, errText, type SessionSummary } from '@/lib/api'
@@ -382,6 +383,7 @@ function RepoBlock({ r, now, usage, calm, onHide }: { r: RepoCIRow; now: number;
                     {p.author && <GitHubAvatar login={p.author} url={p.author_avatar} size={16} />}
                     {p.live > 0 && <span className="shrink-0 text-[11px] text-ok" title={`${p.live} agent session${p.live === 1 ? '' : 's'} running on it`}>● {p.live}</span>}
                     {sharedTitle(p) && <span data-cicd-shared className="shrink-0 rounded border border-border px-1 text-[10px] text-fg-faint" title={sharedTitle(p)}>shared</span>}
+                    {p.cloud_agent && <span data-cicd-cloud className="shrink-0 rounded border border-border px-1 text-[10px] text-fg-faint" title={cloudNote(p.cloud_agent)}>+ cloud</span>}
                     {prTokens(p) && <span data-cicd-tokens className="num shrink-0 text-[11px] text-fg-faint" title={prTokens(p)!.title}>{prTokens(p)!.text} ·</span>}
                     <span className="num w-[64px] shrink-0 text-right font-medium text-fg" title={`${p.sessions} session${p.sessions === 1 ? '' : 's'}${sharedTitle(p) ? `\n${sharedTitle(p)}` : ''}\n${AGENT_COST_NOTE}`}>${p.cost_usd.toFixed(2)}</span>
                   </li>

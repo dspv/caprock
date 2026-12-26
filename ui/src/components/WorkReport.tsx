@@ -24,7 +24,7 @@ import { useEnrolledSeen } from '@/lib/teamsSeen'
 import { money } from '@/lib/week'
 import {
   PR_ROWS, REPO_ROWS, REPORT_COUNT_NOTE, REPORT_DAYS, REPORT_PRICE_NOTE, REPORT_TEAM_LINE, REPORT_TITLE,
-  cost, loadReportChoice, repoName, reportDay, reportFigures, reportText, saveReportChoice,
+  cost, loadReportChoice, prCost, repoName, reportDay, reportFigures, reportText, saveReportChoice,
   type ReportChoice, type ReportDays, type ReportFigures, type WorkReport,
 } from '@/lib/workReport'
 import { CloseButton, DialogBackdrop } from './Dialog'
@@ -183,8 +183,8 @@ export function ReportPage({ f, titles, team }: { f: ReportFigures; titles: bool
       <Table head={['Agent', 'Pull requests', 'Cost of those', 'Spend']} cols="minmax(0,1fr) 120px 120px 130px"
         rows={f.agents.map((a) => [a.name, a.prs, cost(a.onPRs), cost(a.spend)])} />
       {prs.length > 0 && (
-        <Table head={['Merged pull requests, newest first', 'Merged', 'Cost']} cols="minmax(0,1fr) 90px 90px"
-          rows={prs.map((p) => [<><span style={{ color: MUTED }}>{p.repo} #{p.number}</span>{titles && p.title ? ` ${p.title}` : ''}</>, reportDay(p.at), cost(p.cost)])}
+        <Table head={['Merged pull requests, newest first', 'Merged', 'Cost']} cols={`minmax(0,1fr) 90px ${prs.some((p) => p.cloud) ? 130 : 90}px`}
+          rows={prs.map((p) => [<><span style={{ color: MUTED }}>{p.repo} #{p.number}</span>{titles && p.title ? ` ${p.title}` : ''}</>, reportDay(p.at), prCost(p)])}
           more={f.prs.length - prs.length} />
       )}
       <div style={{ color: MUTED, fontSize: 12, marginTop: 24, display: 'grid', gap: 3 }}>

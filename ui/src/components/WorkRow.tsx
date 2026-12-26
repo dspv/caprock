@@ -11,6 +11,7 @@
  * a session named on a row) opens the session — in the app, its tab comes
  * forward (`onOpenSession`); a task's opens Tasks.
  */
+import { costOf } from '@/lib/releaseplan'
 import type { ReactNode } from 'react'
 import { href } from '@/lib/router'
 import type { BoardFlow } from '@/lib/prboard'
@@ -97,6 +98,7 @@ export function TitleLink({ it, onOpenSession, className = '' }: { it: WorkItem;
 
 /** The cost as the row says it; the list price note on hover. */
 export function CostCell({ it }: { it: WorkItem }) {
+  if (it.card?.cloud_agent) { const c = costOf(it); return <span title={c.title}>{c.text}</span> }
   if (it.costUsd === undefined) return <span className="text-fg-faint" title="No Caprock session was recorded on it">–</span>
   return <span title={`${fmtUSD(it.costUsd)} at API list price, not a bill.\n${AGENT_COST_NOTE}`}>{fmtUSD(it.costUsd)}</span>
 }

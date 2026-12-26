@@ -2919,7 +2919,7 @@ refused, since it names repositories and pull request titles.
 `{days, start, end, recorded_from?, github_connected, reading?, repos[],
 pricing_version?}`; `repos[]` is `{key, name, github, agents[], prs[],
 unpriced_turns?}`, `agents[]` `{agent, cost_usd, no_pr_usd}`, `prs[]` `{number,
-title?, merged_at, cost_usd, agents: {agent: cost}}`, newest first. The page
+title?, merged_at, cost_usd, agents: {agent: cost}, cloud_agent?}`, newest first. The page
 adds the totals up itself, from the repositories the person leaves in.
 
 - **Repositories** are the roots the period's hand-run turns ran in, a Week's
@@ -4341,7 +4341,7 @@ On a paired device's read list (counts only). `501` without the projects service
 
 - **Row** — `RepoCIRow` `{project_id, name, repo, live, ci?, days?, stuck[], open, merged_7d, top_prs[], authors[], release?, error?}`. `live` counts the sessions not ended under the project's root; `ci` is `github.RunStats` over the runs, 14 days (the `CIStats` of `…/ci/stats`), `days` its local calendar days; `open` and `merged_7d` count the listed pull requests; `release` is the newest published release (`RepoRelease`); a failed list is `error` with the rest absent.
 - **Stuck** — `github.StuckRuns`: `{id, name, branch?, status, url?, since, median_ms?}` for a run `in_progress` longer than twice its workflow's median successful run over the 14 days and at least 10 minutes over it (no median, never), or waiting for a runner (`queued`, `waiting`, `pending`, `requested`) longer than 15 minutes; `since` is `run_started_at`, else `created_at`. The runs list is kept 2 minutes instead of 30 while any run in it is unfinished (`repoRunsActiveKept`), so a stuck run is seen within minutes; a conditional read costs a 304 when nothing changed.
-- **Cost per pull request** — `top_prs` `{number, title?, url, state, draft?, author?, author_avatar?, cost_usd, sessions, live}`: the open pull requests and those merged in the last 7 days, charged with `store.SpendByPR` (§ Pull request spend, below), the 5 with the highest `cost_usd` above 0. `authors` `{login, avatar?, prs, merged, cost_usd}`: who opened those same pull requests (GitHub's `user.login` and `avatar_url`), by `cost_usd`, then `prs`.
+- **Cost per pull request** — `top_prs` `{number, title?, url, state, draft?, author?, author_avatar?, cloud_agent?, cost_usd, sessions, live}`: the open pull requests and those merged in the last 7 days, charged with `store.SpendByPR` (§ Pull request spend, below), the 5 with the highest `cost_usd` above 0. `authors` `{login, avatar?, prs, merged, cost_usd}`: who opened those same pull requests (GitHub's `user.login` and `avatar_url`), by `cost_usd`, then `prs`.
 - **GitHub's status** — `status` `{indicator, description, components[{name, status}], incidents[{name, impact?, status?, url?}], at, error?}` from `GET https://www.githubstatus.com/api/v2/summary.json` (`github.StatusPage`), only while GitHub is connected, kept 5 minutes, sent with no token, cookie or anything about the user. `components` are those not `operational` plus Actions, Pull Requests, API Requests and Git Operations whatever their state; `incidents` the unresolved ones. A failed read keeps the last answer with `error` set and is not retried for 5 minutes. `Service.StatusURL` replaces the address (tests).
 
 On a paired device's read list. `501` without the projects service.
@@ -6267,6 +6267,15 @@ over the 14 local calendar days ending today:
   that sample. Needs a fix and Ready have no series: a past day's check
   state is not in anything read. Each `BranchPR` also carries
   `closed_at?` (GitHub's stamp, unix ms, merged or not) from the same list.
+- **Opened from the cloud** — `cloud_agent?` on each `BranchPR` (ADR-136):
+  `claude`, `codex`, `copilot`, `cursor`, `devin` or `jules` when the same list
+  says an agent in a vendor's cloud or in GitHub Actions opened it
+  (`internal/github/cloudagent.go`): its bot login, or, under a person's
+  login, the signature a cloud Claude Code or Cursor leaves in the
+  description. Absent when nothing says so, which is not proof that none did.
+  The description itself is neither kept nor served. What that agent spent is
+  in no `spend`. `BoardCard`, `KnownPR`, `top_prs` (§ CI/CD on Now) and the work
+  report's pull requests carry the same.
 - **Who opened it** — each `BranchPR` (here and in the Branches view) also
   carries `head` (the head branch), `author` and `author_avatar` (GitHub's
   `user.login` and `user.avatar_url`, an address on
@@ -6300,7 +6309,7 @@ all time), `prs[]`, `prs_counted`, `prs_known`, `releases[]`,
   `https://github.com/<repo>/pull/`), one row each, charged by `SpendByPR`
   over the sessions of the session's `repo_root` exactly as the board charges
   its cards (the open ones first, then the most recently moved, own a shared
-  head branch). Each `KnownPR` `{number, url, title?, state?, at, spend}`:
+  head branch). Each `KnownPR` `{number, url, title?, state?, at, spend, cloud_agent?}`:
   `state` as GitHub listed it, else `merged`/`closed` when a session recorded
   that, else absent; `at` is when it last moved — merged, else closed, else
   its newest activity (GitHub's `updated_at`, or a session's last command on
@@ -14370,7 +14379,14 @@ CREATE TABLE IF NOT EXISTS github_prs (
   seen_at    INTEGER NOT NULL,                 -- unix ms the daemon last read it
   PRIMARY KEY (repo, number)
 ) WITHOUT ROWID;
+-- migration 0121 (ADR-136)
+ALTER TABLE github_prs ADD COLUMN cloud_agent TEXT NOT NULL DEFAULT '';
+DELETE FROM meta WHERE k LIKE 'prs_read:%';
 ```
+
+`cloud_agent` is `BranchPR.cloud_agent`, '' for none known. Migration 0121 also
+forgets which periods were read whole, so the next screen that needs one reads
+it once more and the rows already kept get theirs.
 
 The headers of every pull request list the daemon read from GitHub
 (`store.UpsertGitHubPRs`, through `github.Service.OnPulls`; § the Pipeline's

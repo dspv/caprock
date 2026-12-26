@@ -52,6 +52,22 @@ describe('the figures', () => {
     expect(reportFigures(fixture(), ['ada/web', '']).notes[0]).toBe('Only 1 merged pull request: too few for the average to say much.')
   })
 
+  it('says which pull requests an agent in the cloud opened, and that its spend is not in them', () => {
+    const rep = fixture()
+    rep.repos[0]!.prs[0] = { ...rep.repos[0]!.prs[0]!, cloud_agent: 'cursor' }
+    expect(reportFigures(rep).notes).toContain('1 merged pull request was opened by an agent in the cloud (Cursor). What it spent there is not counted, so its cost is higher than shown.')
+    rep.repos[0]!.prs[1] = { ...rep.repos[0]!.prs[1]!, cloud_agent: 'claude' }
+    const f = reportFigures(rep)
+    expect(f.notes).toContain('2 merged pull requests were opened by an agent in the cloud (Claude, Cursor). What it spent there is not counted, so their costs are higher than shown.')
+    // The figures are what was recorded: nothing is added for the cloud.
+    expect(f.average).toBe(40)
+    const t = reportText(f, { titles: false })
+    expect(t).toContain('- web #1 · Dec 1 · $12 + cloud')
+    expect(t).toContain('- web #5 · Dec 5 · $12\n')
+    // A repository taken out takes its cloud agents with it.
+    expect(reportFigures(rep, ['ada/web']).notes.join(' ')).not.toContain('cloud')
+  })
+
   it('as text name no repository taken out, no title when titles are off, and no path', () => {
     const t = reportText(reportFigures(fixture(), ['ada/secret']), { titles: false, teamURL: 'https://caprock.dev/teams/' })
     expect(t).not.toMatch(/secret|Hidden work|Change 1/)

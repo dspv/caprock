@@ -34,6 +34,8 @@ export interface RepoCIPR {
   draft?: boolean
   author?: string
   author_avatar?: string
+  /** The cloud agent that opened it: its spend is not in cost_usd (lib/cloudAgent.ts). */
+  cloud_agent?: string
   cost_usd: number
   sessions: number
   live: number

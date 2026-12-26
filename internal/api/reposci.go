@@ -92,16 +92,18 @@ type RepoCIQuiet struct {
 
 // RepoCIPR is one pull request with its agent cost.
 type RepoCIPR struct {
-	Number       int     `json:"number"`
-	Title        string  `json:"title,omitempty"`
-	URL          string  `json:"url"`
-	State        string  `json:"state"`
-	Draft        bool    `json:"draft,omitempty"`
-	Author       string  `json:"author,omitempty"`
-	AuthorAvatar string  `json:"author_avatar,omitempty"`
-	CostUSD      float64 `json:"cost_usd"`
-	Sessions     int     `json:"sessions"`
-	Live         int     `json:"live"`
+	Number       int    `json:"number"`
+	Title        string `json:"title,omitempty"`
+	URL          string `json:"url"`
+	State        string `json:"state"`
+	Draft        bool   `json:"draft,omitempty"`
+	Author       string `json:"author,omitempty"`
+	AuthorAvatar string `json:"author_avatar,omitempty"`
+	// CloudAgent opened it where Caprock does not run, so CostUSD is not all of it.
+	CloudAgent string  `json:"cloud_agent,omitempty"`
+	CostUSD    float64 `json:"cost_usd"`
+	Sessions   int     `json:"sessions"`
+	Live       int     `json:"live"`
 	// Shared counts its sessions charged only in part (store.PRSpend).
 	Shared int `json:"shared,omitempty"`
 	// The tokens of the same work.
@@ -423,7 +425,7 @@ func (s *Server) repoCIRow(ctx, gh context.Context, row RepoCIRow, repo github.R
 	for _, p := range cands {
 		sp := spend[p.URL]
 		row.TopPRs = append(row.TopPRs, RepoCIPR{Number: p.Number, Title: p.Title, URL: p.URL, State: p.State, Draft: p.Draft,
-			Author: p.Author, AuthorAvatar: p.AuthorAvatar, CostUSD: sp.CostUSD, Sessions: sp.Sessions, Live: sp.Live,
+			Author: p.Author, AuthorAvatar: p.AuthorAvatar, CloudAgent: p.CloudAgent, CostUSD: sp.CostUSD, Sessions: sp.Sessions, Live: sp.Live,
 			Shared: sp.Shared, TokensIn: sp.TokensIn, TokensOut: sp.TokensOut, CacheRead: sp.CacheRead, CacheWrite: sp.CacheWrite})
 		if p.Author == "" {
 			continue

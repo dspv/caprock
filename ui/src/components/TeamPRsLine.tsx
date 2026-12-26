@@ -34,7 +34,7 @@ function isBotLogin(login: string): boolean {
  * the board's window), so its dash says nothing about sessions: its author
  * counts as a person but never as the one without a cost on its account.
  */
-export function teammateWithoutCost(rows: readonly { author?: string; spend?: PRSpend }[]): boolean {
+export function teammateWithoutCost(rows: readonly { author?: string; spend?: PRSpend; cloud_agent?: string }[]): boolean {
   const priced = new Set<string>()
   const bare = new Set<string>()
   const people = new Set<string>()
@@ -45,12 +45,13 @@ export function teammateWithoutCost(rows: readonly { author?: string; spend?: PR
     if (!r.author || isBotLogin(r.author)) continue
     people.add(r.author)
     if (cost) priced.add(r.author)
-    else if (r.spend) bare.add(r.author)
+    // A cloud agent's work explains its missing cost, not a teammate's computer.
+    else if (r.spend && !r.cloud_agent) bare.add(r.author)
   }
   return anyCost && people.size >= 2 && [...bare].some((a) => !priced.has(a))
 }
 
-export function TeamPRsLine({ rows, now }: { rows: readonly { author?: string; spend?: PRSpend }[]; now: number }) {
+export function TeamPRsLine({ rows, now }: { rows: readonly { author?: string; spend?: PRSpend; cloud_agent?: string }[]; now: number }) {
   const due = usePromptDue(KIND, now)
   const enrolled = useEnrolledSeen()
   if (!due || enrolled !== false || !sellsHere() || isPairedDevice() || !teammateWithoutCost(rows)) return null

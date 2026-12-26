@@ -25,6 +25,8 @@ beforeEach(() => { resetPrompts(); resetStatusSeen(); localStorage.clear(); vi.r
 describe('teammateWithoutCost', () => {
   it('needs two people, one of them with no cost, and some cost', () => {
     expect(teammateWithoutCost(TEAM)).toBe(true)
+    // A cloud agent's pull request has no cost for a reason of its own.
+    expect(teammateWithoutCost([paid('ada'), { ...bare('grace'), cloud_agent: 'cursor' }])).toBe(false)
     expect(teammateWithoutCost([paid('ada'), bare('ada')])).toBe(false)
     expect(teammateWithoutCost([paid('ada'), bare('dependabot[bot]'), bare('Copilot')])).toBe(false)
     expect(teammateWithoutCost([paid('ada'), paid('grace'), bare('grace')])).toBe(false)

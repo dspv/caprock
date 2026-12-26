@@ -66,8 +66,10 @@ func TestWorkReport(t *testing.T) {
 	pr := func(num int, head, state string, merged int64) store.GitHubPR {
 		return store.GitHubPR{Number: num, URL: fmt.Sprintf("https://github.com/ada/web/pull/%d", num), Title: fmt.Sprintf("PR %d", num), Head: head, State: state, CreatedAt: old, MergedAt: merged, UpdatedAt: max(merged, old)}
 	}
+	one := pr(1, "feat/one", "merged", in)
+	one.CloudAgent = "claude"
 	if err := e.st.UpsertGitHubPRs(ctx, "ada/web", []store.GitHubPR{
-		pr(1, "feat/one", "merged", in), pr(2, "feat/two", "merged", in+1), pr(3, "feat/three", "open", 0),
+		one, pr(2, "feat/two", "merged", in+1), pr(3, "feat/three", "open", 0),
 		pr(4, "someone/else", "merged", in+2), // no agent here worked on it
 		pr(5, "feat/old", "merged", old),
 	}, in); err != nil {
@@ -98,6 +100,9 @@ func TestWorkReport(t *testing.T) {
 		}
 	}
 	near("#1, its work before the period too", w.PRs[1].CostUSD, 10)
+	if w.PRs[1].CloudAgent != "claude" || w.PRs[0].CloudAgent != "" {
+		t.Errorf("cloud agents: %+v", w.PRs)
+	}
 	near("#2 by Codex", w.PRs[0].Agents["codex"], 2)
 	if len(w.Agents) != 2 || w.Agents[0].Agent != "claude" {
 		t.Fatalf("agents %+v", w.Agents)

@@ -8,6 +8,7 @@
  * "Agent cost" is what Caprock recorded agents spending on a pull request at
  * API list price — never a bill (rule 6).
  */
+import { cloudAgentName, cloudNote } from './cloudAgent'
 import { KIND_NAME } from './repoagents'
 import type { BranchPR } from './branches'
 import { asSpendParts, type SpendPart } from './planShare'
@@ -48,6 +49,8 @@ export interface BoardCard {
   /** Merged or released: how long its CI workflow ran (lib/citime); absent when the runs list has none of its runs, or from an older daemon. */
   ci_run?: RunTime
   spend: PRSpend
+  /** The cloud agent that opened it: its spend is not in `spend` (lib/cloudAgent.ts). */
+  cloud_agent?: string
   /** Its checks are from an earlier read: not re-confirmed this time. */
   stale?: boolean
 }
@@ -254,16 +257,17 @@ export const PR_COST_URL = 'https://caprock.dev/teams/?ref=pr-cost'
  * cost, the sessions and agents behind it, and who counted it. Nothing when
  * no cost was recorded. Caprock only puts it on the clipboard.
  */
-export function prCostLine(s: PRSpend): string {
+export function prCostLine(s: PRSpend, cloud?: string): string {
   if (s.sessions === 0 || !(s.cost_usd > 0)) return ''
   const who = [`${s.sessions} session${s.sessions === 1 ? '' : 's'}`, ...s.agents.filter(Boolean).map((a) => KIND_NAME[a] ?? a)].join(', ')
-  return `Agent cost of this pull request: ${costText(s)} at API list price, not a bill (${who}). Counted by [Caprock](${PR_COST_URL}).`
+  return `Agent cost of this pull request: ${costText(s)} at API list price, not a bill (${who}).${cloud ? ` What ${cloudAgentName(cloud)} spent on it in the cloud is not included.` : ''} Counted by [Caprock](${PR_COST_URL}).`
 }
 
 export const AGENT_COST_NOTE = 'Agent cost: what Caprock recorded agents spending on it, at API list price, not a bill. The sessions on its branch count whole; a session that worked on several pull requests is cut at each one’s opening (else its last touch), its fix-ups going to the newest.'
 
 /** The tooltip under a card's cost: how many sessions, which agents, and how the cost is counted. */
-export function costTitle(s: PRSpend): string {
+export function costTitle(s: PRSpend, cloud?: string): string {
+  if (cloud) return `${cloudNote(cloud)}\n\n${costTitle(s)}`
   if (s.sessions === 0) return 'No Caprock session was recorded on it: no agent cost'
   const who = `${s.sessions} session${s.sessions === 1 ? '' : 's'}${s.agents.length ? ` (${s.agents.join(', ')})` : ''}`
   const live = s.live > 0 ? `, ${s.live} running now` : ''
@@ -344,6 +348,8 @@ export interface KnownPR {
   /** When it last moved: merged, else closed, else last active (unix ms). */
   at: number
   spend: PRSpend
+  /** The cloud agent that opened it: its spend is not in `spend`. */
+  cloud_agent?: string
 }
 
 /** A version tag and what the pull requests it shipped cost. */

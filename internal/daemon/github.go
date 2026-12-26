@@ -151,7 +151,7 @@ func githubPRHeaders(prs []github.BranchPR) []store.GitHubPR {
 	out := make([]store.GitHubPR, 0, len(prs))
 	for _, p := range prs {
 		out = append(out, store.GitHubPR{Number: p.Number, URL: p.URL, Title: p.Title, Head: p.Head, State: p.State,
-			CreatedAt: p.CreatedAt, MergedAt: p.MergedAt, ClosedAt: p.ClosedAt, UpdatedAt: p.UpdatedAt})
+			CreatedAt: p.CreatedAt, MergedAt: p.MergedAt, ClosedAt: p.ClosedAt, UpdatedAt: p.UpdatedAt, CloudAgent: p.CloudAgent})
 	}
 	return out
 }
