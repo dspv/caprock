@@ -236,7 +236,9 @@ func TestQueueHoldsForPromptsAndContinuedStops(t *testing.T) {
 	q, f, d := newTestQueue(t)
 	ctx := context.Background()
 	set(f, f.owned, "s1", agents.AgentClaude)
-	hook(t, q, d, "s1", event.KindAgentSpawn, map[string]any{"source": "startup"}, false)
+	// A turn runs, as it does whenever a permission is asked: a session at its
+	// prompt would rightly be typed into the moment the prompt below is gone.
+	hook(t, q, d, "s1", event.KindTurnUser, nil, false)
 
 	set(f, f.prompt, "s1", true)
 	res, err := q.Send(ctx, "s1", "hello")

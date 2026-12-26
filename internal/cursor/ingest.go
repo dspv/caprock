@@ -230,7 +230,8 @@ func (in *Ingester) Once(ctx context.Context) error {
 // repairMetas are the one-time repairs of stored chats (repair), in order.
 var repairMetas = []string{store.MetaCursorParityRepaired, store.MetaCursorParity2Repaired, store.MetaCursorContextPctRepaired}
 
-// folder is the chat's folder: its window's, else the folder Cursor's
+// folder is the chat's folder: the one Cursor's list of chats names, else its
+// window's, else the folder Cursor's
 // terminal was last in, else the repository of the first absolute path a
 // tool named. "" when nothing says.
 func (in *Ingester) folder(ctx context.Context, c Composer, bubbles []Bubble) string {
@@ -239,7 +240,10 @@ func (in *Ingester) folder(ctx context.Context, c Composer, bubbles []Bubble) st
 		in.mu.Unlock()
 		return d
 	}
-	stale := in.ws == nil || time.Since(in.wsAt) > 5*time.Minute
+	in.mu.Unlock()
+	d := headerFolder(ctx, in.db, in.userDir, c.ID)
+	in.mu.Lock()
+	stale := d == "" && (in.ws == nil || time.Since(in.wsAt) > 5*time.Minute)
 	in.mu.Unlock()
 	if stale {
 		ws := Workspaces(ctx, in.userDir)
@@ -247,9 +251,11 @@ func (in *Ingester) folder(ctx context.Context, c Composer, bubbles []Bubble) st
 		in.ws, in.wsAt = ws, time.Now()
 		in.mu.Unlock()
 	}
-	in.mu.Lock()
-	d := in.ws[c.ID]
-	in.mu.Unlock()
+	if d == "" {
+		in.mu.Lock()
+		d = in.ws[c.ID]
+		in.mu.Unlock()
+	}
 	if d == "" {
 		for _, b := range bubbles {
 			if b.TerminalCwd != "" {

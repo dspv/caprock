@@ -50,6 +50,19 @@ Read on the owner's machine on 2026-11-16 (Cursor 2.3.41, `cursor-agent`
     `modelVisibleErrorMessage` — `lastTerminalCwd`, `createdAt`.
   - `ItemTable` holds the sign-in (`cursorAuth/accessToken`) among other
     settings. It is never read.
+- **The newer layout**, read on 2026-12-26 from version 3.36.4, the Mac app
+  renamed Grok Build on 2026-11-30 (`Grok Build.app`; its data folder is still
+  `Cursor`, and `~/.cursor` too). Older chats keep the layout above; both are
+  read.
+  - A chat's `fullConversationHeadersOnly` is empty and `headerLog
+    {chunkSize, chunkCount, count, generation}` stands in: the same entries
+    are in `composerConvHeaders:<chat id>:<nnnnnn>` rows, arrays of up to
+    `chunkSize` (256), numbered from 0. Rows from `chunkCount` up are left
+    over from a rewrite and are not the chat's.
+  - The global database has a `composerHeaders` table, a row a chat, with
+    `workspaceId` (the `workspaceStorage` folder's name) and, in its JSON
+    `value`, `workspaceIdentifier.uri`. A window's own `composer.composerData`
+    no longer lists its chats.
 - **Per-window databases**, `workspaceStorage/<hash>/state.vscdb`, whose
   `composer.composerData` lists a window's chats, with `workspace.json`
   naming the folder. Only about 7 of 193 chats on the owner's machine were
