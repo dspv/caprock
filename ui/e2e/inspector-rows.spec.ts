@@ -17,7 +17,7 @@ const add = files.reduce((n, f) => n + f.additions, 0)
 const del = files.reduce((n, f) => n + f.deletions, 0)
 
 test('folded section rows shorten their summaries and never reach past the inspector', async ({ app, page }) => {
-  await page.route(/\/v1\/sessions\/[^/]+\/diff$/, (r) => r.fulfill(json({ root: '/tmp/x', branch: 'feat/x', files, stat: '' })))
+  await page.route(/\/v1\/sessions\/[^/]+\/diff(\?|$)/, (r) => r.fulfill(json({ root: '/tmp/x', branch: 'feat/x', files, stat: '' })))
   await page.addInitScript(() => {
     localStorage.setItem('caprock.app.cockpit-looks', JSON.stringify({ tools: 'compact', changes: 'compact', processes: 'compact', now: 'compact', tasks: 'compact' }))
   })
