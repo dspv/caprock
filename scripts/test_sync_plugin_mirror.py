@@ -76,6 +76,16 @@ class Mirror(unittest.TestCase):
         self.assertIn("https://caprock.dev/install", text)
         self.assertGreaterEqual(len(re.findall(r'(?m)^- \*"[^"]+\?"\*', text)), 3, "example prompts")
 
+    def test_is_a_gemini_extension_of_the_same_version(self):
+        version = mod.write(self.out)
+        ext = json.loads(read(self.out, "gemini-extension.json"))
+        self.assertEqual((ext["name"], ext["version"]), ("caprock", version))
+        # The name the app and `gemini mcp add` use: Gemini CLI then keeps one server, the user's own.
+        self.assertEqual(list(ext["mcpServers"]), ["caprock"])
+        path = ext["mcpServers"]["caprock"]["command"].replace("${extensionPath}", self.out).replace("${/}", os.sep)
+        self.assertTrue(os.path.isfile(path), path)
+        self.assertIn("https://caprock.dev/install", ext["description"])
+
     def test_drops_what_the_plugin_no_longer_has_and_keeps_git(self):
         os.makedirs(os.path.join(self.out, ".git"))
         os.makedirs(os.path.join(self.out, "old"))
