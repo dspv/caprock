@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CloseButton, DialogBackdrop } from '@/components/Dialog'
 import { api, ApiError, errText, isPairedDevice, type DiffResult, type Status, type Task, type TaskStarter, type TaskVerification, type TaskWork } from '@/lib/api'
 import { useCanControl } from '@/lib/useCanControl'
+import { noPatch, useFilePatches } from '@/lib/filePatches'
 import { useApi } from '@/lib/useApi'
 import { fmtUSD } from '@/lib/format'
 import { checksFor, TASK_TEMPLATES, unfilled, type TaskTemplate } from '@/lib/taskTemplates'
@@ -695,6 +696,8 @@ function Checks({ criteria, runs, status }: { criteria?: string[]; runs?: TaskVe
 function TaskDiff({ sessionID, assignee }: { sessionID?: string; assignee: string }) {
   const diff = useApi(() => (sessionID ? api.diff(sessionID) : Promise.resolve(undefined)), [sessionID], { intervalMs: 8000 })
   const [open, setOpen] = useState<string | null>(null)
+  const opened = useMemo(() => new Set(open === null ? [] : [open]), [open])
+  const files = useFilePatches(sessionID ?? '', diff.data?.files, opened)
   if (!sessionID) {
     return (
       <Panel title="What changed">
@@ -723,7 +726,7 @@ function TaskDiff({ sessionID, assignee }: { sessionID?: string; assignee: strin
         </div>
       )}
       <ul>
-        {d.files.map((f) => (
+        {files.map((f) => (
           <li key={f.path} className="border-b border-border/60 last:border-0">
             <button className="w-full text-left px-3 py-1.5 flex items-center gap-3 hover:bg-panel-2" onClick={() => setOpen(open === f.path ? null : f.path)}>
               <span className={`mono text-[10px] w-16 shrink-0 ${f.status === 'added' || f.status === 'untracked' ? 'text-ok' : f.status === 'deleted' ? 'text-danger' : 'text-fg-muted'}`}>{f.status}</span>
@@ -738,7 +741,7 @@ function TaskDiff({ sessionID, assignee }: { sessionID?: string; assignee: strin
                 })}
               </pre>
             )}
-            {open === f.path && !f.patch && <div className="px-3 pb-2 text-[11px] text-fg-faint">{f.binary ? 'binary file' : 'no patch'}</div>}
+            {open === f.path && !f.patch && <div className="px-3 pb-2 text-[11px] text-fg-faint">{noPatch(f)}</div>}
           </li>
         ))}
       </ul>

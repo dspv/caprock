@@ -574,6 +574,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	}()
 	d.baseCtx = ctx
 	applyMemoryLimit(d.log)
+	applyGCPercent()
 	startPprof(ctx, d.log)
 	// Before anything reads a credential: a key an older release left in
 	// config.json moves to the secret store here, once.

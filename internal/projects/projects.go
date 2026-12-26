@@ -44,6 +44,12 @@ const (
 	// edits do not touch `.git`, so without this the changed-files count
 	// would wait for the next commit.
 	editDebounce = 2 * time.Second
+	// gitShare keeps git status to about a twentieth of the time where it is
+	// slow (a very large checkout, a slow disk, Windows): after one that took
+	// a second, the next for an edit waits 20 s from its end. Where it takes
+	// under 100 ms the debounce alone decides. gitWaitMax bounds the wait.
+	gitShare   = 20
+	gitWaitMax = 30 * time.Second
 	// activityDebounce gathers session changes before a project frame says
 	// how many sessions are live and waiting.
 	activityDebounce = time.Second
@@ -182,6 +188,26 @@ type gitState struct {
 	mainStale bool
 	wtStale   map[string]bool
 	primed    bool
+	// rest is the time before which an edit alone does not ask git again.
+	rest time.Time
+}
+
+// restAfter is how long git is left alone after a status that took so long.
+func restAfter(took time.Duration) time.Duration {
+	return min(took*gitShare, gitWaitMax)
+}
+
+// scheduleEdit is schedule for an agent's edit in the main checkout: after
+// editDebounce, and not before the project's rest is over. A change in .git
+// itself (a commit, a switched branch) does not wait for it.
+func (s *Service) scheduleEdit(id int64) {
+	after := editDebounce
+	s.mu.Lock()
+	if g := s.git[id]; g != nil {
+		after = max(after, g.rest.Sub(s.Now()))
+	}
+	s.mu.Unlock()
+	s.schedule(id, "", after)
 }
 
 // New builds a service; Start brings it up.
@@ -902,7 +928,12 @@ func (s *Service) refresh(id int64) {
 	} else {
 		next = prev
 		if main || all || prev.At == 0 {
+			began := s.Now()
 			next = s.status(ctx, root, prev)
+			ended := s.Now()
+			s.mu.Lock()
+			g.rest = ended.Add(restAfter(ended.Sub(began)))
+			s.mu.Unlock()
 		}
 		next.RemoteURL = readRemoteURL(gd.common)
 		next.DefaultBranch = readDefaultBranch(gd.common)

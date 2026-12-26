@@ -2379,7 +2379,20 @@ func (s *Server) handleSessionDiff(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "session has no known working directory"})
 		return
 	}
-	res, err := gitdiff.Diff(ctx, sess.Cwd)
+	q := r.URL.Query()
+	var res any
+	switch {
+	case q.Get("path") != "":
+		res, err = gitdiff.File(ctx, sess.Cwd, q.Get("path"), q.Get("from"))
+	case q.Get("patch") == "0":
+		res, err = gitdiff.Summary(ctx, sess.Cwd)
+	default:
+		res, err = gitdiff.Diff(ctx, sess.Cwd)
+	}
+	if errors.Is(err, gitdiff.ErrNoChange) {
+		s.failCode(w, http.StatusNotFound, err)
+		return
+	}
 	if errors.Is(err, gitdiff.ErrNotARepo) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "not a git repository", "cwd": sess.Cwd})
 		return

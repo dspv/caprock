@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { FileDiff } from '@/lib/api'
+import { noPatch } from '@/lib/filePatches'
 import { parsePatch, type PatchLine } from '@/lib/patch'
 
 /** Rows drawn per step. A patch can be 200 KB (gitdiff.MaxPatchBytes) — some
@@ -137,7 +138,7 @@ export function DiffFiles({ files, open, setOpen, wrap, onAsk }: {
                   onSelect={onAsk ? (line) => setSelected(selected?.path === f.path && selected.line === line ? null : { path: f.path, line }) : undefined}
                 />
               )}
-              {isOpen && !f.patch && <div className="px-3 pb-2 text-[11px] text-fg-faint">{f.binary ? 'binary file' : 'no patch'}</div>}
+              {isOpen && !f.patch && <div className="px-3 pb-2 text-[11px] text-fg-faint">{noPatch(f)}</div>}
               {isOpen && nextPath && (
                 <button
                   className="w-full text-left px-3 py-1.5 min-h-11 sm:min-h-0 text-[12px] text-fg-muted hover:text-fg hover:bg-panel-2 border-t border-border/60 flex items-center gap-1.5 min-w-0"

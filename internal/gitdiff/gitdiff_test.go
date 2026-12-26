@@ -157,3 +157,167 @@ func TestBranchDiffCoversItsOwnCommits(t *testing.T) {
 		t.Error("base not named for the reader")
 	}
 }
+
+func branchRepo(t *testing.T) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	dir := t.TempDir()
+	run(t, dir, "init", "-q", "-b", "master")
+	run(t, dir, "config", "core.autocrlf", "false")
+	put(t, dir, "old name.txt", strings.Repeat("same\n", 20))
+	put(t, dir, "gone.txt", "x\n")
+	put(t, dir, "edit b/it.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n")
+	put(t, dir, ".gitignore", ".env\n")
+	run(t, dir, "add", "-A")
+	run(t, dir, "commit", "-q", "-m", "init")
+	run(t, dir, "switch", "-qc", "feat")
+	return dir
+}
+
+func put(t *testing.T, dir, name, text string) {
+	t.Helper()
+	p := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Every kind of change, read from the one git: statuses, counts, first
+// changed line and patch under the right file, whatever its name.
+func TestEveryKindOfChangeIsRead(t *testing.T) {
+	dir := branchRepo(t)
+	// Settings of the user's that change what git prints.
+	run(t, dir, "config", "diff.noprefix", "true")
+	run(t, dir, "config", "diff.mnemonicPrefix", "true")
+	if err := os.MkdirAll(filepath.Join(dir, "né b"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	run(t, dir, "mv", "old name.txt", "né b/new name.txt")
+	put(t, dir, "edit b/it.txt", "1\n2\n3\n4\n5\n6\nseven\n8\n9\n")
+	put(t, dir, "bin", "a\x00b")
+	put(t, dir, "empty", "")
+	run(t, dir, "add", "-A")
+	run(t, dir, "commit", "-qm", "work")
+	run(t, dir, "rm", "-q", "gone.txt")
+	put(t, dir, "fresh.txt", "a\nb")
+	put(t, dir, "fresh.bin", "\x00")
+	put(t, dir, ".env", "SECRET=1\n")
+
+	full, err := Diff(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, err := Summary(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]FileDiff{
+		"né b/new name.txt": {Status: "renamed", From: "old name.txt"},
+		"edit b/it.txt":     {Status: "modified", Additions: 1, Deletions: 1, Line: 7},
+		"bin":               {Status: "added", Binary: true},
+		"empty":             {Status: "added"},
+		"gone.txt":          {Status: "deleted", Deletions: 1},
+		"fresh.txt":         {Status: "untracked", Additions: 2, Line: 1},
+		"fresh.bin":         {Status: "untracked", Binary: true, Line: 1},
+	}
+	if len(short.Files) != len(want) || len(full.Files) != len(want) {
+		t.Fatalf("files: %+v", short.Files)
+	}
+	for i, f := range short.Files {
+		w := want[f.Path]
+		if f.Status != w.Status || f.Additions != w.Additions || f.Deletions != w.Deletions || f.Binary != w.Binary || f.From != w.From || f.Line != w.Line {
+			t.Errorf("%s: %+v, want %+v", f.Path, f, w)
+		}
+		if f.Patch != "" {
+			t.Errorf("%s: a summary carries a patch", f.Path)
+		}
+		if (f.Rev == "") != (f.Status == "deleted") {
+			t.Errorf("%s: rev %q", f.Path, f.Rev)
+		}
+		g := full.Files[i]
+		if g.Path != f.Path || g.Additions != f.Additions || !strings.HasPrefix(g.Patch, "diff --git ") {
+			t.Errorf("%s: full %+v", f.Path, g)
+		}
+		one, err := File(context.Background(), dir, f.Path, f.From)
+		if err != nil || one.Patch != g.Patch || one.Status != g.Status {
+			t.Errorf("%s alone: %+v %v", f.Path, one, err)
+		}
+	}
+	if short.Stat != full.Stat || !strings.Contains(short.Stat, "5 files changed") {
+		t.Errorf("stat %q", short.Stat)
+	}
+}
+
+// A path is asked for by whoever may read the diff: nothing outside it, and
+// nothing git ignores, is ever read for them.
+func TestFileReadsOnlyWhatTheDiffShows(t *testing.T) {
+	dir := branchRepo(t)
+	put(t, dir, ".env", "SECRET=1\n")
+	put(t, dir, "fresh.txt", "a\n")
+	outside := filepath.Join(filepath.Dir(dir), "outside.txt")
+	if err := os.WriteFile(outside, []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{".env", "../outside.txt", outside, "edit b/it.txt", "nope", "*", ":(glob)**", "--output=x", "."} {
+		if fd, err := File(context.Background(), dir, p, ""); err == nil {
+			t.Errorf("%s: %+v", p, fd)
+		}
+	}
+}
+
+func TestAWrittenFileHasANewRevAndCount(t *testing.T) {
+	dir := branchRepo(t)
+	put(t, dir, "fresh.txt", "a\n")
+	one := func() FileDiff {
+		t.Helper()
+		r, err := Summary(context.Background(), dir)
+		if err != nil || len(r.Files) != 1 {
+			t.Fatalf("%+v %v", r, err)
+		}
+		return r.Files[0]
+	}
+	a := one()
+	if b := one(); b != a {
+		t.Errorf("unchanged: %+v then %+v", a, b)
+	}
+	put(t, dir, "fresh.txt", "a\nb\n")
+	if b := one(); b.Rev == a.Rev || b.Additions != 2 {
+		t.Errorf("written: %+v then %+v", a, b)
+	}
+}
+
+func TestAnUnbornBranchListsItsFiles(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	dir := t.TempDir()
+	run(t, dir, "init", "-q")
+	put(t, dir, "a.txt", "a\n")
+	r, err := Summary(context.Background(), dir)
+	if err != nil || len(r.Files) != 1 || r.Files[0].Status != "untracked" {
+		t.Fatalf("%+v %v", r, err)
+	}
+}
+
+func TestALongPatchIsCut(t *testing.T) {
+	dir := branchRepo(t)
+	put(t, dir, "edit b/it.txt", strings.Repeat("long line of text\n", 20000))
+	put(t, dir, "fresh.txt", strings.Repeat("x", 3*MaxPatchBytes))
+	r, err := Diff(context.Background(), dir)
+	if err != nil || len(r.Files) != 2 {
+		t.Fatalf("%v", err)
+	}
+	for _, f := range r.Files {
+		if len(f.Patch) > MaxPatchBytes+300 || !strings.HasSuffix(f.Patch, "… [patch truncated]\n") {
+			t.Errorf("%s: %d bytes", f.Path, len(f.Patch))
+		}
+	}
+	if r.Files[0].Additions != 20000 || r.Files[1].Additions != 1 {
+		t.Errorf("counts %d %d", r.Files[0].Additions, r.Files[1].Additions)
+	}
+}

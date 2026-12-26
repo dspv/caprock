@@ -27,3 +27,19 @@ func TestApplyMemoryLimit(t *testing.T) {
 		t.Errorf("with GOMEMLIMIT set: %d, want the user's 1 GiB", got)
 	}
 }
+
+func TestApplyGCPercent(t *testing.T) {
+	was := debug.SetGCPercent(100)
+	t.Cleanup(func() { debug.SetGCPercent(was) })
+
+	t.Setenv("GOGC", "80") // the user's own wins: the runtime read it at start
+	applyGCPercent()
+	if got := debug.SetGCPercent(100); got != 100 {
+		t.Errorf("with GOGC set: %d, want it left alone", got)
+	}
+	t.Setenv("GOGC", "")
+	applyGCPercent()
+	if got := debug.SetGCPercent(100); got != GCPercent {
+		t.Errorf("applied %d, want %d", got, GCPercent)
+	}
+}
