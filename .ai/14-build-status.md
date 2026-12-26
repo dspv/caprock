@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-26 — A running session's model and effort change from its chip
+
+The cockpit's model chip is a menu for a Claude Code session Caprock started (ADR-135): Claude Code's own `/model`, for that session only. Run end to end with Claude Code 2.1.358 against a stand-in API. Codex is not built. *Dashboard* is gone from the cockpit's actions.
+
 ### 2026-12-26 — 0.247.0: a work report to show whoever pays, and Caprock alone over SSH
 
 *Work report* in the Pipeline's head (#1533, ADR-134); *Only install Caprock, change nothing else* for a Linux machine somebody already uses (#1530, ADR-133, first step); the Teams window's new words (#1531) and the README's first picture retaken (#1532).

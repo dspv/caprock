@@ -1,0 +1,56 @@
+/**
+ * The cockpit's model chip (ADR-135): its menu opens inside the window at
+ * every panel width, a pick is sent for this session, and the chip names what
+ * the daemon answered. The daemon's half, Claude Code's own /model menu, is
+ * internal/agents/modelswitch_test.go; here its answer is stubbed.
+ */
+import { expect, test } from './fixtures'
+
+test('the model chip switches a running session’s model and effort', async ({ app, page }) => {
+  const asked: unknown[] = []
+  await page.route(/\/v1\/agents\/[^/]+\/model$/, async (r) => {
+    const body = r.request().postDataJSON() as { model?: string; effort?: string }
+    asked.push(body)
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ session_id: 'x', model: body.model === 'sonnet' ? 'Sonnet 5.6' : 'Opus 5.6', effort: body.effort ?? 'medium' }) })
+  })
+  // The stand's sessions have no reply yet, so no model: name one.
+  await page.route(/\/v1\/sessions(\?.*)?$/, async (r) => {
+    const res = await r.fetch()
+    const body = await res.json() as { sessions?: Record<string, unknown>[] } | Record<string, unknown>[]
+    for (const s of Array.isArray(body) ? body : body.sessions ?? []) Object.assign(s, { model: 'claude-opus-5-6', model_display: 'Opus 5.6', effort: 'high' })
+    await r.fulfill({ response: res, json: body })
+  })
+  await app.open()
+  await app.openSession('alpha')
+  const chip = page.locator('button[data-hero-model]')
+  await expect(chip).toContainText('Opus 5.6')
+
+  const menu = page.getByRole('menu', { name: 'Model and effort' })
+  for (const w of [280, 400]) {
+    await page.evaluate((px) => document.documentElement.style.setProperty('--app-inspector-w', `${px}px`), w)
+    await chip.click()
+    const box = (await menu.boundingBox())!
+    const view = page.viewportSize()!
+    expect(box.x, `at ${w}px`).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width, `at ${w}px`).toBeLessThanOrEqual(view.width)
+    expect(await menu.evaluate((el) => el.scrollWidth - el.clientWidth), `at ${w}px`).toBe(0)
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
+  }
+
+  await chip.click()
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/1.png` })
+  await menu.getByRole('menuitemradio', { name: /^Sonnet/ }).click()
+  await expect(menu).toBeHidden()
+  await expect(chip).toContainText('Sonnet 5.6 · medium')
+  await chip.click()
+  await menu.getByRole('menuitemradio', { name: 'max effort' }).click()
+  await expect(menu).toBeHidden()
+  expect(asked).toEqual([{ model: 'sonnet' }, { effort: 'max' }])
+
+  // The panel's actions fit one row: no Dashboard link (owner, 2026-12-26).
+  const actions = page.locator('[data-inspector-actions]')
+  await expect(actions.getByRole('link')).toHaveCount(0)
+  await expect(actions.getByRole('button', { name: 'Close the tab' })).toBeVisible()
+  if (process.env.SHOT) { await actions.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${process.env.SHOT}/2.png` }) }
+})

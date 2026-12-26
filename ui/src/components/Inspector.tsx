@@ -199,7 +199,7 @@ function Body({ session: s, project, sessionId, hasPermission, showPrompt, onDet
           // The shell's own actions: closing or stopping it ends the agent too.
           <section aria-label={`The shell: ${shell.name}`} data-host-shell className="grid gap-1.5">
             <SectionLabel>{shell.name}</SectionLabel>
-            <Actions s={shell.s} sessionId={shell.id} isShell ended={shell.s?.status === 'ended'} editor={editor} onDetach={onDetach} dashboard={sessionId} />
+            <Actions s={shell.s} sessionId={shell.id} isShell ended={shell.s?.status === 'ended'} editor={editor} onDetach={onDetach} />
           </section>
         ) : (
           <Actions s={s} sessionId={sessionId} isShell={false} ended={ended} editor={editor} onDetach={onDetach} />
@@ -244,18 +244,11 @@ function Body({ session: s, project, sessionId, hasPermission, showPrompt, onDet
  * words; the full name stays the button's name, on hover and for a screen
  * reader. Stop's confirmation takes the whole width.
  */
-function Actions({ s, sessionId, isShell, ended, editor, onDetach, dashboard }: { s?: SessionSummary; sessionId: string; isShell: boolean; ended: boolean; editor?: EditorAction; onDetach: () => void; dashboard?: string }) {
+function Actions({ s, sessionId, isShell, ended, editor, onDetach }: { s?: SessionSummary; sessionId: string; isShell: boolean; ended: boolean; editor?: EditorAction; onDetach: () => void }) {
   const cell = 'app-row flex h-[28px] min-w-0 items-center gap-1.5 rounded-[7px] px-1.5 text-left text-[12px] text-fg-muted hover:text-fg'
   const close = isShell ? 'Close the shell' : 'Close the tab'
-  // An agent's own page in the dashboard; a shell's, the agent running in it.
-  const page = isShell ? dashboard : sessionId
   return (
       <div data-inspector-actions className="grid grid-cols-2 gap-x-1.5 gap-y-0.5 border-t border-[var(--app-hairline)] pt-3">
-        {page && (
-          <a href={href({ name: 'session', id: page })} aria-label="Open in the dashboard" title="Open in the dashboard" className={`${cell} no-underline`}>
-            <ExternalIcon size={14} className="shrink-0" /><span className="truncate">Dashboard</span>
-          </a>
-        )}
         {editor && s?.cwd && (
           <button type="button" onClick={() => editor.open(s.cwd!, 'the folder')} aria-label={`Open in ${editor.name}`} className={cell} title={`Open in ${editor.name}: ${s.cwd}`}>
             <ExternalIcon size={14} className="shrink-0" /><span className="truncate">{editor.name}</span>

@@ -48,6 +48,7 @@ import { Chevron, Segmented } from './NowParts'
 import { CodexBatchEntry } from './CodexBatch'
 import { placeBatches } from '@/lib/codexBatch'
 import { TodoBlock } from './SessionTodos'
+import { ModelChip } from './ModelChip'
 import { PermissionModeChip } from './PermissionModeChip'
 import { KindIcon } from './KindIcon'
 import { OverlapLine } from './OverlapLine'
@@ -62,6 +63,7 @@ import { SectionFrames } from './SectionFrames'
 import { CockpitConnectors } from './CockpitConnectors'
 import { CompactAction, CompactIcon, CompactingLine, ContextBar, useCompact } from './CompactContext'
 import { shownContext, tokShort } from '@/lib/compact'
+import { useShownModel } from '@/lib/sessionModel'
 import {
   askLine, backgroundAgents, backgroundCounts, backgroundTasks, backgroundWait, chipGroups, chipLayout, subagentChips, subagentDoing, subagentInitial, subagentTone, backgroundLabel, cockpitState, commandGist, fmtAge, fmtRun, planWindowsFor, requester, runningTool, runVerb, subagentWaiting, toolGroups, toolKind, toolRuns, RUNNING_STALE_MS, SLOW_MS,
   type CockpitState, type SubagentChip, type ToolGroup, type ToolRun,
@@ -583,8 +585,7 @@ function Hero({ s, sessionId, state, asking, now, background, subs, permission, 
   const shown = state === 'ended' ? 0 : count
   const any = anySubagents(subs, shown)
   const [hourOpen, setHourOpen] = useState(false)
-  const model = s.model_display || s.model
-  const effort = s.effort
+  const { model, effort } = useShownModel(s)
   // One word: "Background agents" took two lines (owner, 2026-10-22). The
   // full phrase is the tooltip and what a screen reader announces.
   const label = saysBackground ? 'Background' : STATE_LABEL[state]
@@ -702,13 +703,7 @@ function Hero({ s, sessionId, state, asking, now, background, subs, permission, 
         {(model || effort || s.context || (s.started_at > 0 && state !== 'ended')) && (
           <div data-hero-config className="flex min-w-0 flex-wrap gap-1"
             title={[model, effort ? `${effort} reasoning effort` : '', s.context ? `${fmtPct(s.context.pct)} of the context window used (${contextSize(s.context, s.context_note, fmtTokens)})` : ''].filter(Boolean).join(' · ')}>
-            {model ? (
-              <span data-hero-model className={HERO_CHIP}>
-                <span className="font-semibold text-fg">{model}{effort ? <span data-hero-effort className="font-normal text-fg-muted" aria-label={`${effort} reasoning effort`}> · {effort}</span> : null}</span>
-              </span>
-            ) : effort ? (
-              <span data-hero-effort className={HERO_CHIP} aria-label={`${effort} reasoning effort`}>{effort} effort</span>
-            ) : null}
+            <ModelChip s={s} className={HERO_CHIP} />
             {s.context ? <ContextChip pct={s.context.pct} /> : null}
             {s.started_at > 0 && state !== 'ended' && (
               // "Up 8d", not "started 8d ago" or "uptime 8d": short enough to

@@ -1,0 +1,80 @@
+/**
+ * The model chip (ADR-135): a running session's model and effort, changed
+ * from here only for a Claude Code session Caprock started.
+ */
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, type SessionSummary } from '@/lib/api'
+import { ModelChip } from './ModelChip'
+
+const h = vi.hoisted(() => ({ set: vi.fn(), canControl: true }))
+vi.mock('@/lib/api', async (orig) => {
+  const actual = await orig<typeof import('@/lib/api')>()
+  return { ...actual, api: { ...actual.api, setSessionModel: h.set } }
+})
+vi.mock('@/lib/useCanControl', () => ({ useCanControl: () => h.canControl }))
+
+let n = 0
+const session = (over: Partial<SessionSummary> = {}) => ({
+  session_id: `s${++n}`, agent: 'claude', status: 'active', owned: true, model: 'claude-opus-5-6', model_display: 'Opus 5.6', effort: 'high', ...over,
+}) as unknown as SessionSummary
+const chip = () => screen.getByRole('button', { name: /^Model: / })
+
+beforeEach(() => { h.set.mockReset(); h.canControl = true })
+afterEach(cleanup)
+
+describe('the model chip', () => {
+  it('switches the model and names what Claude Code answered until the session reports again', async () => {
+    h.set.mockResolvedValue({ session_id: 'x', model: 'Sonnet 5.6', effort: 'medium' })
+    const s = session()
+    const { rerender } = render(<ModelChip s={s} className="" />)
+    fireEvent.click(chip())
+    expect(screen.getByRole('menuitemradio', { name: /^Opus 5\.6/ })).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent('For this session only.')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Sonnet 5\.6/ }))
+    await waitFor(() => expect(h.set).toHaveBeenCalledWith(s.session_id, { model: 'sonnet' }))
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(chip()).toHaveTextContent('Sonnet 5.6 · medium')
+    // The same row again (nothing new reported) keeps the pick; a new report wins.
+    rerender(<ModelChip s={{ ...s }} className="" />)
+    expect(chip()).toHaveTextContent('Sonnet 5.6 · medium')
+    rerender(<ModelChip s={{ ...s, model: 'claude-haiku-5-5', model_display: 'Haiku 5.5', effort: 'low' }} className="" />)
+    expect(chip()).toHaveTextContent('Haiku 5.5 · low')
+  })
+
+  it('changes the effort alone', async () => {
+    h.set.mockResolvedValue({ session_id: 'x', model: 'Opus 5.6', effort: 'max' })
+    const s = session()
+    render(<ModelChip s={s} className="" />)
+    fireEvent.click(chip())
+    expect(screen.getByRole('menuitemradio', { name: 'high effort' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'max effort' }))
+    await waitFor(() => expect(h.set).toHaveBeenCalledWith(s.session_id, { effort: 'max' }))
+    await waitFor(() => expect(chip()).toHaveTextContent('Opus 5.6 · max'))
+  })
+
+  it('says why a switch did not happen and keeps the model', async () => {
+    h.set.mockRejectedValue(new ApiError(409, 'there is text in the prompt', { error: 'there is text in the prompt', code: 'draft' }))
+    render(<ModelChip s={session()} className="" />)
+    fireEvent.click(chip())
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Haiku/ }))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('there is text in the prompt'))
+    expect(chip()).toHaveTextContent('Opus 5.6 · high')
+  })
+
+  it('is words alone where the model cannot be changed from here', () => {
+    for (const s of [
+      session({ owned: false }), session({ detached: true }), session({ status: 'ended' }),
+      session({ agent: 'codex', model: 'gpt-6.2', model_display: 'GPT-6.2' }),
+      session({ model: 'deepseek-v4', model_display: 'DeepSeek V4' }),
+    ]) {
+      render(<ModelChip s={s} className="" />)
+      expect(screen.queryByRole('button')).toBeNull()
+      expect(document.querySelector('[data-hero-model]')).toHaveTextContent(s.model_display!)
+      cleanup()
+    }
+    h.canControl = false
+    render(<ModelChip s={session()} className="" />)
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+})

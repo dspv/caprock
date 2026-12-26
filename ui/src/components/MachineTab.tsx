@@ -179,7 +179,7 @@ export function MachineTab({ session: sid, initial }: {
     )
   }, [s, tab.title, data, sid, close])
 
-  // *Open in the dashboard* and the cockpit's links lead to that computer's
+  // A link to the session's page leads to that computer's
   // Session view (the page's hash, empty while the tab is all there is):
   // drawn over the tab, which stays mounted under it, with a way back. Any
   // other screen would be that computer's, so it is not followed.
