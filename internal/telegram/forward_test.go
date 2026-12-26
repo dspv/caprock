@@ -119,11 +119,13 @@ func countPickers(bot *telegramtest.Bot) int {
 func TestForwardBurstGoesAsOneMessage(t *testing.T) {
 	s := talking(t, nil)
 	s.bot.AddFile("ph-big", "photos/file_1.jpg", []byte("JPEG"))
-	s.bot.Say(owner, "Owner", "look at these")
-	s.bot.Send(owner, fwdFrom("Alice", "the build is red\nsince noon"))
-	s.bot.Send(owner, telegram.Message{Text: "see https://example.com/x", ForwardOrigin: &telegram.ForwardOrigin{Type: "hidden_user"}})
-	s.bot.Send(owner, telegram.Message{Caption: "screenshot", MediaGroupID: "g1", ForwardOrigin: &telegram.ForwardOrigin{Type: "channel", Chat: &telegram.Chat{Title: "CI news"}},
-		Photo: []telegram.PhotoSize{{FileID: "ph-small"}, {FileID: "ph-big", FileSize: 4}}})
+	s.bot.Together(func() {
+		s.bot.Say(owner, "Owner", "look at these")
+		s.bot.Send(owner, fwdFrom("Alice", "the build is red\nsince noon"))
+		s.bot.Send(owner, telegram.Message{Text: "see https://example.com/x", ForwardOrigin: &telegram.ForwardOrigin{Type: "hidden_user"}})
+		s.bot.Send(owner, telegram.Message{Caption: "screenshot", MediaGroupID: "g1", ForwardOrigin: &telegram.ForwardOrigin{Type: "channel", Chat: &telegram.Chat{Title: "CI news"}},
+			Photo: []telegram.PhotoSize{{FileID: "ph-small"}, {FileID: "ph-big", FileSize: 4}}})
+	})
 
 	p := s.picker()
 	if !strings.Contains(p.Text, "(2 messages, 1 photo)") || !strings.Contains(p.Text, "look at these") {
@@ -289,8 +291,10 @@ func TestForwardVoiceAndRefusedFile(t *testing.T) {
 	s := talking(t, nil)
 	s.bot.AddFile("v1", "voice/file_2.oga", []byte("OGG"))
 	s.bot.AddFile("d1", "docs/file_3.exe", []byte("MZ"))
-	s.bot.Send(owner, telegram.Message{Voice: &telegram.FileRef{FileID: "v1", MimeType: "audio/ogg", FileSize: 3}})
-	s.bot.Send(owner, telegram.Message{Document: &telegram.FileRef{FileID: "d1", FileName: "tool.exe", FileSize: 2}})
+	s.bot.Together(func() {
+		s.bot.Send(owner, telegram.Message{Voice: &telegram.FileRef{FileID: "v1", MimeType: "audio/ogg", FileSize: 3}})
+		s.bot.Send(owner, telegram.Message{Document: &telegram.FileRef{FileID: "d1", FileName: "tool.exe", FileSize: 2}})
+	})
 	p := s.picker()
 	if !strings.Contains(p.Text, "1 voice message") || !strings.Contains(p.Text, "1 file") {
 		t.Fatalf("picker = %q", p.Text)
