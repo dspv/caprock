@@ -17,6 +17,7 @@
  */
 import { api } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
+import { settingsLink } from '@/lib/settingsOpen'
 import { usePlan } from '@/components/PlanPicker'
 import { Choice, Section } from '@/components/SettingsParts'
 import { countdown, resetClock } from '@/lib/limitclock'
@@ -84,8 +85,8 @@ function Figures({ ws, now }: { ws?: WindowStop; now: number }) {
   if (figures.length === 0) {
     return (
       <p className="text-[12px] leading-relaxed text-fg-faint">
-        No plan figures yet. They come from Claude Code's status line while a Pro, Max, Ultra or Team session runs — run{' '}
-        <span className="mono text-fg-muted">caprock statusline install</span>. API billing has no windows.
+        No plan figures yet. They come from Claude Code's status line while a Pro, Max, Ultra or Team session runs — turn it on in{' '}
+        <a {...settingsLink('settings-statusline')} className="text-accent hover:underline">Agents → Status line</a>. API billing has no windows.
       </p>
     )
   }

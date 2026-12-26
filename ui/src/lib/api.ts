@@ -1575,6 +1575,10 @@ export interface Settings {
   app_update?: AppUpdateMode
   /** What Caprock's Claude Code status line shows. The daemon returns "full" when never chosen; "hidden" prints nothing but keeps relaying plan limits; "off" removes Caprock's own statusLine entry. */
   statusline_mode?: StatuslineMode
+  /** What Claude Code's own settings hold now: Caprock's line, one the user set, or none. Read only. */
+  statusline_state?: 'ours' | 'other' | 'none'
+  /** Sent only: register or remove Caprock's entry to match the mode, though the mode did not change. */
+  statusline_apply?: boolean
   /** The daily spend ceiling in USD; 0 is off. See internal/cap. */
   cap_usd_per_day?: number
   /** The share of a Claude plan window (50–99) at which Caprock pauses the

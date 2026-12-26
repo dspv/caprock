@@ -136,6 +136,9 @@ type Ingester struct {
 	// name found no session to land on; a newly imported transcript forces
 	// the next sync.
 	namesFor int
+
+	// FirstRead, when set, is called once the first pass of Run has ended.
+	FirstRead func()
 }
 
 // Work is what the importer's passes have read and offered to the store, in
@@ -256,6 +259,9 @@ func (in *Ingester) Run(ctx context.Context) error {
 	defer t.Stop()
 	if err := in.tick(ctx, time.Now(), false); err != nil && ctx.Err() == nil {
 		in.log.Warn("codex import failed", "component", "codex", "err", err)
+	}
+	if in.FirstRead != nil {
+		in.FirstRead()
 	}
 	for {
 		kicked := false

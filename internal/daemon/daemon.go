@@ -406,6 +406,8 @@ type Daemon struct {
 	// whole is closed once every event is in events: until migration 0073's
 	// move is done, what waits for it is started by afterMove (move.go).
 	whole chan struct{}
+	// reads are the importers' first passes still running (firstread.go).
+	reads firstReads
 }
 
 // setIngestErr records the terminal ingest error for /v1/status.
@@ -1029,7 +1031,10 @@ func (d *Daemon) run(ctx context.Context) error {
 			root = r
 		}
 		d.tail = ingest.New(root, d.rec, d.store, d.log)
+		done := d.beginFirstRead(ctx)
+		d.tail.FirstRead = done
 		d.goBg(func() {
+			defer done()
 			if err := d.tail.Run(ctx); err != nil {
 				d.log.Error("ingest stopped", "component", "ingest", "err", err)
 				// Logging alone made a fatal ingest failure invisible: with a
@@ -1087,6 +1092,9 @@ func (d *Daemon) run(ctx context.Context) error {
 			} else if len(ts) > 0 {
 				d.dsIn = deepseek.NewIngester(dir, d.rec, d.log, 5*time.Second)
 				d.afterMove(ctx, func() {
+					done := d.beginFirstRead(ctx)
+					defer done()
+					d.dsIn.FirstRead = done
 					if err := d.dsIn.Run(ctx); err != nil && ctx.Err() == nil {
 						d.log.Error("deepseek ingest stopped", "component", "deepseek", "err", err)
 					}
@@ -2144,6 +2152,7 @@ func (a *settingsAdapter) Get() api.Settings {
 		WorktreeCleanup:     projects.NormalizeCleanup(c.WorktreeCleanup),
 		EndIdleAfter:        config.NormalizeEndIdle(c.EndIdleAfter),
 		StatuslineMode:      config.NormalizeStatusline(c.StatuslineMode),
+		StatuslineState:     statuslineState(),
 		QuickReplies:        config.EffectiveQuickReplies(c.QuickReplies),
 		AppUpdate:           config.NormalizeAppUpdate(c.AppUpdate),
 	}
@@ -2323,7 +2332,7 @@ func (a *settingsAdapter) Set(in api.Settings) error {
 		// The last alert's and report's outcomes were the old bot's or chat's.
 		a.d.botChanged()
 	}
-	if statuslineChanged {
+	if statuslineChanged || in.StatuslineApply {
 		a.d.applyStatuslineMode(cfg)
 	}
 	if capChanged && a.d.cap != nil {
@@ -3012,7 +3021,10 @@ func (d *Daemon) startOpenCode(ctx context.Context) bool {
 	in.Gate.Path = p
 	in.Link = d.link
 	d.ocIn = in
+	done := d.beginFirstRead(ctx)
+	in.FirstRead = done
 	go func() {
+		defer done()
 		defer ocdb.Close()
 		if err := in.Run(ctx); err != nil {
 			d.log.Error("opencode ingest stopped", "component", "opencode", "err", err)
@@ -3161,7 +3173,10 @@ func (d *Daemon) startCodex(ctx context.Context, force bool) {
 	in.OnTurnDone = d.turnDone
 	in.OnExec = d.observeExec
 	d.cxIn = in
+	done := d.beginFirstRead(ctx)
+	in.FirstRead = done
 	go func() {
+		defer done()
 		if err := in.Run(ctx); err != nil && ctx.Err() == nil {
 			d.log.Error("codex ingest stopped", "component", "codex", "err", err)
 		}
@@ -3316,7 +3331,10 @@ func (d *Daemon) startCursor(ctx context.Context) bool {
 	}
 	in := cursor.NewIngester(db, p, userDir, d.rec, d.log, 10*time.Second)
 	d.cuIn = in
+	done := d.beginFirstRead(ctx)
+	in.FirstRead = done
 	go func() {
+		defer done()
 		defer db.Close()
 		if err := in.Run(ctx); err != nil {
 			d.log.Error("cursor ingest stopped", "component", "cursor", "err", err)
@@ -3431,7 +3449,10 @@ func (d *Daemon) startHermes(ctx context.Context) bool {
 	in.Gate.Path = p
 	in.Link = d.link
 	d.hmIn = in
+	done := d.beginFirstRead(ctx)
+	in.FirstRead = done
 	go func() {
+		defer done()
 		defer db.Close()
 		if err := in.Run(ctx); err != nil {
 			d.log.Error("hermes ingest stopped", "component", "hermes", "err", err)

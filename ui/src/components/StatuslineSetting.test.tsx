@@ -7,7 +7,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Settings } from '@/lib/api'
 
-const state = vi.hoisted(() => ({ mode: undefined as string | undefined, saved: [] as Partial<Settings>[] }))
+const state = vi.hoisted(() => ({ mode: undefined as string | undefined, inClaude: 'ours' as Settings['statusline_state'], saved: [] as Partial<Settings>[] }))
 
 vi.mock('@/lib/api', async (orig) => {
   const actual = await orig<typeof import('@/lib/api')>()
@@ -16,10 +16,11 @@ vi.mock('@/lib/api', async (orig) => {
     api: {
       ...actual.api,
       settings: async (): Promise<Settings> =>
-        ({ update_checks: false, plan_kind: '', plan_label: '', plan_usd_per_month: 0, statusline_mode: state.mode }) as Settings,
+        ({ update_checks: false, plan_kind: '', plan_label: '', plan_usd_per_month: 0, statusline_mode: state.mode, statusline_state: state.inClaude }) as Settings,
       saveSettings: async (s: Partial<Settings>) => {
         state.saved.push(s)
         state.mode = s.statusline_mode
+        if (s.statusline_apply) state.inClaude = 'ours'
         return s as Settings
       },
     },
@@ -64,5 +65,26 @@ describe('StatuslineSetting', () => {
     expect(screen.getByRole('radio', { name: 'Hidden' }).getAttribute('aria-checked')).toBe('true')
     expect(screen.getByText(/still reach Caprock/)).toBeTruthy()
     expect(container.querySelector('[data-statusline-recommend]')).toBeNull()
+  })
+
+  it('says when Claude Code has no Caprock line, and turns it on without a change of mode', async () => {
+    // Full is the mode before anything was registered: pressing Full there did
+    // nothing, and Cost's "turn it on in Settings" led to a page that said it was on.
+    state.mode = 'full'
+    state.inClaude = 'none'
+    state.saved = []
+    render(<StatuslineSetting />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn on' }))
+    await waitFor(() => expect(state.saved).toEqual([{ statusline_mode: 'full', statusline_apply: true }]))
+    await waitFor(() => expect(screen.queryByText(/Not on in Claude Code yet/)).toBeNull())
+  })
+
+  it('offers nothing over a status line the user set', async () => {
+    state.mode = 'full'
+    state.inClaude = 'other'
+    render(<StatuslineSetting />)
+    expect(await screen.findByText(/shows a status line you set yourself/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Turn on' })).toBeNull()
+    state.inClaude = 'ours'
   })
 })

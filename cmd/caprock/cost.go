@@ -85,6 +85,9 @@ func costCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// Asked before the figures: a read that ends in between would leave
+			// short figures with nothing said about them.
+			reading := readingHistory(rt.Port)
 			var u costUsage
 			q := url.Values{"by": {by}, "since": {since}}
 			if project != "" {
@@ -93,7 +96,7 @@ func costCmd() *cobra.Command {
 			if err := askDaemon(rt.Port, "/v1/usage?"+q.Encode(), &u); err != nil {
 				return err
 			}
-			rep := newCostReport(u, readingHistory(rt.Port), time.Local)
+			rep := newCostReport(u, reading, time.Local)
 			if asJSON {
 				return printJSON(cmd.OutOrStdout(), rep)
 			}

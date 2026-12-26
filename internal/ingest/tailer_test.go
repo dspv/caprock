@@ -260,7 +260,19 @@ func TestBackfillReadsAnOldTranscript(t *testing.T) {
 	if err := tl.discover(nil); err != nil {
 		t.Fatal(err)
 	}
+	// FirstRead comes with the transcript stored and before BackfillDone:
+	// what it drops must be gone before anything says the read is over.
+	calls := 0
+	tl.FirstRead = func() {
+		calls++
+		if s := tl.Stats(); s.BackfillDone || s.EventsStored == 0 {
+			t.Errorf("FirstRead at backfill_done=%v with %d events stored", s.BackfillDone, s.EventsStored)
+		}
+	}
 	tl.backfill(context.Background())
+	if calls != 1 {
+		t.Errorf("FirstRead called %d times", calls)
+	}
 
 	if !tl.Stats().BackfillDone {
 		t.Error("BackfillDone is false after backfill returned")

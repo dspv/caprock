@@ -71,6 +71,9 @@ type Tailer struct {
 	// line in 4.0 GB of local transcripts was 2.1 MB (2026-10-18); a
 	// tool_result can embed a whole file, hence the headroom.
 	MaxLine int
+	// FirstRead, when set, is called once the live pass and the backfill have
+	// read what was there at the start, before BackfillDone says so.
+	FirstRead func()
 
 	mu    sync.Mutex
 	files map[string]*fileState
@@ -513,6 +516,9 @@ func (t *Tailer) backfill(ctx context.Context) {
 		f.mu.Lock()
 		f.backfilled = true
 		f.mu.Unlock()
+	}
+	if t.FirstRead != nil {
+		t.FirstRead()
 	}
 	t.mu.Lock()
 	t.stats.BackfillDone = true

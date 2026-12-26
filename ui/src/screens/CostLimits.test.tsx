@@ -46,7 +46,10 @@ describe('plan limits panel', () => {
     // that produces the data, or "I could not find plan limits" is the only
     // possible outcome.
     expect(document.body.textContent).toMatch(/status line/i)
-    expect(document.body.textContent).toMatch(/caprock statusline/)
+    // And where to turn it on: `caprock statusline` alone turns nothing on, and
+    // `caprock` is not on PATH after the app's installers.
+    expect(screen.getByRole('link', { name: /Status line/ }).getAttribute('href')).toBe('#/settings/agents')
+    expect(document.body.textContent).not.toMatch(/run caprock/)
   })
 
   it('opens a folded panel when a link lands on the limits', async () => {

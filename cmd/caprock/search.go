@@ -72,6 +72,7 @@ func searchCmd() *cobra.Command {
 					q.Set(k, v)
 				}
 			}
+			reading := readingHistory(rt.Port) // before the search, as caprock cost asks it
 			var hits []searchHit
 			if err := askDaemon(rt.Port, "/v1/search?"+q.Encode(), &hits); err != nil {
 				return err
@@ -87,7 +88,7 @@ func searchCmd() *cobra.Command {
 				}
 				return printJSON(cmd.OutOrStdout(), rows)
 			}
-			return writeSearch(cmd.OutOrStdout(), hits, words, limit, readingHistory(rt.Port), time.Local)
+			return writeSearch(cmd.OutOrStdout(), hits, words, limit, reading, time.Local)
 		},
 	}
 	c.Flags().StringVar(&agent, "agent", "", "Only one agent: claude, codex, opencode, gemini, deepseek, grok, hermes or cursor")

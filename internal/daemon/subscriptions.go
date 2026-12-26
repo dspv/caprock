@@ -98,7 +98,10 @@ func (d *Daemon) startSubIngest(sub config.Subscription) {
 			d.subIn.claude = map[string]*ingest.Tailer{}
 		}
 		d.subIn.claude[sub.ID] = t
+		done := d.beginFirstRead(ctx)
+		t.FirstRead = done
 		go func() {
+			defer done()
 			if err := t.Run(ctx); err != nil && ctx.Err() == nil {
 				d.log.Warn("subscription transcripts stopped", "component", "subs", "subscription", sub.ID, "err", err)
 			}
@@ -121,6 +124,9 @@ func (d *Daemon) startSubIngest(sub config.Subscription) {
 			case <-ctx.Done():
 				return
 			}
+			done := d.beginFirstRead(ctx)
+			defer done()
+			in.FirstRead = done
 			if err := in.Run(ctx); err != nil && ctx.Err() == nil {
 				d.log.Warn("subscription codex import stopped", "component", "subs", "subscription", sub.ID, "err", err)
 			}
@@ -801,6 +807,29 @@ func (s defaultSubSessions) OwnedRunningKind(kind string) []string {
 		out = append(out, id)
 	}
 	return out
+}
+
+// statuslineState is what the user's Claude Code settings hold as their
+// status line: "ours", "other" or "none", empty when they cannot be read.
+func statuslineState() string {
+	sp, err := hooks.DefaultSettingsPath()
+	if err != nil {
+		return ""
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	ours, present, err := hooks.StatuslineInstalled(sp, hooks.ShellCommand(config.LinkedStablePath(self))+" statusline")
+	switch {
+	case err != nil:
+		return ""
+	case ours:
+		return "ours"
+	case present:
+		return "other"
+	}
+	return "none"
 }
 
 // applyStatuslineMode registers or removes Caprock's own statusLine entry to
