@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-26 — 0.250.0: cost and search in a terminal, Gemini counted once, the renamed Cursor read
+
+The owner asked for it the same day. `caprock cost` and `caprock search` (#1555). Gemini's cached tokens were priced twice and Gemini CLI's thinking tokens not at all; stored turns are recounted once at start (#1556). Cursor's editor became Grok Build and moved a chat's message list, its folder and its reply ids (#1557, #1558), checked on one real chat in 3.36.4 on a Mac: no tool calls in it, and no tokens or cost recorded by the app. Also the first run's snags (#1552), `caprock report` on an unfinished first read (#1551) and the packages' descriptions (#1554).
+
 ### 2026-12-26 — 0.249.1: the permission card stays in view
 
 A patch the owner asked for the same day: with the right panel scrolled down, the Yes / No card was scrolled away and a waiting session showed none (#1547). Also the plugin's and the extension's descriptions (#1546).
