@@ -107,6 +107,8 @@ import { live } from '@/lib/live'
 import { ComputerAsks } from '@/components/ComputerAsks'
 import { HandOverAsks } from '@/components/HandOverAsks'
 import { LiveShareHost } from '@/components/LiveShare'
+import { MoveHost } from '@/components/MoveSheet'
+import type { MoveResult } from '@/lib/moveSession'
 import { AppUpdateAsk } from '@/components/AppUpdateAsk'
 import { AppAutoUpdate } from '@/components/AppAutoUpdate'
 import { checkByHand } from '@/lib/checkbanner'
@@ -1166,6 +1168,13 @@ export function AppShell() {
       : `Closed ${ids.length} tabs whose agents had ended. Resume them from Recently closed.`)
     refresh()
   }, [ws.tabs, sessionsById, refresh])
+
+  /** Continued on another computer, or here (ADR-137): its tab, wherever it is now. */
+  const onSessionMoved = useCallback((r: MoveResult, title: string) => {
+    if (r.machine) openRemote(r.machine, r.session_id, title)
+    else openTab({ kind: 'session', sessionId: r.session_id }, remoteCtx.current.activeProjectId || OUTSIDE_PROJECTS, title)
+    refresh()
+  }, [openRemote, openTab, refresh])
 
   // A session continued on another provider or sign-in (ADR-090), by the
   // limit strip or by Caprock: its tab shows the new session in its place.
@@ -3027,6 +3036,7 @@ export function AppShell() {
       {/* A session asking to hand another a task on the user's behalf (ADR-127). */}
       <HandOverAsks />
       <LiveShareHost />
+      <MoveHost onMoved={onSessionMoved} />
       {isTauri() && <AppUpdateAsk />}
       {isTauri() && <AppAutoUpdate />}
 

@@ -50,6 +50,7 @@ import { needLabel, needsYou, oldestFirst } from '@/lib/needs'
 import { ExternalIcon, PencilIcon, PlusIcon } from './AppIcons'
 import { MenuBox, MenuItem, type MenuAt } from './RowMenu'
 import { InlineRename } from './InlineRename'
+import { MoveMenuItem } from './MoveSheet'
 import { renamable } from '@/lib/sessionNames'
 import { sessionAbout } from '@/lib/sidebar'
 
@@ -173,6 +174,7 @@ function MachineRow({ m, read, onOpen, folded, onFold, activeMachine, activeSess
   // A session row's menu and the one renamed in place: renamed on that
   // computer itself (lib/sessionNames.ts renameSession).
   const [rowMenu, setRowMenu] = useState<{ id: string; at: MenuAt } | null>(null)
+  const menuSession = rowMenu ? running.find((s) => s.session_id === rowMenu.id) : undefined
   const [renamingSession, setRenamingSession] = useState<string | null>(null)
   const [name, setName] = useState(m.name)
   const [err, setErr] = useState('')
@@ -303,6 +305,7 @@ function MachineRow({ m, read, onOpen, folded, onFold, activeMachine, activeSess
             <MenuBox at={rowMenu.at} label="Session menu" onClose={() => setRowMenu(null)}>
               <MenuItem icon={<ExternalIcon size={13} />} label="Open" onClick={() => { const id = rowMenu.id; setRowMenu(null); onOpen(`#/m/${m.id}/session/${encodeURIComponent(id)}`) }} />
               <MenuItem icon={<PencilIcon size={13} />} label="Rename…" onClick={() => { const id = rowMenu.id; setRowMenu(null); setRenamingSession(id) }} />
+              {menuSession && <MoveMenuItem session={menuSession} from={m.id} title={menuSession.name?.trim() || sessionAbout(menuSession)} onPick={() => setRowMenu(null)} />}
             </MenuBox>
           )}
           {running.length > MACHINE_ROWS_MAX && (
