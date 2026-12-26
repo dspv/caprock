@@ -71,6 +71,9 @@ type WorkReportPR struct {
 	MergedAt int64              `json:"merged_at"`
 	CostUSD  float64            `json:"cost_usd"`
 	Agents   map[string]float64 `json:"agents"` // agent -> its part of CostUSD
+	// CloudAgent opened it where Caprock does not run: CostUSD leaves out
+	// what it spent there (store.KnownPR.CloudAgent).
+	CloudAgent string `json:"cloud_agent,omitempty"`
 }
 
 var workReportDays = map[string]int{"": 30, "7": 7, "30": 30, "90": 90}
@@ -171,7 +174,7 @@ func (s *Server) buildWorkReport(ctx context.Context, days int, from, to time.Ti
 				known[slug] = ks
 				r := &WorkReportRepo{Key: slug, Name: slug[strings.IndexByte(slug, '/')+1:], GitHub: true, PRs: []WorkReportPR{}}
 				for _, p := range store.MergedIn(ks, from.UnixMilli(), to.UnixMilli()) {
-					pr := WorkReportPR{Number: p.Number, Title: p.Title, MergedAt: p.At, CostUSD: p.Spend.CostUSD, Agents: map[string]float64{}}
+					pr := WorkReportPR{Number: p.Number, Title: p.Title, MergedAt: p.At, CostUSD: p.Spend.CostUSD, Agents: map[string]float64{}, CloudAgent: p.CloudAgent}
 					for _, a := range p.Spend.Agents {
 						pr.Agents[a] = 0
 					}

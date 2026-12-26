@@ -8,10 +8,11 @@
  * here reads a prompt, code or a command.
  */
 import { money, rangeLabel } from './week'
+import { cloudAgentName } from './cloudAgent'
 import { agentName } from '@/components/Characters'
 
 export interface WorkReportAgent { agent: string; cost_usd: number; no_pr_usd: number }
-export interface WorkReportPR { number: number; title?: string; merged_at: number; cost_usd: number; agents: Record<string, number> }
+export interface WorkReportPR { number: number; title?: string; merged_at: number; cost_usd: number; agents: Record<string, number>; /** A cloud agent opened it: its spend is not in cost_usd. */ cloud_agent?: string }
 export interface WorkReportRepo {
   /** The GitHub owner/name, else the folder; '' for the sessions outside a repository. */
   key: string
@@ -61,7 +62,7 @@ export const PR_ROWS = 10
 /** `merged` and `noPR` are absent for a repository not on GitHub: its pull requests are not known, so neither is what is tied to none. */
 export interface ReportRepoRow { key: string; name: string; merged?: number; average?: number; spend: number; noPR?: number }
 export interface ReportAgentRow { agent: string; name: string; prs: number; onPRs: number; spend: number }
-export interface ReportPRRow { repo: string; number: number; title: string; at: number; cost: number }
+export interface ReportPRRow { repo: string; number: number; title: string; at: number; cost: number; cloud?: boolean }
 
 export interface ReportFigures {
   range: string
@@ -117,6 +118,8 @@ export function reportFigures(rep: WorkReport, hidden: readonly string[] = []): 
   if (!rep.github_connected) notes.push('GitHub is not connected in Caprock, so only pull requests the agents opened and merged themselves are sure to be counted.')
   if (elsewhere.length > 0) notes.push(`${many(elsewhere.length, 'repository is', 'repositories are')} not on GitHub (${money(spendOf(elsewhere))} spent): merges there are not known, so ${elsewhere.length === 1 ? 'it is' : 'they are'} only in the Spend columns.`)
   if (bare > 0) notes.push(`${many(bare, 'merged pull request has', 'merged pull requests have')} no recorded cost and ${bare === 1 ? 'is' : 'are'} not in the average.`)
+  const cloud = all.filter((p) => p.cloud_agent)
+  if (cloud.length > 0) notes.push(`${many(cloud.length, 'merged pull request was', 'merged pull requests were')} opened by an agent in the cloud (${[...new Set(cloud.map((p) => cloudAgentName(p.cloud_agent!)))].sort().join(', ')}). What it spent there is not counted, so ${cloud.length === 1 ? 'its cost is' : 'their costs are'} higher than shown.`)
   if (unpriced > 0) notes.push(`${many(unpriced, 'model reply has', 'model replies have')} no list price and ${unpriced === 1 ? 'is' : 'are'} not in the spend.`)
 
   return {
@@ -128,7 +131,7 @@ export function reportFigures(rep: WorkReport, hidden: readonly string[] = []): 
       spend: spendOf([r]), noPR: known(r) ? noPROf([r]) : undefined,
     })),
     agents: [...agents.values()].sort((a, b) => b.spend - a.spend || a.name.localeCompare(b.name)),
-    prs: kept.flatMap((r) => r.prs.map((p) => ({ repo: repoName(r), number: p.number, title: p.title ?? '', at: p.merged_at, cost: p.cost_usd })))
+    prs: kept.flatMap((r) => r.prs.map((p) => ({ repo: repoName(r), number: p.number, title: p.title ?? '', at: p.merged_at, cost: p.cost_usd, cloud: !!p.cloud_agent })))
       .sort((a, b) => b.at - a.at),
     notes,
   }
@@ -141,6 +144,9 @@ export const REPORT_TEAM_LINE = 'Caprock Teams shows the same for the whole team
 
 /** A cost in a table: a dash when there is none. */
 export const cost = (v: number | undefined) => (v ? money(v) : '–')
+
+/** A pull request's cost, saying when a cloud agent's part is missing from it. */
+export const prCost = (p: Pick<ReportPRRow, 'cost' | 'cloud'>) => (p.cloud ? `${cost(p.cost)} + cloud` : cost(p.cost))
 
 const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 export { day as reportDay }
@@ -161,7 +167,7 @@ export function reportText(f: ReportFigures, o: { titles: boolean; teamURL?: str
     table(['Agent', 'Pull requests', 'Cost of those', 'Spend'], f.agents.map((a) => [a.name, a.prs, cost(a.onPRs), cost(a.spend)])),
   ]
   if (f.prs.length > 0) {
-    const shown = f.prs.slice(0, PR_ROWS).map((p) => `- ${p.repo} #${p.number}${o.titles && p.title ? ` ${p.title.replace(/\s+/g, ' ')}` : ''} · ${day(p.at)} · ${cost(p.cost)}`)
+    const shown = f.prs.slice(0, PR_ROWS).map((p) => `- ${p.repo} #${p.number}${o.titles && p.title ? ` ${p.title.replace(/\s+/g, ' ')}` : ''} · ${day(p.at)} · ${prCost(p)}`)
     if (f.prs.length > PR_ROWS) shown.push(`- and ${f.prs.length - PR_ROWS} more`)
     out.push(shown.join('\n'))
   }

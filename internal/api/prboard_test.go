@@ -215,3 +215,21 @@ func TestBoardShipsBy(t *testing.T) {
 		}
 	}
 }
+
+// A card says when an agent opened its pull request from the cloud, its spend
+// being what was recorded here and nothing for the cloud (ADR-136).
+func TestBuildBoardCloudAgent(t *testing.T) {
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	prs := []github.BranchPR{
+		{Number: 1, URL: "u1", State: "open", CreatedAt: now.UnixMilli(), CloudAgent: "cursor"},
+		{Number: 2, URL: "u2", State: "open", CreatedAt: now.UnixMilli()},
+	}
+	b := buildBoard(boardInput{prs: prs, spend: map[string]store.PRSpend{"u1": {CostUSD: 3, Sessions: 1}}, now: now, days: 14})
+	got := map[int]BoardCard{}
+	for _, c := range b.Cards {
+		got[c.Number] = c
+	}
+	if got[1].CloudAgent != "cursor" || got[1].Spend.CostUSD != 3 || got[2].CloudAgent != "" || len(got) != 2 {
+		t.Fatalf("cards %+v", b.Cards)
+	}
+}

@@ -77,7 +77,7 @@ func TestKnownPRs(t *testing.T) {
 	sess("d", "", "ended", 9)
 	rec("d", "https://github.com/o/other/pull/1", 1, "x", 1, 0, 1)
 	if err := st.UpsertGitHubPRs(ctx, "o/r", []GitHubPR{
-		{Number: 2, URL: p2, Title: "Two", Head: "feat/two", State: "open", UpdatedAt: 500},
+		{Number: 2, URL: p2, Title: "Two", Head: "feat/two", State: "open", UpdatedAt: 500, CloudAgent: "cursor"},
 		{Number: 3, URL: p3, Title: "Three", Head: "feat/three", State: "open", UpdatedAt: 400},
 	}, 1); err != nil {
 		t.Fatal(err)
@@ -95,6 +95,10 @@ func TestKnownPRs(t *testing.T) {
 	}
 	if two.Title != "Two" || two.At != 500 || two.Spend.CostUSD != 6 || two.Spend.ByBranch != 6 {
 		t.Fatalf("#2 %+v", two)
+	}
+	// Who opened it in the cloud is kept from the list, and is no part of the cost.
+	if two.CloudAgent != "cursor" || three.CloudAgent != "" || one.CloudAgent != "" {
+		t.Fatalf("cloud agents %q %q %q", one.CloudAgent, two.CloudAgent, three.CloudAgent)
 	}
 	if one.Title != "One" || one.State != "merged" || one.At != 50 || one.Spend.CostUSD != 4 || one.Spend.Agents == nil {
 		t.Fatalf("#1 %+v", one)

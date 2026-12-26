@@ -126,6 +126,9 @@ type BoardCard struct {
 	CIRun *RunTime `json:"ci_run,omitempty"`
 	// Spend is the agent work Caprock recorded for it (store.SpendByPR).
 	Spend store.PRSpend `json:"spend"`
+	// CloudAgent opened it where Caprock does not run: Spend leaves out what
+	// it spent there (github.BranchPR.CloudAgent).
+	CloudAgent string `json:"cloud_agent,omitempty"`
 	// Stale says its checks are from an earlier read: this composition could
 	// not read them again in time (or GitHub refused), so the card is drawn
 	// as not re-confirmed.
@@ -252,7 +255,7 @@ func buildBoard(in boardInput) PRBoard {
 	shipped := map[int]github.RepoRelease{}
 	var lags []int64
 	for _, p := range in.prs {
-		c := BoardCard{Number: p.Number, Spend: in.spend[p.URL]}
+		c := BoardCard{Number: p.Number, Spend: in.spend[p.URL], CloudAgent: p.CloudAgent}
 		if c.Spend.Agents == nil {
 			c.Spend.Agents = []string{}
 		}

@@ -27,6 +27,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, errText, type CIJob, type CIRun, type SessionCI, type SessionCIStats, type SessionPRLive, type SessionPRs, type SessionRepoCI, type SessionSummary, type SpawnRequest } from '@/lib/api'
+import { cloudAgentName, cloudNote } from '@/lib/cloudAgent'
 import { ciActive, ciTone, fmtRun, investigateMessage, keepStats, jobVsMedian, keyStep, prReviewText, prVerdict, repoShort, type CITone } from '@/lib/ci'
 import { hasConflict, isBehind, topChip, type DeckWorktree } from '@/lib/prforce'
 import { FORCE_LABEL, FORCE_TITLE, queueWhy, usePRForce, type ForceKind } from '@/lib/usePRForce'
@@ -427,9 +428,11 @@ function PipelineItem({ r, on, onPick, now, dim, ships }: { r: PipelineRow; on: 
         </span>
         <JourneyPills steps={steps} note={releaseNote(r, ships)} />
         <span className="num text-right text-[12.5px] text-fg-muted @max-[820px]/list:hidden" title={at ? new Date(at).toLocaleString() : undefined}>{at ? spanText(Math.max(0, now - at)) : '–'}</span>
-        <span data-prs-cost className="num text-right text-[13px] font-medium text-fg" title={r.spend ? `${costTitle(r.spend)}${plan ? `\n\n${planShareTitle(plan)}` : ''}` : undefined}>
-          {cost || <span className="font-normal text-fg-muted">–</span>}
+        <span data-prs-cost className="num text-right text-[13px] font-medium text-fg" title={r.spend || r.cloud_agent ? `${r.spend ? costTitle(r.spend, r.cloud_agent) : cloudNote(r.cloud_agent!)}${plan ? `\n\n${planShareTitle(plan)}` : ''}` : undefined}>
+          {cost || (!r.cloud_agent && <span className="font-normal text-fg-muted">–</span>)}
           {r.spend && r.spend.live > 0 && <span className="ml-1 text-ok" title={`${r.spend.live} agent session${r.spend.live === 1 ? '' : 's'} running on it now`}>●</span>}
+          {/* A cloud agent opened it: its spend is in no figure here (ADR-136). */}
+          {r.cloud_agent && <span data-prs-cloud={r.cloud_agent} className={`text-[11.5px] font-normal text-fg-muted ${cost ? 'block' : ''}`}>{cost ? '+ cloud' : 'cloud'}</span>}
           {/* The plan figures under the cost, each piece on its own line in
             * the 88px column rather than widening it; the cell's tooltip
             * carries their explanation (no card inside the row's button). */}
@@ -500,7 +503,7 @@ function Detail({ p, row, ci, runs, now, sessionId, kit, connected, why, onInves
   useEffect(() => { setJobId(undefined) }, [p.number])
   const created = live?.created_at ?? row.created_at
   const merged = live?.merged_at ?? row.merged_at
-  const costLine = row.spend ? prCostLine(row.spend) : ''
+  const costLine = row.spend ? prCostLine(row.spend, row.cloud_agent) : ''
   return (
     <div data-prs-pr={p.number}>
       <div className="flex flex-col gap-2 px-4 py-3">
@@ -518,6 +521,7 @@ function Detail({ p, row, ci, runs, now, sessionId, kit, connected, why, onInves
           {chip && <Pill tone={chip.tone === 'fail' ? 'fail' : chip.tone === 'warn' ? 'warn' : 'muted'} title={chip.title} data="merge">{chip.word}</Pill>}
           {!chip && state === 'open' && live?.mergeable === true && <Pill tone="ok" data="merge">mergeable</Pill>}
           {review && <Pill tone={review.tone} title={review.title} data="review">{review.text}</Pill>}
+          {row.cloud_agent && <Pill tone="muted" title={cloudNote(row.cloud_agent)} data="cloud">{cloudAgentName(row.cloud_agent)} in the cloud, not counted</Pill>}
           {live?.branch && <span className="mono truncate text-[11.5px] text-fg-muted">{live.branch} → {live.base}</span>}
           {live?.additions !== undefined && (
             <span data-prs-diff className="num whitespace-nowrap text-[12px]" title={`${live.changed_files ?? '?'} files · ${live.commits ?? '?'} commits`}>

@@ -433,7 +433,10 @@ type apiPull struct {
 	User *struct {
 		Login     string `json:"login"`
 		AvatarURL string `json:"avatar_url"`
+		Type      string `json:"type"` // User | Bot
 	} `json:"user"`
+	// Body is its description, read only for who wrote it (cloudagent.go).
+	Body string `json:"body"`
 	// Labels are the repository's labels on it, as GitHub lists them.
 	Labels []struct {
 		Name  string `json:"name"`

@@ -247,6 +247,8 @@ export interface PipelineRow extends TabPR {
   labels?: { name: string; color?: string }[]
   author?: string
   author_avatar?: string
+  /** The cloud agent that opened it: its spend is not in `spend` (lib/cloudAgent.ts). */
+  cloud_agent?: string
 }
 
 /** The rows with their cards, labels and authors, in journey order. */
@@ -259,7 +261,7 @@ export function pipelineRows(rows: TabPR[], board: PRBoard | undefined, repo: Br
     if (r.foreign) return r
     const b = listed.get(r.number)
     const card = cards.get(r.number)
-    return { ...r, card, spend: card?.spend ?? closed.get(r.number)?.spend, labels: b?.labels, author: b?.author, author_avatar: b?.author_avatar }
+    return { ...r, card, spend: card?.spend ?? closed.get(r.number)?.spend, labels: b?.labels, author: b?.author, author_avatar: b?.author_avatar, cloud_agent: b?.cloud_agent }
   }))
 }
 

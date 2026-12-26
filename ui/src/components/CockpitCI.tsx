@@ -676,8 +676,8 @@ function JourneyRow({ r, now, ships, act, agent, idle = 0, auto, sum, ext }: { r
           {sum && <span data-cockpit-ci-row-checks={r.number} data-cockpit-ci-norunner={idle || undefined} className="inline-flex shrink-0"><CheckSummary s={sum} label={`#${r.number}: its checks`} beside className="shrink-0 text-[10.5px]" /></span>}
           {auto ? <AutoRerunWord a={auto} /> : idle > 0 && <AutoRerunSwitch />}
           {(cost || ciTime || who) && (
-            <span className="min-w-[4rem] flex-1 truncate" title={[r.card && cost ? costTitle(r.card.spend) : '', agent ? `${sessionTitle(agent.session)} — ${agent.word}` : ''].filter(Boolean).join('\n')}>
-              {cost && <span data-cockpit-ci-cost className="num">{cost}</span>}
+            <span className="min-w-[4rem] flex-1 truncate" title={[r.card && cost ? costTitle(r.card.spend, r.cloud_agent) : '', agent ? `${sessionTitle(agent.session)} — ${agent.word}` : ''].filter(Boolean).join('\n')}>
+              {cost && <span data-cockpit-ci-cost className="num">{cost}{r.cloud_agent && ' + cloud'}</span>}
               {cost && ciTime ? ' · ' : ''}{ciTime && <span data-cockpit-ci-time className="num" title={ciTime.title}>{ciTime.text}</span>}
               {(cost || ciTime) && who ? ' · ' : ''}{who && <span data-cockpit-ci-agent>{who}</span>}
             </span>

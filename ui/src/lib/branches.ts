@@ -30,6 +30,8 @@ export interface BranchPR {
   author_avatar?: string
   /** Its GitHub labels, at most six: the Pipeline row's chips. */
   labels?: { name: string; color?: string }[]
+  /** The agent that opened it from a vendor's cloud or GitHub Actions (lib/cloudAgent.ts); absent when nothing says one did. */
+  cloud_agent?: string
 }
 
 /** One row (`api.SessionBranch`). */

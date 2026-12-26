@@ -877,7 +877,11 @@ others. Installing it: [install-app.md](install-app.md).
   clipboard — the cost at API list price (not a bill), the sessions and
   agents behind it, and a *Counted by Caprock* link — for you to paste into
   the pull request; hover it to read the exact line first. Caprock posts
-  nothing to GitHub itself. When the listed pull requests are by two or
+  nothing to GitHub itself. *+ cloud* beside a cost means an agent in the cloud
+  (Claude, Codex, Copilot, Cursor, Devin or Jules) opened the pull request: what
+  it spent there is not in the figure, because Caprock sees only the computers it
+  runs on. Codex in the cloud under your own name leaves no trace, so it is not
+  marked. When the listed pull requests are by two or
   more people and one of them has no cost on any row, a line under the list
   says why — a dash means no agent cost on this computer — and links to
   Caprock for Teams; *Hide* puts it away for 90

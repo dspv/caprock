@@ -67,7 +67,8 @@ how much of the spend is tied to no pull request. Costs are estimates at API
 list prices, not a bill. Untick any repository, or the pull request titles,
 and it is out of the page and its totals; then copy it, save it as a picture,
 or copy it as text. It is made on your computer and sent nowhere. Pull
-requests are counted for repositories on GitHub.
+requests are counted for repositories on GitHub. When an agent in the cloud
+opened one, its row says *+ cloud* and a note says its cost is higher than shown.
 
 **Where each tool failed.** On Lifetime a tool's row opens into its calls
 grouped by what they were about — Bash by command, Read and Edit by file,

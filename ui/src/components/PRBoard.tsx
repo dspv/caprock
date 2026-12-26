@@ -259,7 +259,7 @@ export function MostExpensive({ data, period, onPeriod, now, onOpenPR }: { data?
       <ShareWith names={() => data.prs.map((p) => ({ kind: 'pull request' as const, value: p.title }))}
         toText={(alias) => [
           `Pull requests · ${span}, agent cost at API list price — not a bill.`,
-          mdTable(['#', 'Pull request', 'Agent cost', 'Sessions'], data.prs.map((p, i) => [i + 1, `#${p.number} ${alias('pull request', p.title || '')}`.trim(), costText(p.spend), sessionsText(p.spend.sessions)])),
+          mdTable(['#', 'Pull request', 'Agent cost', 'Sessions'], data.prs.map((p, i) => [i + 1, `#${p.number} ${alias('pull request', p.title || '')}`.trim(), `${costText(p.spend)}${p.cloud_agent ? ' + cloud' : ''}`, sessionsText(p.spend.sessions)])),
           `Releases · ${span}`,
           mdTable(['#', 'Release', 'Agent cost', 'Pull requests'], data.releases.map((r, i) => [i + 1, r.tag, `$${r.cost_usd.toFixed(2)}`, r.prs.length])),
         ].join('\n\n')} />
@@ -271,11 +271,12 @@ export function MostExpensive({ data, period, onPeriod, now, onOpenPR }: { data?
               <ol>
                 {data.prs.map((p, i) => (
                   <li key={p.number}>
-                    <button type="button" data-expensive-pr={p.number} onClick={() => onOpenPR(p)} title={`${p.title ? `#${p.number} ${p.title}\n` : ''}${p.state ? `${p.state.charAt(0).toUpperCase()}${p.state.slice(1)} · ` : ''}${costTitle(p.spend)}${planTitle(p.spend.parts)}`} className={`${row} grid-cols-[14px_minmax(0,1fr)_auto]`}>
+                    <button type="button" data-expensive-pr={p.number} onClick={() => onOpenPR(p)} title={`${p.title ? `#${p.number} ${p.title}\n` : ''}${p.state ? `${p.state.charAt(0).toUpperCase()}${p.state.slice(1)} · ` : ''}${costTitle(p.spend, p.cloud_agent)}${planTitle(p.spend.parts)}`} className={`${row} grid-cols-[14px_minmax(0,1fr)_auto]`}>
                       {rank(i)}
                       <span className="flex min-w-0 items-baseline gap-1.5"><span className="num shrink-0 text-fg-muted">#{p.number}</span><span className="truncate text-fg">{p.title}</span></span>
                       <span className="flex items-baseline gap-2 whitespace-nowrap">
                         <span className="num font-semibold text-fg">{costText(p.spend)}</span>
+                        {p.cloud_agent && <span data-expensive-cloud={p.cloud_agent} className="text-[12px] text-fg-muted">+ cloud</span>}
                         <span className="text-[12px] text-fg-muted">{sessionsText(p.spend.sessions)}</span>
                       </span>
                       {planLine(p.spend.parts)}

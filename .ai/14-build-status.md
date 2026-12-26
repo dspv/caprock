@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-26 — A cloud agent's pull request says its cost is not whole
+
+The Pipeline, the Work rows, the cockpit's CI rows, Most expensive, the CI/CD section, the copied cost line and the work report mark a pull request an agent opened from the cloud (ADR-136, migration 0121). Not built: the same mark in the Teams server's figures, and a cost for the cloud part.
+
 ### 2026-12-26 — A running session's model and effort change from its chip
 
 The cockpit's model chip is a menu for a Claude Code session Caprock started (ADR-135): Claude Code's own `/model`, for that session only. Run end to end with Claude Code 2.1.358 against a stand-in API. Codex is not built. *Dashboard* is gone from the cockpit's actions.

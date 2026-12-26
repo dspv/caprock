@@ -65,3 +65,38 @@ test('the work report is shown whole, loses what is unticked, and is saved as a 
     await page.screenshot({ path: `${process.env.SHOT_DIR}/sheet.png` })
   }
 })
+
+// An agent in the cloud opened it, so its cost leaves that part out (ADR-136).
+test('a pull request opened from the cloud says so beside its cost, in the list and in the report', async ({ app, page }) => {
+  const spend = (cost_usd: number, sessions = 1) => ({ cost_usd, sessions, live: 0, agents: sessions ? ['claude'] : [], by_branch: cost_usd, by_slice: 0 })
+  const row = (number: number, title: string, cloud_agent?: string) => ({ number, title, url: `https://github.com/example/web-app/pull/${number}`, state: 'merged', created_at: now - 9 * 3600_000, merged_at: now - 3600_000, author: 'ada', head: `feat/${number}`, cloud_agent })
+  await page.route(/\/v1\/sessions\/[^/]+\/ci\/stats(\?fresh=1)?$/, (r) => r.fulfill(json({ ...STATS,
+    prs: [row(31, TITLES[0]!, 'cursor'), row(32, TITLES[5]!, 'claude'), row(33, TITLES[2]!)],
+    board: { ...STATS.board, cards: [31, 32, 33].map((number) => ({ number, stage: 'merged', stage_at: now - 3600_000, cloud_agent: ({ 31: 'cursor', 32: 'claude' } as Record<number, string>)[number], spend: number === 32 ? spend(0, 0) : spend(1240.5) })) } })))
+  await page.route(/\/v1\/sessions(\?.*)?$/, async (r) => {
+    const res = await r.fetch()
+    const list = await res.json() as { cwd?: string; repo_root?: string }[]
+    await r.fulfill({ response: res, json: list.map((x) => ({ ...x, repo_root: x.repo_root || x.cwd })) })
+  })
+  await page.route(/\/v1\/repos\/remotes\?/, (r) => r.fulfill(json({ repos: new URL(r.request().url()).searchParams.getAll('dir').map((dir) => ({ dir, root: dir, repo: 'example/web-app' })) })))
+  await page.route(/\/v1\/work-report\?days=30$/, (r) => r.fulfill(json({ ...REPORT, repos: REPORT.repos.map((x, i) => (i ? x : { ...x, prs: x.prs.map((p, n) => (n < 2 ? { ...p, cost_usd: 1240, cloud_agent: 'cursor' } : p)) })) })))
+  await app.open()
+  await page.goto(`${app.stand.pageURL}/#/pipeline`)
+  const cost = (n: number) => page.locator(`[data-prs-row="${n}"] [data-prs-cost]`)
+  await expect(cost(31)).toContainText('+ cloud')
+  await expect(cost(32)).toHaveText('cloud')
+  await expect(cost(33)).not.toContainText('cloud')
+  // The release plan above the list says the same.
+  const plan = (n: number) => page.locator(`[data-release-row="${n}"] [data-release-cost]`)
+  await expect(plan(31)).toHaveText('$1,240.50 + cloud')
+  await expect(plan(32)).toHaveText('cloud')
+  await expect(plan(33)).toHaveText('$1,240.50')
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/cloud1.png` })
+  await page.locator('[data-work-report]').click()
+  const report = page.locator('[data-work-report-page]')
+  await expect(report).toContainText('2 merged pull requests were opened by an agent in the cloud (Cursor)')
+  // The widened cost column holds it on one line, inside the page.
+  const cut = await report.evaluate((el) => [...el.querySelectorAll<HTMLElement>('[role="cell"]')].filter((c) => c.textContent!.includes('+ cloud') && (c.scrollWidth > c.clientWidth || c.offsetHeight > 30)).length)
+  expect(cut).toBe(0)
+  if (process.env.SHOT) await report.screenshot({ path: `${process.env.SHOT}/cloud2.png` })
+})

@@ -46,6 +46,7 @@
  *   pushed, no PR yet · 3*, *Agents working now · 6* (`planSections`), each
  *   with a one-line hint.
  */
+import { cloudNote } from './cloudAgent'
 import type { SessionCIStats, SubagentsNow, Work, WorkRepo, WorkSession } from './api'
 import type { BranchPR, SessionBranches } from './branches'
 import { fmtUSD } from './format'
@@ -437,6 +438,12 @@ export function ciTimeOf(it: WorkItem, ctx: RowContext = {}): PlanRow['ciTime'] 
 
 /** The agent spend recorded on a row, as the Work board says it; "—" when none was. */
 export function costOf(it: WorkItem): PlanRow['cost'] {
+  const cloud = it.card?.cloud_agent
+  if (cloud) {
+    const { cloud_agent: _, ...card } = it.card!
+    const here = costOf({ ...it, card })
+    return { text: here.known ? `${here.text} + cloud` : 'cloud', title: `${cloudNote(cloud)}\n\n${here.title}`, known: true }
+  }
   if (it.costUsd === undefined) return { text: '—', title: 'No Caprock session was recorded on it, so no agent cost is said.', known: false }
   const n = it.card && it.card.spend.sessions > 0 ? it.card.spend.sessions : it.sessions.length
   return { text: fmtUSD(it.costUsd), title: `${fmtUSD(it.costUsd)} of agent work over ${n} session${n === 1 ? '' : 's'}, at API list price, not a bill.\n${AGENT_COST_NOTE}`, known: true }
