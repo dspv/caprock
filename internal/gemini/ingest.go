@@ -236,16 +236,8 @@ func (g *Ingester) record(ctx context.Context, path string, e TelemetryEvent) (b
 		Key: fmt.Sprintf("otel:%d", e.Offset),
 	}
 	if e.Kind == event.KindTurnAssistant {
-		ev.Tokens = &event.TokenDelta{
-			In:  int64(e.TokensIn),
-			Out: int64(e.TokensOut),
-			// Gemini reports what it read from cache; it has no separate
-			// cache-write figure, so that stays zero rather than being
-			// invented. A zero here is honest — the column means "we do not
-			// know", and guessing would put a number on a screen that says it
-			// only shows measured ones.
-			CacheRead: int64(e.CacheRead),
-		}
+		used := e.Tokens()
+		ev.Tokens = &used
 	}
 
 	g.mu.Lock()

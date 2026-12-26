@@ -1,2 +1,2 @@
--- callers: rollup.(*Recorder).RebuildCodexDaily.func1, rollup.(*Recorder).RepairForkedTurns.func1, rollup.(*Recorder).RepairSessionModels.func1
+-- callers: gemini.RepairTokens.func1, rollup.(*Recorder).RebuildCodexDaily.func1, rollup.(*Recorder).RepairForkedTurns.func1, rollup.(*Recorder).RepairSessionModels.func1
 INSERT INTO meta(k, v) VALUES(?, '1') ON CONFLICT(k) DO UPDATE SET v = excluded.v

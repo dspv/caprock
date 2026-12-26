@@ -56,24 +56,19 @@ func (d *Daemon) askGemini(ctx context.Context, model, prompt string) (any, erro
 		d.log.Warn("gemini: could not record the question", "component", "gemini", "err", err)
 	}
 
-	u := rep.Usage
+	u, used := rep.Usage, rep.Usage.Tokens()
 	answer := &event.Event{
 		Ts: time.Now(), SessionID: geminiSessionID, Source: event.SourceGemini,
 		Kind: event.KindTurnAssistant, Model: rep.Model,
 		Payload: mustJSON(map[string]any{
 			"text":            rep.Text,
+			"prompt_tokens":   u.PromptTokens,
+			"cached_tokens":   u.CachedTokens,
 			"thoughts_tokens": u.ThoughtsTokens,
 			"elapsed_ms":      rep.Elapsed.Milliseconds(),
 		}),
-		// Thinking tokens are billed as output by Google, so they are counted
-		// as output here — leaving them out would under-report the cost of
-		// exactly the models that reason the most.
-		Tokens: &event.TokenDelta{
-			In:        u.PromptTokens,
-			Out:       u.OutputTokens + u.ThoughtsTokens,
-			CacheRead: u.CachedTokens,
-		},
-		Key: fmt.Sprintf("gem-ans:%d", time.Now().UnixNano()),
+		Tokens: &used,
+		Key:    fmt.Sprintf("gem-ans:%d", time.Now().UnixNano()),
 	}
 	if _, err := d.rec.Record(ctx, answer, info); err != nil {
 		d.log.Warn("gemini: could not record the answer", "component", "gemini", "err", err)

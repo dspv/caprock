@@ -140,6 +140,10 @@ const (
 	// before the reader kept Cursor's context reading as a share of the
 	// window (`context_pct`) were read again for it.
 	MetaCursorContextPctRepaired = "cursor_context_pct_repaired"
+	// MetaGeminiTokensRepaired is "1" once the Gemini turns stored while a
+	// prompt's cached part was counted twice were recounted
+	// (gemini.RepairTokens).
+	MetaGeminiTokensRepaired = "gemini_tokens_repaired"
 	// ToolLinkDone is the MetaToolLinkCursor value meaning "no rows left".
 	// A cursor alone cannot say so: the pass ends by reading a short batch, and
 	// new unlinked rows never appear behind the cursor.

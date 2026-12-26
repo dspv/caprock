@@ -1,0 +1,4 @@
+-- callers: gemini.RepairTokens.func1
+SELECT e.id, e.ts, s.session_id, COALESCE(e.key,''), COALESCE(e.model,''), COALESCE(s.project,''), COALESCE(s.cwd,''), (CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END), e.internal, COALESCE(e.tokens_in,0), COALESCE(e.tokens_out,0), COALESCE(e.cache_read,0), e.cost_usd FROM sessions s JOIN events e INDEXED BY idx_events_session_ts ON e.sid = s.sid WHERE s.agent = ? AND e.kind = 'turn.assistant' AND e.source = ?
+    SEARCH s USING INDEX idx_sessions_agent (agent=?)
+    SEARCH e USING INDEX idx_events_session_ts (sid=?)

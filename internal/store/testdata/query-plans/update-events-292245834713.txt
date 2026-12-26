@@ -1,0 +1,3 @@
+-- callers: gemini.RepairTokens.func1
+UPDATE events SET tokens_in = ?, tokens_out = ?, cache_read = ?, cost_usd = ? WHERE id = ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)
