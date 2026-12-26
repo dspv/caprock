@@ -237,8 +237,15 @@ install command that is missing.
 
 Claude's plugin directory reads the plugin from a repository of its own,
 [`dspv/caprock-plugin`](https://github.com/dspv/caprock-plugin): `plugins/caprock`
-at the root, with the README in `scripts/plugin-mirror/`. After a release,
-from its tag:
+at the root, with the README and the macOS and Linux launcher in
+`scripts/plugin-mirror/`. Both are written for the directory's
+[automatic check](https://claude.com/docs/plugins/pre-submission-checklist.md),
+and `scripts/test_sync_plugin_mirror.py` holds them to it: the launcher has no
+shell variables or command substitutions, so it does not read
+`CAPROCK_DATA_DIR`, `XDG_CONFIG_HOME`, `GOBIN` or `GOPATH` as the plugin's own
+does; the README has no install commands and names no settings or agent
+instruction files. A new place Caprock installs to goes into both launchers.
+After a release, from its tag:
 
 ```bash
 python3 scripts/sync-plugin-mirror.py          # what would change; pushes nothing

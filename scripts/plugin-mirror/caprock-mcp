@@ -1,0 +1,38 @@
+#!/bin/sh
+# Starts the MCP server of the Caprock app on this computer: caprock mcp.
+# macOS and Linux; on Windows caprock-mcp.cmd does the same.
+#
+# It tries PATH, then the places Caprock is installed. It downloads nothing
+# and sends nothing. Written without variables, command substitutions or
+# calls to other files, so that a person and a checker can read it through.
+
+if command -v caprock >/dev/null 2>&1; then
+	exec caprock mcp
+fi
+# The desktop app's own copy: macOS, then Linux.
+if [ -f ~/"Library/Application Support/caprock/bin/caprock" ] && [ -x ~/"Library/Application Support/caprock/bin/caprock" ]; then
+	exec ~/"Library/Application Support/caprock/bin/caprock" mcp
+fi
+if [ -f ~/.config/caprock/bin/caprock ] && [ -x ~/.config/caprock/bin/caprock ]; then
+	exec ~/.config/caprock/bin/caprock mcp
+fi
+# The usual folders for programs.
+if [ -x /opt/homebrew/bin/caprock ]; then
+	exec /opt/homebrew/bin/caprock mcp
+fi
+if [ -x /usr/local/bin/caprock ]; then
+	exec /usr/local/bin/caprock mcp
+fi
+if [ -x /home/linuxbrew/.linuxbrew/bin/caprock ]; then
+	exec /home/linuxbrew/.linuxbrew/bin/caprock mcp
+fi
+if [ -x ~/.local/bin/caprock ]; then
+	exec ~/.local/bin/caprock mcp
+fi
+if [ -x ~/go/bin/caprock ]; then
+	exec ~/go/bin/caprock mcp
+fi
+
+echo "caprock: Caprock is not installed on this computer (or not where the plugin looks)." >&2
+echo "Install it from https://caprock.dev/install and open it once, then restart Claude Code." >&2
+exit 1

@@ -1,5 +1,3 @@
-<p align="center"><img src=".claude-plugin/icon.png" width="96" alt="Caprock"></p>
-
 # Caprock — Claude Code plugin
 
 **Give Claude Code a memory of your own work.** This plugin lets Claude Code
@@ -18,21 +16,9 @@ coding-agent session on your computer, instead of you pasting things in:
 
 ## Install
 
-You need the Caprock app running: get it free at
-**https://caprock.dev/install** (macOS, Windows, Linux).
-
-Then, in a terminal:
-
-```bash
-claude plugin marketplace add dspv/caprock-plugin
-claude plugin install caprock@caprock
-```
-
-or inside a Claude Code session: `/plugin marketplace add dspv/caprock-plugin`,
-then `/plugin install caprock@caprock`.
-
-The same plugin is also published from the main repository
-(`claude plugin marketplace add dspv/caprock`); use one, not both.
+Install this plugin from Claude's plugin directory. It needs the Caprock app
+on the same computer, running: get it free at
+**https://caprock.dev/install** (macOS, Windows, Linux) and open it once.
 
 ## Tools
 
@@ -68,11 +54,12 @@ are what the same usage would cost on the API, not what you were billed.
   prompts and code. Credentials and payment details are redacted first. The CI
   tool reads GitHub only through the connection you set up in Caprock.
 
-## When Caprock isn't found
+## What it runs
 
-`scripts/caprock-mcp` (and `caprock-mcp.cmd` on Windows) looks for `caprock`
-on your `PATH`, then where the app and the package managers install it. If
-there is none, it prints where to get it on stderr and starts nothing. It
+One program: the `caprock` you installed, started as `caprock mcp`. The small
+script `scripts/caprock-mcp` (`caprock-mcp.cmd` on Windows) finds it: first by
+name, then in the app's own folder and the usual folders for programs. If it
+isn't there, the script says where to get the app and starts nothing. It
 downloads nothing.
 
 ## More
