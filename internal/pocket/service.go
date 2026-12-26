@@ -43,7 +43,13 @@ const (
 
 // keyPattern is a Pocket API key's shape: pk_ and the rest, no spaces. Pocket
 // documents only the prefix.
-var keyPattern = regexp.MustCompile(`^pk_[A-Za-z0-9._~+/=-]{8,500}$`)
+//
+// Its length is bounded apart from it, in validKey: {8,500} compiles to five
+// hundred copies of the class, 0.7 ms of every start of this program, each
+// hook of every session included (2026-12-26).
+var keyPattern = regexp.MustCompile(`^pk_[A-Za-z0-9._~+/=-]{8,}$`)
+
+func validKey(key string) bool { return len(key) <= len("pk_")+500 && keyPattern.MatchString(key) }
 
 // ErrNotConnected is a read asked for while Pocket is not connected.
 var ErrNotConnected = errors.New("not connected to Pocket")
@@ -231,7 +237,7 @@ func (s *Service) Status(ctx context.Context) Status {
 func (s *Service) SetKey(ctx context.Context, key string) error {
 	key = strings.TrimSpace(key)
 	key = strings.TrimSpace(strings.TrimPrefix(key, "Bearer "))
-	if !keyPattern.MatchString(key) {
+	if !validKey(key) {
 		return ErrBadKey
 	}
 	if s.Secret == nil {
