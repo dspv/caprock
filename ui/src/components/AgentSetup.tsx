@@ -40,7 +40,7 @@ export function AgentSetupNote({
   const busy = inst.state.phase === 'starting' || inst.state.phase === 'running'
   const typeIt = s.command && onSetup ? () => onSetup(s.command!) : undefined
   return (
-    <div role="note" aria-label={`${entry.label} setup`} className={`grid min-w-0 gap-2 rounded-[8px] border px-3 py-2.5 ${blocking ? 'border-[var(--app-hairline-strong)] bg-[var(--app-row-hover)]' : 'border-[var(--app-hairline)]'}`}>
+    <div role="note" aria-label={`${entry.label} setup`} className={`grid min-w-0 gap-2 rounded-[8px] border px-3 py-2.5 ${blocking ? 'border-[var(--app-hairline-strong,var(--color-border-strong))] bg-[var(--app-row-hover,var(--color-panel))]' : 'border-[var(--app-hairline,var(--color-border))]'}`}>
       <p className="text-[12.5px] leading-snug text-fg">{s.text}</p>
       {blocking && <p data-why-install className="text-[12px] leading-snug text-fg-muted">{WHY_INSTALL}</p>}
       {s.command && <Copyable command={s.command} className="min-w-0 max-w-full truncate" />}

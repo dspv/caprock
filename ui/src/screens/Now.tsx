@@ -50,6 +50,7 @@ import { STALLED_TIP, stalledAge, stalledWord } from '@/lib/stalled'
 import { startChat } from '@/lib/chats'
 import { useAppActions } from '@/lib/setup'
 import { rememberedQuickChoice } from '@/components/QuickChat'
+import { agentsHere, NO_AGENT_HERE } from '@/components/AgentPicker'
 import { LivePace, NOW_LIVE_MS } from '@/lib/refresh'
 import { useNarrowScreen } from '@/lib/phone'
 import { EndableRow, useEndedHere } from '@/components/PhoneEnd'
@@ -226,7 +227,7 @@ export function NowScreen({ inApp = false }: { inApp?: boolean } = {}) {
   const appActions = useAppActions()
   const startFirst = async (prompt: string): Promise<boolean> => {
     if (inApp && appActions.startChatWith) return appActions.startChatWith(prompt)
-    const id = await startChat(rememberedQuickChoice([]), prompt)
+    const id = await startChat(await quickChoiceHere(), prompt)
     navigate({ name: 'chat', id })
     return true
   }
@@ -565,6 +566,16 @@ export function NowScreen({ inApp = false }: { inApp?: boolean } = {}) {
   )
 }
 
+/** What a chat started from Home runs on: the last choice, or an agent this
+ *  computer has. With an empty list it was Claude Code whether or not it was
+ *  installed, and a computer with Codex alone read `exec: "claude":
+ *  executable file not found` (2026-12-26). */
+async function quickChoiceHere() {
+  const agents = await agentsHere()
+  if (agents?.length === 0) throw new Error(NO_AGENT_HERE)
+  return rememberedQuickChoice(agents ?? [])
+}
+
 /**
  * Ask something, without first answering where.
  *
@@ -588,7 +599,7 @@ function QuickChatButton({ available }: { available: boolean | undefined }) {
     if (app.quickChat) { app.quickChat(); return }
     setBusy(true); setError('')
     try {
-      const id = await startChat(rememberedQuickChoice([]))
+      const id = await startChat(await quickChoiceHere())
       navigate({ name: 'chat', id })
     } catch (e) {
       setError(errText(e))

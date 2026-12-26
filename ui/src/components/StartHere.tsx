@@ -17,7 +17,7 @@
  * Only a newcomer sees either; everyone else's screen is as it was.
  */
 import { useEffect, useRef, useState } from 'react'
-import { api, errText, isPairedDevice, isPhoneDevice } from '@/lib/api'
+import { api, errText, isPairedDevice, isPhoneDevice, type CatalogEntry } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { useNarrowScreen } from '@/lib/phone'
 import { machinePageId } from '@/lib/machinepage'
@@ -27,6 +27,8 @@ import { projectsApi } from '@/lib/projects'
 import { EXAMPLE_TASKS, STEPS, addedProjects, qualifiesAsNewcomer, startHereState, stepMark, stepsSeen, type StepKey } from '@/lib/starthere'
 import { readRole } from './ConnectComputer'
 import { openPhoneSettings } from './Pairing'
+import { AgentSetupNote } from './AgentSetup'
+import { NO_AGENT_HERE, startable, useAgentCatalog } from './AgentPicker'
 
 /**
  * Notes `start-here-new` on a newcomer's first open (lib/starthere.ts
@@ -104,12 +106,22 @@ export function noteFirstChat(now = Date.now()) {
  * task as its first message and resolves true once it started (false: it
  * said why itself, as the app's toast does); `onFolder` opens the existing
  * way to start in a folder.
+ *
+ * With no agent installed here the box says so and offers the install
+ * (AgentSetupNote), and Start waits for one; what was typed stays.
+ * `elsewhere`: the chat would start on a linked computer, so what is
+ * installed here does not matter.
  */
-export function FirstAgentHome({ onStart, onFolder, className = '' }: {
+export function FirstAgentHome({ onStart, onFolder, onSetup, elsewhere = false, className = '' }: {
   onStart: (prompt: string) => Promise<boolean>
   onFolder: () => void
+  /** Opens a shell tab with a command typed, not run (the app). */
+  onSetup?: (command: string, home?: string) => void
+  elsewhere?: boolean
   className?: string
 }) {
+  const catalog = useAgentCatalog()
+  const none = !elsewhere && catalog.loaded && catalog.entries.length > 0 && startable(catalog.entries).length === 0
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -117,7 +129,7 @@ export function FirstAgentHome({ onStart, onFolder, className = '' }: {
   useEffect(() => { box.current?.focus({ preventScroll: true }) }, [])
   const task = text.trim()
   const send = async () => {
-    if (!task || busy) return
+    if (!task || busy || none) return
     setBusy(true); setError('')
     try {
       if (await onStart(task)) { noteFirstChat(); setText('') }
@@ -149,13 +161,14 @@ export function FirstAgentHome({ onStart, onFolder, className = '' }: {
           <button
             type="button"
             onClick={() => void send()}
-            disabled={!task || busy}
+            disabled={!task || busy || none}
             className="h-9 shrink-0 rounded-[10px] bg-accent px-4 text-[14px] font-medium text-panel disabled:opacity-40"
           >
             {busy ? 'Starting…' : 'Start'}
           </button>
         </div>
         {error && <p role="alert" className="text-[12.5px] text-danger">{error}</p>}
+        {none && <InstallFirst entries={catalog.entries} onSetup={onSetup && ((c) => onSetup(c, catalog.home))} />}
         <div className="flex flex-wrap justify-center gap-1.5" aria-label="Examples">
           {EXAMPLE_TASKS.map((t) => (
             <button key={t} type="button" onClick={() => { setText(t); box.current?.focus() }}
@@ -170,6 +183,28 @@ export function FirstAgentHome({ onStart, onFolder, className = '' }: {
         </p>
       </div>
     </section>
+  )
+}
+
+/** Which agent to install, and its install: Claude Code unless another is picked. */
+function InstallFirst({ entries, onSetup }: { entries: readonly CatalogEntry[]; onSetup?: (command: string) => void }) {
+  const offered = entries.filter((e) => e.setup?.reason === 'not_installed' && e.setup.command)
+  const [picked, setPicked] = useState('claude')
+  const entry = offered.find((e) => e.id === picked) ?? offered[0]
+  if (!entry) return <p role="status" className="text-center text-[13px] text-fg">{NO_AGENT_HERE}</p>
+  return (
+    <div data-install-first className="grid gap-2">
+      <p role="status" className="text-[13px] text-fg">{NO_AGENT_HERE} Install one to start:</p>
+      <div role="radiogroup" aria-label="Agent to install" className="flex flex-wrap gap-1.5">
+        {offered.map((e) => (
+          <button key={e.id} type="button" role="radio" aria-checked={e.id === entry.id} onClick={() => setPicked(e.id)}
+            className={`rounded-full border px-3 py-1 text-[12.5px] ${e.id === entry.id ? 'border-accent bg-accent/15 text-fg' : 'border-border text-fg-muted hover:text-fg'}`}>
+            {e.label}
+          </button>
+        ))}
+      </div>
+      <AgentSetupNote entry={entry} onSetup={onSetup} />
+    </div>
   )
 }
 

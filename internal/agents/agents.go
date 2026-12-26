@@ -978,6 +978,10 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 	// The PTY process is controlled explicitly via Signal/Close; it must not die
 	// when the caller's context (e.g. an HTTP request) ends.
 	sess, err := m.pty.Spawn(context.WithoutCancel(ctx), spec)
+	if errors.Is(err, exec.ErrNotFound) {
+		// Every screen that starts an agent shows this text as it is.
+		return nil, fmt.Errorf("%s was not found on this computer: install it, then start again", command)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("spawn %s: %w", command, err)
 	}

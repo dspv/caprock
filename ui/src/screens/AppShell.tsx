@@ -146,7 +146,8 @@ import { isChat } from '@/lib/chats'
 import { rememberedViews, rememberView, viewOf, type SessionView } from '@/lib/sessionView'
 import { heldAtPrompt } from '@/lib/needs'
 import { ChatEnded, ChatHint, type ChatPane } from '@/components/QuickChatPane'
-import { agentLabel, knownCatalogEntry, useSpawnableAgents, type SpawnAgent } from '@/components/AgentPicker'
+import { agentLabel, agentsHere, knownCatalogEntry, recordsPrompts, useSpawnableAgents, type SpawnAgent } from '@/components/AgentPicker'
+import { rememberFirstMessage } from '@/lib/firstMessage'
 import { WorkHere } from '@/components/WorkHere'
 import { AddProjectSheet } from '@/components/AddProjectSheet'
 import { CommandPalette, type PaletteItem } from '@/components/CommandPalette'
@@ -1324,6 +1325,7 @@ export function AppShell() {
       try {
         const { session_id } = await far<{ session_id: string }>(on, '/v1/agents', { method: 'POST', body: JSON.stringify(quickChatRequest(choice)) })
         rememberQuickChoice(choice)
+        if (choice.prompt && recordsPrompts(choice.agent)) rememberFirstMessage(session_id, choice.prompt)
         writeMachine(on)
         watchStart({ machine: on, name, sessionId: session_id })
         // A chat opens on the conversation, wherever it runs: a linked
@@ -1345,6 +1347,7 @@ export function AppShell() {
       rememberQuickChoice(choice)
       if (quickMachines.length > 0) writeMachine('')
       rememberStartedChat(session_id, { agent: choice.agent, model: choice.model, label: quickChoiceLabel(choice) })
+      if (choice.prompt && recordsPrompts(choice.agent)) rememberFirstMessage(session_id, choice.prompt)
       if (replaces) {
         dispatch({ type: 'replace-session', sessionId: replaces, target: { kind: 'session', sessionId: session_id }, title: 'Quick chat' })
         setEndedChats((cur) => { const next = new Set(cur); next.delete(replaces); return next })
@@ -1374,16 +1377,29 @@ export function AppShell() {
    * being asked with whom"). The chat's own header names the model; the
    * chooser stays as *Quick chat with…* in the + menu and the palette.
    */
-  const onQuickChatNow = useCallback(() => {
+  /** The agents a quick chat started here may run on. The list read at the
+   *  start can still be on its way, or older than an install, so an empty one
+   *  is asked again; with none installed the chooser opens, which says how to
+   *  install one, instead of a start that can only fail. */
+  const agentsForChat = useCallback(async (on: string): Promise<SpawnAgent[] | null> => {
+    if (on || spawnable.length > 0) return spawnable
+    const now = await agentsHere()
+    if (now?.length === 0) { setSheet({ kind: 'quick-chat' }); return null }
+    return now ?? []
+  }, [spawnable])
+  const onQuickChatNow = useCallback(async () => {
     const on = quickTarget().id
-    void startQuickChat({ ...rememberedQuickChoice(spawnable), ...(on ? { machine: on } : {}) })
-  }, [startQuickChat, spawnable, quickTarget])
+    const agents = await agentsForChat(on)
+    if (agents) void startQuickChat({ ...rememberedQuickChoice(agents), ...(on ? { machine: on } : {}) })
+  }, [startQuickChat, agentsForChat, quickTarget])
   useEffect(() => { quickChatRef.current = onQuickChatNow }, [onQuickChatNow])
   // The one box's task as the chat's first message, where Quick chat starts.
-  const onFirstChat = useCallback((prompt: string) => {
+  const onFirstChat = useCallback(async (prompt: string) => {
     const on = quickTarget().id
-    return startQuickChat({ ...rememberedQuickChoice(spawnable), prompt, ...(on ? { machine: on } : {}) })
-  }, [startQuickChat, spawnable, quickTarget])
+    const agents = await agentsForChat(on)
+    if (!agents) return false
+    return startQuickChat({ ...rememberedQuickChoice(agents), prompt, ...(on ? { machine: on } : {}) })
+  }, [startQuickChat, agentsForChat, quickTarget])
   useEffect(() => { startChatRef.current = onFirstChat }, [onFirstChat])
   // What a quick chat's pane shows around its terminal (components/QuickChatPane.tsx).
   const [hintOff, setHintOff] = useState(hintDismissed)
@@ -2805,6 +2821,7 @@ export function AppShell() {
                           foldKeys
                           chat
                           agent={focusedSession?.agent}
+                          subscription={focusedSession?.subscription}
                           prompt
                           desk
                           onOpenTerminal={openTerminalView}
@@ -2823,6 +2840,7 @@ export function AppShell() {
                       canType={!!focusedSession && focusedSession.owned && focusedSession.status !== 'ended' && !focusedSession.detached}
                       ended={!!focusedSession && (focusedSession.status === 'ended' || !!focusedSession.detached)}
                       agent={focusedSession?.agent}
+                      subscription={focusedSession?.subscription}
                       prompt
                       desk
                       // The raw keys behind a Keys button, as in a chat: a
@@ -2869,7 +2887,7 @@ export function AppShell() {
                   )}
                   {!current && (
                     <EmptyWorkspace
-                      first={newcomerBox ? <FirstAgentHome onStart={onFirstChat} onFolder={() => onNewAgent()} /> : undefined}
+                      first={newcomerBox ? <FirstAgentHome onStart={onFirstChat} onFolder={() => onNewAgent()} onSetup={onSetupAgent} elsewhere={!!quickTarget().id} /> : undefined}
                       project={activeProject}
                       hasProjects={model.projects.length > 0}
                       onNewAgent={() => onNewAgent()}

@@ -14,6 +14,7 @@ import type { SessionSummary, Status, Summary } from '@/lib/api'
 const state = vi.hoisted(() => ({
   sessions: [] as SessionSummary[],
   spawned: [] as unknown[],
+  agents: null as null | unknown[],
 }))
 
 vi.mock('@/lib/api', async (orig) => {
@@ -34,6 +35,7 @@ vi.mock('@/lib/api', async (orig) => {
       sessions: async () => state.sessions,
       sessionsWithTotal: async () => ({ items: state.sessions, total: state.sessions.length }),
       pairState: async () => ({ devices: [] }),
+      agentCatalog: async () => { if (!state.agents) throw new Error('an older daemon'); return { agents: state.agents } },
       spawn: async (req: unknown) => { state.spawned.push(req); return { session_id: 'chat-1', cwd: '/data/chats/x' } },
     },
   }
@@ -45,6 +47,8 @@ beforeEach(() => {
   resetNudgeSlots()
   state.sessions = []
   state.spawned = []
+  state.agents = null
+  localStorage.clear()
   location.hash = ''
 })
 afterEach(() => {
@@ -99,6 +103,43 @@ describe('a newcomer before the first agent', () => {
     await screen.findByText('Cost today')
     expect(screen.queryByRole('heading', { name: 'What should we work on?' })).toBeNull()
     expect(await screen.findByRole('region', { name: 'Start here' })).toBeTruthy()
+  })
+
+  const agent = (id: string, installed: boolean) => ({
+    id, label: { claude: 'Claude Code', codex: 'Codex' }[id], installed, ready: installed, models: [], observed: true, prompt: true,
+    ...(installed ? {} : { setup: { reason: 'not_installed', text: `${id} is not installed on this machine.`, command: `install-${id}` } }),
+  })
+
+  it('starts on the agent this computer has, not on Claude Code when it is missing', async () => {
+    state.agents = [agent('claude', false), agent('codex', true)]
+    render(<NowScreen />)
+    const box = await screen.findByRole('textbox', { name: 'What should we work on?' })
+    fireEvent.change(box, { target: { value: 'Build me a tip calculator' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(state.spawned).toHaveLength(1))
+    expect((state.spawned[0] as { agent?: string }).agent).toBe('codex')
+  })
+
+  it('with no agent installed offers the install, starts nothing and keeps the task', async () => {
+    state.agents = [agent('claude', false), agent('codex', false)]
+    render(<NowScreen />)
+    const box = await screen.findByRole('textbox', { name: 'What should we work on?' })
+    expect(await screen.findByRole('note', { name: 'Claude Code setup' })).toBeTruthy()
+    expect(screen.getByText('$ install-claude')).toBeTruthy()
+    fireEvent.change(box, { target: { value: 'Build me a tip calculator' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect((screen.getByRole('button', { name: 'Start' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(state.spawned).toHaveLength(0)
+    expect((box as HTMLTextAreaElement).value).toBe('Build me a tip calculator')
+    fireEvent.click(screen.getByRole('radio', { name: 'Codex' }))
+    expect(screen.getByText('$ install-codex')).toBeTruthy()
+    // Installed meanwhile: the same page starts on it.
+    state.agents = [agent('claude', false), agent('codex', true)]
+    window.dispatchEvent(new Event('caprock:agents-changed'))
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Start' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    await waitFor(() => expect(state.spawned).toHaveLength(1))
+    expect((state.spawned[0] as { agent?: string }).agent).toBe('codex')
   })
 
   it('keeps the sessions it found from Claude Code on screen', async () => {

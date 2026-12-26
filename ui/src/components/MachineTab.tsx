@@ -223,6 +223,7 @@ export function MachineTab({ session: sid, initial }: {
                 canType={canType}
                 ended={ended}
                 agent={s?.agent}
+                subscription={s?.subscription}
                 prompt
                 desk
                 foldKeys

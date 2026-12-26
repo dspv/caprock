@@ -40,7 +40,9 @@ import type { TermState } from '@/lib/termv2'
 import { useStickToBottom } from '@/lib/useStickToBottom'
 import { useQueue } from '@/lib/queue'
 import { drawnOutgoing, loadDismissed, loadFailed, nextChange, outLabel, outState, promptsOf, reconcile, saveDismissed, saveFailed, type Outgoing, type OutState } from '@/lib/outgoing'
+import { firstMessage, forgetFirstMessage } from '@/lib/firstMessage'
 import { QueuedList } from './QueuedList'
+import { ChatSignIn } from './ChatSignIn'
 import { onAppSend, originOf } from '@/lib/appSend'
 import { UndeliveredList } from './UndeliveredList'
 import { navigate } from '@/lib/router'
@@ -124,7 +126,7 @@ async function base64Of(file: File): Promise<string> {
 const nextFrame: (fn: () => void) => void =
   typeof requestAnimationFrame === 'function' ? (fn) => { requestAnimationFrame(fn) } : (fn) => { setTimeout(fn, 16) }
 
-export function ChatView({ sessionId, earlier = NONE, canType, ended = false, className = '', phone = false, foldKeys, chat = false, footer, boxRef, scrollRef, topInset = 0, agent, prompt = false, desk = false, onOpenTerminal, onResent, background = '', remember = false, onSwitchModel }: {
+export function ChatView({ sessionId, earlier = NONE, canType, ended = false, className = '', phone = false, foldKeys, chat = false, footer, boxRef, scrollRef, topInset = 0, agent, subscription, prompt = false, desk = false, onOpenTerminal, onResent, background = '', remember = false, onSwitchModel }: {
   sessionId: string
   /** A request the agent's sign-in refused for its model: offered as
    *  Switch model under the failure (screens/Chat). Absent, the line alone. */
@@ -144,6 +146,8 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   earlier?: readonly string[]
   /** The session's agent (Session.agent), for *Claude is thinking…*. */
   agent?: string
+  /** The sign-in it runs on (Session.subscription), for ChatSignIn; absent, the agent's own. */
+  subscription?: string
   /** Draw the permission card (components/PermissionPrompt) under the
    *  conversation, where the chat's reader is looking. Off where the page
    *  already draws it (the session screen, the app's inspector). */
@@ -546,7 +550,16 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   // queue's bubble instead (QueuedList). One that did not go stays, *Not
   // sent* with Retry, kept across a reload of the page.
   const outSeq = useRef(0)
-  const [outgoing, setOutgoing] = useState<Outgoing[]>(() => loadFailed(sessionId).map((text) => ({ key: ++outSeq.current, text, phase: 'failed' as const, at: Date.now(), after: 0 })))
+  // The message the chat was started with is there from the start too, until
+  // the session records it (lib/firstMessage).
+  const openingOut = (): Outgoing[] => {
+    const first = firstMessage(sessionId)
+    return [
+      ...(first ? [{ key: ++outSeq.current, text: first.text, phase: 'sent' as const, at: first.at, after: 0, first: true }] : []),
+      ...loadFailed(sessionId).map((text) => ({ key: ++outSeq.current, text, phase: 'failed' as const, at: Date.now(), after: 0 })),
+    ]
+  }
+  const [outgoing, setOutgoing] = useState<Outgoing[]>(openingOut)
   useEffect(() => { saveFailed(sessionId, outgoing.filter((o) => o.phase === 'failed').map((o) => o.text)) }, [sessionId, outgoing])
   // `now`: type it in even mid-turn (Send now), for a turn that stalled —
   // the daemon would hold it until a Stop that never comes.
@@ -619,6 +632,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   // The session has taken no prompt and said nothing yet: a message with no
   // record is then not queued behind a turn but not taken in (lib/outgoing).
   const fresh = useMemo(() => !events.some((e) => !e.agent_id && (e.kind === 'turn.user' || e.kind === 'turn.assistant')), [events])
+  useEffect(() => { if (!fresh) forgetFirstMessage(sessionId) }, [fresh, sessionId])
   useEffect(() => {
     if (!outgoing.some((o) => o.phase === 'sent') && !(typedList && typedList.length > 0) && !(unrecordedList && unrecordedList.length > 0)) return
     const now = Date.now()
@@ -637,7 +651,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   const [outFor, setOutFor] = useState(sessionId)
   if (outFor !== sessionId) {
     setOutFor(sessionId)
-    setOutgoing(loadFailed(sessionId).map((text) => ({ key: ++outSeq.current, text, phase: 'failed' as const, at: Date.now(), after: 0 })))
+    setOutgoing(openingOut())
     settledTyped.current = new Set(loadDismissed(sessionId))
   }
   // Dismiss: a failed bubble goes; one the daemon lists as unrecorded is
@@ -833,7 +847,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
       origin={o.origin ?? originOf(sessionId, o.text)}
       state={outState(o, !ended && !!turn, outNow, fresh)}
       phone={phone}
-      onOpenTerminal={onOpenTerminal}
+      onOpenTerminal={onOpenTerminal ?? (o.first ? () => openTerminal(sessionId) : undefined)}
       onRetry={canType ? () => void submitText(o.text, o.key) : undefined}
       onEdit={canType ? () => { setOutgoing((list) => list.filter((x) => x.key !== o.key)); fillIn.current?.(o.text) } : undefined}
       onDismiss={() => dismissOut(o)}
@@ -884,7 +898,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
               <span className="text-danger">{error} <button type="button" className="link" onClick={() => void (loaded ? revealOlder() : loadNewest(true))}>retry</button></span>
             ) : !loaded ? null
               : loadingOlder ? 'loading earlier…'
-              : start === 0 && exhausted ? (earlier.length ? 'start of conversation' : messages.length ? 'start of session' : 'No messages yet')
+              : start === 0 && exhausted ? (earlier.length ? 'start of conversation' : messages.length ? 'start of session' : outShown.some((o) => o.first) ? '' : 'No messages yet')
               : <button type="button" className="link" onClick={() => void revealOlder()}>load earlier</button>}
             </div>
           </div>
@@ -899,6 +913,9 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
             ? <StepsLine key={`steps-${row.id}`} calls={row.calls} plain={desk || phone} />
             : <Message key={row.m.id} m={row.m} sessionId={sessionId} onPath={onPath} plain={desk} phone={phone} origin={row.m.kind === 'user' ? originOf(sessionId, row.m.text) : undefined} onSwitch={canType ? onSwitchModel : undefined} />)}
           {outShown.filter((o) => o.phase !== 'failed').map(bubble)}
+          {loaded && fresh && canType && !ended && !turn && !permission && (
+            <ChatSignIn key={sessionId} agent={agent} subscription={subscription} onOpenTerminal={onOpenTerminal ?? (() => openTerminal(sessionId))} />
+          )}
           {!ended && (turn || permission) && (
             <ChatWorking
               sessionId={sessionId}

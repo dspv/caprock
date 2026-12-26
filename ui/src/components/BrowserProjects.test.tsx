@@ -77,6 +77,13 @@ describe('browser projects', () => {
     expect(api.sessionsInDir).toHaveBeenCalledWith('/members/api')
   })
 
+  it('on the computer itself does not send the reader to "your computer"', async () => {
+    vi.mocked(projectsApi.list).mockResolvedValue([])
+    vi.mocked(api.sessionsWithTotal).mockResolvedValue({ items: [], total: 0 })
+    render(<BrowserProjects />)
+    expect(await screen.findByText('No projects yet. The folder you start an agent in shows up here.')).toBeInTheDocument()
+  })
+
   it('distinguishes an unavailable project list from an empty one and retries', async () => {
     vi.mocked(projectsApi.list).mockRejectedValueOnce(new Error('offline'))
     vi.mocked(api.sessionsWithTotal).mockResolvedValue({ items: [], total: 0 })

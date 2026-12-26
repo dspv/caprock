@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 
 	"github.com/dspv/caprock/internal/api"
@@ -351,14 +352,15 @@ func pairComputer(cmd *cobra.Command, rt config.Runtime, wait bool) error {
 }
 
 // stdinIsTerminal reports whether the command can ask a question and get an
-// answer.
+// answer: a real terminal. Being a character device is not enough, /dev/null
+// is one too, and `caprock up </dev/null` (an agent, cron, a service) read its
+// empty input as consent to edit ~/.claude/settings.json (2026-12-26).
 func stdinIsTerminal(cmd *cobra.Command) bool {
 	in, ok := cmd.InOrStdin().(*os.File)
 	if !ok {
 		return false
 	}
-	fi, err := in.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return isatty.IsTerminal(in.Fd())
 }
 
 // askNo asks a yes-or-no question whose default is no: letting a computer in

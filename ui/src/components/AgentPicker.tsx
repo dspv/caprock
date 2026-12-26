@@ -83,6 +83,31 @@ export function knownCatalogEntry(id: string): CatalogEntry | undefined {
   return lastCatalog.find((e) => e.id === id)
 }
 
+/**
+ * The agents this computer can start, asked now, for a start that takes no
+ * picker (Home's box, Quick chat): an empty list is none installed, null is
+ * not known (an older daemon, a failed request).
+ */
+export async function agentsHere(): Promise<SpawnAgent[] | null> {
+  try {
+    const { agents } = await api.agentCatalog()
+    if (!agents) return null
+    rememberCatalog(agents)
+    return startable(agents)
+  } catch {
+    return null
+  }
+}
+
+/** Whether an agent's prompts show in its chat: not one whose sessions
+ *  Caprock does not read, where a message shown as waiting would wait for good. */
+export function recordsPrompts(agent: string): boolean {
+  return knownCatalogEntry(agent)?.observed !== false && agent !== 'grok' && !isCustomAgent(agent)
+}
+
+/** Said when a start finds no agent installed. */
+export const NO_AGENT_HERE = 'No coding agent is installed on this computer yet.'
+
 /** The daemon's catalog, fetched once; the status stands in on a daemon
  *  that predates it. */
 export function useAgentCatalog(): { entries: CatalogEntry[]; loaded: boolean; home?: string; refresh: () => void } {
