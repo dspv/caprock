@@ -42,6 +42,7 @@ removes worktrees you made yourself.
   same lines still conflict when you merge them.
 - A worktree shares nothing outside the repository. Agents that use the same port, database or container still collide.
 - Every agent uses up your plan or your API budget. Caprock shows [how much of the plan is left](costs.md).
-- Costs are estimates at API list prices, not a bill.
+- Costs are estimates at API list prices, not a bill. `caprock cost --by agent` prints them in a terminal
+  ([the command](command-line.md#what-did-it-cost)).
 
 More: [the app](app.md) · [use your other computers](machines.md) · [hand work from one session to another](mcp.md#the-tools)

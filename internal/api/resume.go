@@ -223,11 +223,13 @@ func liveWords(name, app string, l otherapps.Live) string {
 	return "Caprock cannot read the running processes here, so it cannot tell whether it still runs " + where + ". " + costTwice(name) + ", so continue it here once it has ended there."
 }
 
+const stillRunning = "It is still running."
+
 // stillRunningReason is resumeOther's answer for a session that has not
 // ended; Sessions from other apps recognises it to say it in the other app's
 // words.
 func stillRunningReason(name string) string {
-	return "It is still running. Caprock continues a " + name + " session once it has ended."
+	return stillRunning + " Caprock continues a " + name + " session once it has ended."
 }
 
 // resumeOther answers for Codex, OpenCode and Hermes, whose conversations

@@ -2763,6 +2763,8 @@ GET  /v1/repos/ci                      → ReposCI — Now's CI/CD section: runs
 GET  /v1/repos/remotes?dir=…&dir=…     → ReposRemotes — the Pipeline's picker: which folders are git repositories on GitHub
 GET  /v1/notes?q=…&before=…            → AssistantNote[] — search that prose across sessions, paged
 GET  /v1/sessions/{id}/diff            → { files: FileDiff[] } | 409 not-a-git-repo — a shell tab's id gives its folder's diff (machine only; 403 to a paired device); ?patch=0 leaves the patches out, ?path=<file>[&from=<old path>] is one FileDiff with its patch, 404 when that file has no change (§ Session diff)
+GET  /v1/search?q=…&agent=…&project=…&since=…&limit=20 → SearchHit[] — that search for a terminal: agent, matching line, resume command (§ Cost and search in a terminal)
+GET  /v1/usage?by=project&since=30d&project=… → UsageResponse — tokens and cost by project, session, agent, model or day (§ Cost and search in a terminal)
 GET  /v1/stats/summary?range=today     → totals: tokens, cost, sessions, models; &machines=all adds machines[] and all (§ Other computers)
 GET  /v1/stats/limits                  → {rate_limits?, codex_rate_limits?} — the plan windows alone, as the summary carries them
 GET  /v1/plan-share                    → PlanShare — per sign-in, plan dollars and share of a week per API dollar (§ Plan figures)
@@ -2947,6 +2949,48 @@ payload rather than in the screen that draws it; a store test asserts it.
 `estimates[]` lists the fields a renderer must mark with "≈"
 (`lines_added`, `lines_removed`, and `cost_per_merged_pr` / `loop.tax_usd` /
 `subagent_saving` when present). Responses are cached for 30 s per `start`.
+
+### Cost and search in a terminal (`GET /v1/usage`, `GET /v1/search`)
+
+`internal/api/usage.go`; asked by `caprock cost` and `caprock search`. Reads
+only, this computer's own figures and sessions only, and neither is a paired
+device's to ask. A parameter that cannot be read is `400` with a sentence that
+names the accepted values, never an answer to another question: `since` is
+`today`, `all`, `7d` / `30d` / any `Nd` (counted as the dashboard's ranges:
+today and the N−1 days before it), a duration (`12h`) or a local day
+(`2026-12-01`).
+
+`GET /v1/usage` → `{by, from_ms, records_from_ms, pricing_version, rows, total}`.
+
+- **`by`** is `project` (default), `session`, `agent`, `model` or `day`;
+  `since` is `30d` when omitted. `project` keeps one project, by the name the
+  answer prints (case ignored; a bare name two repositories share is both) or
+  by its folder.
+- **A row** has `tokens_in`, `tokens_out`, `cache_write`, `cache_read`,
+  `cost_usd`, `sessions`, and what names it: `project` and `dir`;
+  `session_id`, `title`, `agent`, `project` and `dir`; `agent`; `model`; `day`
+  (local). A project's row carries `agent` when one agent did all of it.
+  Dearest first; days in order.
+- **`own_figure`** marks a cost that includes the agent's own (OpenCode,
+  Hermes, Cursor), which Caprock passes through. **`unpriced_tokens`** had no
+  price and are not in `cost_usd`.
+- **The same turns, projects and names as the Cost screen**: the totals and
+  each project's cost equal `/v1/stats/summary`'s for the same start
+  (`TestUsageAgreesWithTheSummary`). The summary itself carries no input and
+  cache-write figure per project, and no agent per day.
+- **`records_from_ms`** is the earliest turn Caprock holds, 0 with none: a
+  range that starts before it covers less than it asks for.
+
+`GET /v1/search` → `[{event_id, session_id, ts, agent, project, title?, line, matched_in, resume?, no_resume?}]`,
+newest first. The search is `/v1/notes`' own, narrowed by `agent`, `project`
+(the recorded name, case ignored) and `since` before the page is filled;
+`limit` is 1 to 200, 20 when omitted. `line` is the line that holds the words,
+about 160 characters, with control characters removed so a terminal can print
+it. `matched_in` is `reply`, or `question` when the prompt it answers holds
+the words; `line` is then the reply's first. `resume` is the command the
+session page shows; `no_resume` says why there is none: the transcript is
+gone, the session runs in Caprock now, or it may still be running elsewhere,
+where the command would put a second writer on it.
 
 ### The work report (`GET /v1/work-report`)
 

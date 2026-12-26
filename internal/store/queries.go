@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -1460,6 +1461,31 @@ func SessionNotes(ctx context.Context, q Querier, sessionID string, limit int) (
 // from 30 days ago, and reasonably read it as data loss. Nothing was lost; the
 // middle was never fetched.
 func SearchNotes(ctx context.Context, q Querier, query string, limit int, before int64) ([]AssistantNote, error) {
+	return SearchNotesIn(ctx, q, query, limit, before, NotesScope{})
+}
+
+// NotesScope narrows a prose search: to one agent's sessions, to one
+// project's (its name as a note carries it, case ignored), to replies written
+// at or after SinceMs. The zero value is every reply.
+type NotesScope struct {
+	Agent   AgentFilter
+	Project string
+	SinceMs int64
+}
+
+// clause is the scope as SQL over `events e`, and its arguments. One form
+// whatever is set, so a scoped search is one more statement and not eight.
+func (sc NotesScope) clause() (string, []any) {
+	if sc == (NotesScope{}) {
+		return "", nil
+	}
+	return ` AND e.ts >= ? AND e.sid IN (SELECT sid FROM sessions
+		  WHERE (? = '' OR COALESCE(agent,'claude') = ?) AND (? = '' OR project = ? COLLATE NOCASE))`,
+		[]any{sc.SinceMs, string(sc.Agent), string(sc.Agent), sc.Project, sc.Project}
+}
+
+// SearchNotesIn is SearchNotes within a scope.
+func SearchNotesIn(ctx context.Context, q Querier, query string, limit int, before int64, scope NotesScope) ([]AssistantNote, error) {
 	if limit <= 0 {
 		limit = 100
 	}
@@ -1475,14 +1501,16 @@ func SearchNotes(ctx context.Context, q Querier, query string, limit int, before
 	if before <= 0 {
 		before = math.MaxInt64
 	}
-	const cols = `
+	in, inArgs := scope.clause()
+	cols := `
 		SELECT e.id, se.session_id, COALESCE(se.project,''), e.ts, COALESCE(e.model,''),
 		       COALESCE(` + proseText + `, '')
 		FROM events e INDEXED BY idx_events_prose LEFT JOIN sessions se ON se.sid = e.sid
-		WHERE ` + proseWhere + ` AND e.id < ?`
+		WHERE ` + proseWhere + ` AND e.id < ?` + in
+	args := append([]any{before}, inArgs...)
 	trimmed := strings.TrimSpace(query)
 	if trimmed == "" {
-		return queryNotes(ctx, q, cols+` ORDER BY e.id DESC LIMIT ?`, before, limit)
+		return queryNotes(ctx, q, cols+` ORDER BY e.id DESC LIMIT ?`, append(args, limit)...)
 	}
 	// Match the assistant's prose OR the prompt that produced it. People
 	// remember their own question — "the SSO thing", "that Windows CI
@@ -1496,7 +1524,7 @@ func SearchNotes(ctx context.Context, q Querier, query string, limit int, before
 	// match whole words, losing the fragments people actually search for.
 	pattern := "%" + escapeLike(trimmed) + "%"
 	textLike := proseText + ` LIKE ? ESCAPE '\'`
-	byText, err := queryNotes(ctx, q, cols+` AND `+textLike+` ORDER BY e.id DESC LIMIT ?`, before, pattern, limit)
+	byText, err := queryNotes(ctx, q, cols+` AND `+textLike+` ORDER BY e.id DESC LIMIT ?`, append(slices.Clone(args), pattern, limit)...)
 	if err != nil {
 		return nil, err
 	}
@@ -1515,7 +1543,6 @@ func SearchNotes(ctx context.Context, q Querier, query string, limit int, before
 	// nearest prompt matches is in a session with a matching prompt.
 	full := len(byText) == limit
 	sql := cols
-	args := []any{before}
 	if full {
 		sql += ` AND e.id >= ? AND (` + textLike + ` OR `
 		args = append(args, byText[len(byText)-1].EventID, pattern)
