@@ -2,7 +2,7 @@
   "name": "caprock",
   "displayName": "Caprock",
   "version": "0.249.0",
-  "description": "Ask Caprock from Claude Code: 2nd Brain memories and decisions, what past sessions did, spend and tokens per repo, CI status, stuck sessions. Read-only, local; needs the Caprock app running.",
+  "description": "Ask Caprock from Claude Code: 2nd Brain memories and decisions, what past sessions did, spend and tokens per repo, CI status, stuck sessions. Local. It reads; beyond that an agent can only message another of your sessions, ask you to hand one a task, and start a teammate you set up. Needs the Caprock app running.",
   "author": {
     "name": "Dmitriy Solodukha",
     "url": "https://caprock.dev"

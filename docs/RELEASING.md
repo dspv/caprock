@@ -233,6 +233,24 @@ install command that is missing.
    `caprock` and `caprock-hook`, and goreleaser must write to `Formula/` (not the
    repo root, which `brew` ignores in favour of `Formula/`).
 
+### The plugin's mirror
+
+Claude's plugin directory reads the plugin from a repository of its own,
+[`dspv/caprock-plugin`](https://github.com/dspv/caprock-plugin): `plugins/caprock`
+at the root, with the README in `scripts/plugin-mirror/`. After a release,
+from its tag:
+
+```bash
+python3 scripts/sync-plugin-mirror.py          # what would change; pushes nothing
+python3 scripts/sync-plugin-mirror.py --push
+```
+
+**Ask the owner before `--push`.** The directory reviews every version pushed
+there, so a release does not push one by itself while a review is open. Users
+who installed from `dspv/caprock` do not wait for it: that marketplace is this
+repository. Until 2026-12-26 the sync was a script kept outside the repository;
+it was lost, and the mirror stayed at 0.195.0 from 2026-11-24.
+
 ### Re-running a release for an existing tag
 
 If a release job failed partway (e.g. the formula push) after the tag was already
