@@ -43,6 +43,16 @@ describe('TeamsModal', () => {
     ])
   })
 
+  it('offers a letter to the lead in the mail program, with no address and its own tag', () => {
+    render(<TeamsModal onClose={() => {}} />)
+    const a = screen.getByText('Send to my lead').closest('a') as HTMLAnchorElement
+    expect(a.getAttribute('href')!.startsWith('mailto:?')).toBe(true)
+    const q = new URLSearchParams(a.getAttribute('href')!.slice('mailto:?'.length))
+    expect(q.get('subject')).toBe('Caprock Teams for our team')
+    expect(q.get('body')).toBe('We run coding agents across the team. Caprock Teams shows what they cost by repository and by pull request, on a server we run ourselves. It is free for up to 5 developers. https://caprock.dev/teams/?ref=app-lead')
+    expect(q.get('body')).not.toContain('—')
+  })
+
   it('names the free server and links its install page with a tag of its own', () => {
     render(<TeamsModal onClose={() => {}} />)
     const link = screen.getByRole('link', { name: 'Install your own server' }) as HTMLAnchorElement
