@@ -13,8 +13,12 @@ claude plugin install caprock@caprock
 
 ## What it does with your data
 
-- **Read-only.** It adds one MCP server, `caprock mcp`. No tool can type into
-  a session, start or stop one, write a memory or change a setting.
+- **It reads, and can do three things more.** It adds one MCP server,
+  `caprock mcp`. An agent can leave another of your sessions on this computer
+  a short message, ask you to hand a session a task (you approve it in
+  Caprock, or a rule you set does), and start a teammate from the Team you
+  put on the project's page in Caprock. No tool can stop a session, write a
+  memory, change a setting or approve anything for you.
 - **Local.** The server is a child process of Claude Code on stdin and
   stdout, opens no port, and reads the Caprock app running on this computer
   over `127.0.0.1`.

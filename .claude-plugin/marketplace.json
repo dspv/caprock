@@ -1,6 +1,6 @@
 {
   "name": "caprock",
-  "description": "Caprock for Claude Code: ask the Caprock app on your computer about past sessions, memories, spend and CI. Read-only and local.",
+  "description": "Caprock for Claude Code: ask the Caprock app on your computer about past sessions, memories, spend and CI. Local.",
   "owner": {
     "name": "Dmitriy Solodukha",
     "url": "https://caprock.dev"
@@ -9,7 +9,7 @@
     {
       "name": "caprock",
       "source": "./plugins/caprock",
-      "description": "Ask Caprock from Claude Code: 2nd Brain memories and decisions, what past sessions did, spend and tokens per repo, CI status, stuck sessions. Read-only, local; needs the Caprock app running.",
+      "description": "Ask Caprock from Claude Code: 2nd Brain memories and decisions, what past sessions did, spend and tokens per repo, CI status, stuck sessions. Local. It reads; beyond that an agent can only message another of your sessions, ask you to hand one a task, and start a teammate you set up. Needs the Caprock app running.",
       "category": "developer-tools",
       "tags": ["memory", "session-history", "cost-tracking", "ci", "local-first", "mcp"]
     }

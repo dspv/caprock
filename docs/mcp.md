@@ -22,7 +22,9 @@ Codex and most other agents speak:
 - "Who else is working in this folder?" — the other live sessions in the same
   repository, on any subscription, and a short message to one of them.
 
-It is free, and read-only but for that message.
+It is free. It reads, and beyond that an agent can leave such a message, ask
+you to hand a session a task, and start a teammate you set up
+([what it can and cannot do](#what-it-can-and-cannot-do)).
 
 ## Turn it on
 

@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.dspv/caprock",
   "title": "Caprock",
-  "description": "Read-only memory of your coding agents: decisions, past sessions, spend and CI. Needs Caprock.",
+  "description": "Memory of your coding agents: decisions, past sessions, spend and CI. Local. Needs Caprock.",
   "repository": {
     "url": "https://github.com/dspv/caprock",
     "source": "github"

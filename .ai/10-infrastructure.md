@@ -580,3 +580,4 @@ Cadence: about one release a day bundling every merged pull request, an out-of-b
 3. `git tag vX.Y.Z && git push --tags` → `release.yml` builds and publishes the release and pushes the Homebrew formula.
 4. Verify: `brew untap dspv/tap 2>/dev/null; brew install dspv/tap/caprock; caprock --version`.
 5. The desktop app's `.dmg` is on the release and `Casks/caprock-app.rb` in the tap at the new version (`app-macos`, or `make app-release TAG=vX.Y.Z` by hand).
+6. The plugin's mirror for Claude's directory: `scripts/sync-plugin-mirror.py` shows what it lacks; `--push` only on the owner's yes ([docs/RELEASING.md § The plugin's mirror](../docs/RELEASING.md#the-plugins-mirror)).

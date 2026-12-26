@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-26 — The plugin says what it can do, and its mirror has a script
+
+The plugin's descriptions said read-only after `tell_session`, `hand_over` and `start_teammate` came; they, the MCP bundle and docs/mcp.md now say what an agent can do beyond reading. `scripts/sync-plugin-mirror.py` brings `dspv/caprock-plugin` up to this repository, by hand. Nothing was pushed there.
+
 ### 2026-12-26 — 0.249.0: a session moves to another computer, a lighter daemon
 
 A Claude Code session continues on another of the user's computers (#1540, ADR-137), less memory and fewer git processes (#1541), a quicker start (#1542), the release checks' card and the Recent tools heading (#1543). The move between two physical computers is still to be checked, on the released build.
