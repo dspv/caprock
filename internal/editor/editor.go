@@ -66,7 +66,9 @@ type known struct {
 
 var editors = []known{
 	{id: "vscode", name: "VS Code", bundles: []string{"Visual Studio Code.app"}, cli: "Contents/Resources/app/bin/code", bins: []string{"code"}, line: lineGoto},
-	{id: "cursor", name: "Cursor", bundles: []string{"Cursor.app"}, cli: "Contents/Resources/app/bin/cursor", bins: []string{"cursor"}, line: lineGoto},
+	// Cursor's Mac app is "Grok Build.app" since 2026-11-30 (Homebrew's
+	// grok-build-app, once cursor); an older install keeps the old name.
+	{id: "cursor", name: "Cursor", bundles: []string{"Cursor.app", "Grok Build.app"}, cli: "Contents/Resources/app/bin/cursor", bins: []string{"cursor"}, line: lineGoto},
 	{id: "zed", name: "Zed", bundles: []string{"Zed.app"}, cli: "Contents/MacOS/cli", bins: []string{"zed", "zeditor"}, line: lineSuffix},
 	{id: "idea", name: "IntelliJ IDEA", bundles: []string{"IntelliJ IDEA.app", "IntelliJ IDEA Ultimate.app", "IntelliJ IDEA CE.app", "IntelliJ IDEA Community Edition.app"}, bins: []string{"idea", "intellij-idea-ultimate", "intellij-idea-community"}, line: lineFlag},
 	{id: "goland", name: "GoLand", bundles: []string{"GoLand.app"}, bins: []string{"goland"}, line: lineFlag},
