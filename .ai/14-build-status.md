@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-26 — 0.248.0: the model from its chip, a cloud agent's mark, two themes less
+
+A running session's model and effort from its chip (#1535, ADR-135), *+ cloud* beside a cloud agent's pull request (#1536, ADR-136), Night and Sunlight removed (#1537).
+
 ### 2026-12-26 — Night and Sunlight are gone
 
 The two palettes are removed from the app and from the terminal's colours (owner). A kept choice falls to Dark Pastel or Book.
