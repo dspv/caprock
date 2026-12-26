@@ -12,6 +12,18 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.249.1] - 2026-12-26
+
+### Fixed
+
+- **app:** the Yes / No card for what an agent asks stays in view at the top of
+  the right panel. With the panel scrolled down it was scrolled away too, and
+  the session just waited.
+- **plugin:** the Claude Code plugin and the Claude Desktop extension say what
+  an agent can do with them beyond reading: leave another of your sessions a
+  message, ask you to hand one a task, and start a teammate you set up. They
+  still said read-only.
+
 ## [0.249.0] - 2026-12-26
 
 ### Added

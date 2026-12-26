@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-26 — 0.249.1: the permission card stays in view
+
+A patch the owner asked for the same day: with the right panel scrolled down, the Yes / No card was scrolled away and a waiting session showed none (#1547). Also the plugin's and the extension's descriptions (#1546).
+
 ### 2026-12-26 — The plugin says what it can do, and its mirror has a script
 
 The plugin's descriptions said read-only after `tell_session`, `hand_over` and `start_teammate` came; they, the MCP bundle and docs/mcp.md now say what an agent can do beyond reading. `scripts/sync-plugin-mirror.py` brings `dspv/caprock-plugin` up to this repository, by hand. Nothing was pushed there.
