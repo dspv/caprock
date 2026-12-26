@@ -24,6 +24,7 @@ repos/dspv/caprock/actions/runs/{id}/attempts/1/jobs?per_page=100`, saved on
   cancelled (made with jq).
 """
 
+import json
 import os
 import pathlib
 import shutil
@@ -95,10 +96,23 @@ class RerunNoRunnerTest(unittest.TestCase):
         self.assertDecision(out, "rerun")
         self.assertIn("app build (macos-latest) (cancelled, 0 steps, waited 988s)", out)
 
-    def test_a_release_with_app_latest_failed_stays_red(self):
-        # Why release.yml skips app-latest after a cancelled macOS build:
-        # failed, it was a real failure and nothing was re-run (v0.214.0).
+    def test_app_latest_failed_for_want_of_the_macos_app_is_rerun(self):
+        # v0.214.0 and, although release.yml was to skip the job, v0.250.0.
         code, out = decide("release-as-run.json", 1)
+        self.assertEqual(code, 0)
+        self.assertDecision(out, "rerun")
+        self.assertIn("app-latest (failure, 5 steps)", out)
+        self.assertNotIn("keep the run red", out)
+
+    def test_app_latest_failed_with_the_macos_app_built_stays_red(self):
+        jobs = json.loads((FIXTURES / "release-as-run.json").read_text(encoding="utf-8"))
+        for j in jobs["jobs"]:
+            if j["name"].startswith("app build (macos"):
+                j["conclusion"], j["steps"] = "success", [{"name": "x"}]
+        with tempfile.TemporaryDirectory() as d:
+            f = pathlib.Path(d) / "built.json"
+            f.write_text(json.dumps(jobs), encoding="utf-8")
+            code, out = decide(f, 1)
         self.assertEqual(code, 0)
         self.assertDecision(out, "keep")
         self.assertIn("app-latest (failure, 5 steps, not macOS)", out)

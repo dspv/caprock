@@ -22,6 +22,12 @@
 # re-run at most twice). A job that ran steps and failed is a real failure; a
 # Windows or Linux job without a runner is not excused (CLAUDE.md rule 2).
 # Both keep the run red.
+#
+# One job is a consequence, not a failure of its own: `app-latest` of a release
+# whose macOS app build got no runner. It fails because the .dmg is missing.
+# release.yml means to skip it then, but its condition reads the build's
+# result, and at v0.250.0 (2026-12-26) the job ran although the build was
+# listed as cancelled. Re-running the failed jobs re-runs it too.
 set -euo pipefail
 
 usage() {
@@ -54,7 +60,11 @@ rows=$(jq -r -s '
   exit 2
 }
 
+# The macOS app build, when it is one GitHub gave no runner.
+no_app_build=$(awk -F'\t' '$1 ~ /^app build \(macos/ && ($2 == "cancelled" || $2 == "failure") && $3 == 0 && $4 == "macOS"' <<<"$rows")
+
 excused=()
+follows=()
 real=()
 waited=0
 while IFS=$'\t' read -r name conclusion steps os wait; do
@@ -67,6 +77,8 @@ while IFS=$'\t' read -r name conclusion steps os wait; do
     if [ "${wait%.*}" -ge "$min_wait" ]; then
       waited=1
     fi
+  elif [ "$name" = app-latest ] && [ "$conclusion" = failure ] && [ -n "$no_app_build" ]; then
+    follows+=("$name ($conclusion, $steps steps)")
   else
     real+=("$name ($conclusion, $steps steps, $os)")
   fi
@@ -94,6 +106,11 @@ if [ "${#excused[@]}" -gt 0 ]; then
   echo
   echo "macOS jobs without a runner:"
   for j in "${excused[@]}"; do echo "- $j"; done
+fi
+if [ "${#follows[@]}" -gt 0 ]; then
+  echo
+  echo "Failed for want of the macOS app:"
+  for j in "${follows[@]}"; do echo "- $j"; done
 fi
 if [ "${#real[@]}" -gt 0 ]; then
   echo
