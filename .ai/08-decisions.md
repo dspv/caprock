@@ -13913,3 +13913,60 @@ organisation's admin key and do not give a cost per pull request.
 
 **Revisit if** a vendor gives a cloud session's cost by pull request, or a
 signature changes.
+
+## ADR-137 — A session continues on another of the owner's computers: git and the transcript travel, a new worktree receives them
+
+**Date:** 2026-12-26 · **Status:** accepted (owner, translated: "this must be
+done, I think it is cool and important")
+
+**Context.** A session is tied to the computer it began on: a laptop that has
+to close cannot hand its work to the server beside it. ADR-090 already moves a
+conversation between sign-ins on one computer, and ADR-067 links computers. The
+missing part is the checkout.
+
+**Decided.**
+
+- **What travels.** The conversation, the commits the other computer lacks,
+  and the staged, unstaged and untracked changes. Never files git ignores.
+- **As git objects.** The changes are written as two trees over the branch's
+  commit and packed together with the missing commits as one thin pack, made
+  in a scratch object folder with a copied index. The repository it leaves is
+  only read.
+- **Always a new worktree** on the other computer. The branch is used as it is
+  when it is absent there, or free and behind; when it is checked out or has
+  commits of its own, a new `caprock/moved-<branch>`. No branch there loses a
+  commit and no other checkout is touched.
+- **One runner, two ends.** The daemon the user clicked on runs the move; each
+  end is itself or a computer it links to. Links go one way (ADR-067), so this
+  is how a session also comes back, or goes from one server to another.
+- **The conversation under a new id**, with only the session id and folder of
+  each line rewritten. Everything else is byte for byte, because Claude checks
+  that its thinking stands where it stood.
+- **The original ends last**, once the new one has stayed up, only when Caprock
+  started it (rule 7), and only when nothing was said in it meanwhile. When the
+  link drops while the other computer is starting it, nothing is ended and the
+  window says to look there first.
+- **Counted once.** The replies it brought are recorded on the other computer
+  as paid for elsewhere (migration 0122).
+- **The other computer trusts no path.** It finds its own copy of the
+  repository by remote, or by first commit when there is none.
+- **Permissions are not carried past consent.** A session that skips
+  permission questions does so there only when that computer agreed to it.
+
+**Measured** with Claude Code 2.1.358 against a stand-in API, nothing spent: a
+conversation written to another folder under a new id resumes with its history
+whole, and Claude Code itself tells the model the new folder. Text given by
+`--append-system-prompt` on a resume does **not** reach the model, because the
+conversation keeps the system prompt it began with; a `SessionStart` hook's
+context does. So what stayed behind is said through the hook.
+
+**Not chosen.** *Pushing a temporary branch to the forge*: it publishes
+unfinished work and needs a remote. *Copying the folder*: gigabytes of
+installed packages for the wrong system, and `.env` with it. *Resuming in the
+other computer's open checkout*: it would mix with what is being done there.
+
+**Not built.** Codex and the other agents, folders without git, and several
+sessions at once.
+
+**Revisit if** Claude Code gets a way to move a session itself, or `.env` is
+asked for: *Send secrets* (ADR-107) is where that would go.

@@ -629,6 +629,48 @@ the target runs its ordinary Host and gate, and pairs it as a computer
       short.
     - **`DELETE /v1/drop/{id}`** → `204`, removing what it created. A drop
       with no part for **30 min** is removed the same way at the next begin.
+- **A session continued on another computer** (ADR-137,
+  `internal/api/movesession.go`, `movesessionrun.go`,
+  `internal/daemon/movesession.go`, `internal/sessionmove`).
+  - **What the user clicks**, loopback only and on no device's allowlist.
+    `from` and `to` are linked computers' ids, one of them may be absent for
+    this computer:
+    - **`POST /v1/moves/check`** `{session, from?, to?}` → `{from, to, branch?,
+      unpushed, changed, new, nested?, live, owned, shells?, monitors?, repo?,
+      clone_url?, asks?, signed_out?, refusal?, state?}`: what would go, with
+      nothing sent. `refusal` is why it cannot, in words; `state` is `wait` (a
+      turn or a subagent), `missing` (no copy of the repository there),
+      `update`, `offline`, `timeout` or `error`. `400` a bad shape.
+    - **`POST /v1/moves`** `{session, from?, to?, clone?}` → NDJSON: `{step:
+      "reading"|"cloning"|"packing"|"sending"|"starting", sent?, total?}`
+      lines, then `{moved: {session_id, cwd, branch, renamed?, asks?, machine,
+      name, stopped, left_running?, used_meanwhile?}}` or `{error, state}`
+      (`unknown`: the other computer stopped answering while starting it).
+      `renamed` is `in use`, `ahead` or `detached`. `409` while the same
+      session is being moved. The caller leaving cancels it until `starting`.
+  - **The two ends**, on the computer allowlist and only through a link
+    (never a phone, never this machine's own clients). `v` is **1**; another
+    version is `409 {error, v}`:
+    - leaving: `POST /v1/move/state` `{v, session}` → the session as it
+      stands; `POST /v1/move/pack` `{v, session, known}` → `{id, manifest}`;
+      `POST /v1/move/pack/{id}/part` `{file, off}` → `{data}` (base64);
+      `POST /v1/move/pack/{id}/finished` `{session, name}` → `{stopped,
+      left_running?, used_meanwhile?}`; `DELETE /v1/move/pack/{id}` → `204`;
+    - arriving: `POST /v1/move/look` `{v, checkout, have, mode?}` →
+      `{computer, installed, signed_out?, asks?, repo?, known?}`; `POST
+      /v1/move/in` `{manifest}` → `{id}`; `POST /v1/move/in/{id}/part`
+      `{file, off, data}` → `{written}`; `POST /v1/move/in/{id}/start` and
+      `GET /v1/move/in/{id}` → `{state: receiving|working|done|failed,
+      arrived?, error?}`; `DELETE /v1/move/in/{id}` → `204`, `409` while it is
+      starting.
+    - `422 {error}` is a refusal said to the user, `410` a move that is over.
+      Parts carry **1 MiB**, a move **512 MiB** packed, its git part **100
+      MiB**; each file's SHA-256 is checked before the session starts. At most
+      **4** moves are open at each end; one with no request for **30 min** is
+      removed. The files are kept in `<data dir>/moves/`, readable by the user
+      only, removed when the move ends and at every start of the daemon.
+  - **`moved_to`** on a session summary, while it is ended: `{machine?, name,
+    session_id, at}`, where it went on (§ Session moves DDL).
 - **Loopback only, not transitive.** `/v1/machines` and `/v1/m/…` refuse
   anything but this machine's own clients in the handlers (`403`, or the
   gate's `401` for a relayed request with network access off) and are on no
@@ -14402,6 +14444,29 @@ title, state and stamps of pull requests no agent recorded, and by
 `store.SpendByPR` to match the opening and merge stamps no session recorded
 to the session acting then (§ Pull requests a script made); nothing it
 matches is written to `session_prs`.
+
+### Session moves DDL (migration 0122)
+
+```sql
+CREATE TABLE IF NOT EXISTS session_moves (
+  session_id     TEXT    PRIMARY KEY,         -- the session that ended here
+  machine        TEXT    NOT NULL DEFAULT '', -- the other computer's id; '' when only it links to this one
+  name           TEXT    NOT NULL DEFAULT '', -- its name when the session moved
+  remote_session TEXT    NOT NULL,            -- the session's id there
+  at             INTEGER NOT NULL             -- unix ms
+);
+CREATE TABLE IF NOT EXISTS turns_paid_away (
+  msg_id TEXT PRIMARY KEY
+) WITHOUT ROWID;
+```
+
+ADR-137. `session_moves` is on the computer a session left and is
+`SessionSummary.moved_to`. `turns_paid_away` is on the computer it came to:
+the API message ids of the replies in the history it brought, written before
+its transcript is in place. `store.TurnPaidElsewhere` reads it, so those turns
+are kept without tokens or cost, as a fork's copied turns are. A reply this
+computer already holds with usage is not added: a session that comes back is
+still counted once, here.
 
 ### Session exits DDL (migration 0072)
 

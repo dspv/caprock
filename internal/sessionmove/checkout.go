@@ -360,7 +360,7 @@ func checkLFS(ctx context.Context, c Checkout, s status) error {
 	in := strings.NewReader(strings.Join(paths, "\x00") + "\x00")
 	out, err := gitCall{dir: c.Top, stdin: in}.run(ctx, "check-attr", "--stdin", "-z", "filter")
 	if err != nil {
-		return nil // no attributes to read is no LFS
+		return nil //nolint:nilerr // no attributes to read is no LFS
 	}
 	f := strings.Split(out, "\x00")
 	for i := 0; i+2 < len(f); i += 3 {

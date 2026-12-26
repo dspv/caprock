@@ -222,9 +222,10 @@ func (a *agentAdapter) MoveReceive(ctx context.Context, m api.MoveManifest, repo
 	if err != nil {
 		return got, err
 	}
-	conversation := ""
+	conversation, id := "", d.mgr.NewSessionID()
 	defer func() {
 		if err != nil {
+			d.movedNotes.Delete(id)
 			if conversation != "" {
 				_ = os.Remove(conversation)
 			}
@@ -244,7 +245,6 @@ func (a *agentAdapter) MoveReceive(ctx context.Context, m api.MoveManifest, repo
 	sr := agents.SpawnRequest{
 		Agent: agents.AgentClaude, Cwd: folder, Name: m.Name,
 		SetUp: &agents.FreshWorktree{Dir: placed.Dir, From: repo},
-		Note:  movedNote(m, top, placed.Branch),
 	}
 	config, err := d.moveLaunch(&sr)
 	if err != nil {
@@ -262,7 +262,6 @@ func (a *agentAdapter) MoveReceive(ctx context.Context, m api.MoveManifest, repo
 			sr.Effort = m.Effort
 		}
 	}
-	id := d.mgr.NewSessionID()
 	out := filepath.Join(config, "projects", ingest.ProjectDirName(folder), id+".jsonl")
 	err = sessionmove.UnpackTranscript(filepath.Join(dir, api.MoveTalkFile), out,
 		sessionmove.Rewrite{FromID: m.Session, ToID: id, FromTop: m.Checkout.Top, ToTop: top, To: folder},
@@ -276,6 +275,9 @@ func (a *agentAdapter) MoveReceive(ctx context.Context, m api.MoveManifest, repo
 	}
 	conversation = out
 	sr.Resume = id
+	// Told at its SessionStart: Claude Code resumes a conversation with the
+	// system prompt it began with, so text on its command line is not read.
+	d.movedNotes.Store(id, movedNote(m, top, placed.Branch))
 	ag, err := d.mgr.Spawn(ctx, sr)
 	if err != nil {
 		return got, err
@@ -305,8 +307,17 @@ func lastWords(s string) string {
 	return string(l)
 }
 
+// takeMovedNote is what a session moved here is told at its start, once; ""
+// for every other.
+func (d *Daemon) takeMovedNote(id string) string {
+	if v, ok := d.movedNotes.LoadAndDelete(id); ok {
+		return v.(string)
+	}
+	return ""
+}
+
 // movedNote tells the agent what changed around it: its history is full of
-// the other computer's paths. One line, for a command line.
+// the other computer's paths.
 func movedNote(m api.MoveManifest, top, branch string) string {
 	from := oneLine(m.Computer)
 	if from == "" {

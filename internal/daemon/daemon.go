@@ -182,6 +182,9 @@ type Daemon struct {
 	// handoffMemo keeps each handed session's first edit, so the status
 	// refresh reads only the sessions that could have one now (store.HandoffEffect).
 	handoffMemo store.HandoffMemo
+	// movedNotes is what a session moved here from another computer is told
+	// at its start, by session id (movesession.go).
+	movedNotes sync.Map
 	// subSpend keeps the Subscriptions answer's week of spend (subspend.go).
 	subSpend subSpendCache
 	// planShareC keeps GET /v1/plan-share's rates (planshare.go).

@@ -225,6 +225,14 @@ func TestASessionMovesToAnotherComputerAndBack(t *testing.T) {
 		s := read(l.cBase, first)
 		return s.Status == "ended" && s.MovedTo != nil && s.MovedTo.SessionID == m.SessionID && s.MovedTo.Machine == l.st.ID
 	})
+	// The agent is told, once, what did not come with it.
+	start, _ := json.Marshal(map[string]string{"session_id": m.SessionID, "cwd": m.Cwd, "hook_event_name": "SessionStart", "source": "resume"})
+	if got := postHook(t, l.tBase, l.tData, string(start)); !strings.Contains(got, "moved this conversation here") || !strings.Contains(got, "feat/x") {
+		t.Errorf("what the agent was told: %q", got)
+	}
+	if got := postHook(t, l.tBase, l.tData, string(start)); strings.Contains(got, "moved this conversation here") {
+		t.Errorf("told twice: %q", got)
+	}
 	term := proxyTerm(t, l.proxy, l.cBase, m.SessionID)
 	term.send(t, "argv\r")
 	term.waitFor(t, "--resume")

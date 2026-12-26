@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -460,7 +461,8 @@ func hookPermissionRequest(t *testing.T, base, data, id string) {
 }
 
 // postHook sends one hook payload the way the shim would.
-func postHook(t *testing.T, base, data, body string) {
+// postHook posts one hook as Claude Code's shim does and answers its reply.
+func postHook(t *testing.T, base, data, body string) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(data, "runtime.json"))
 	if err != nil {
@@ -479,10 +481,12 @@ func postHook(t *testing.T, base, data, body string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	reply, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		t.Fatalf("hook: %d", resp.StatusCode)
 	}
+	return string(reply)
 }
 
 // waitPermission waits until the session is (or is not) waiting on a prompt,

@@ -95,10 +95,10 @@ export function goesAlong(c: MoveCheck): string[] {
 
 /** What does not go, and what happens to the session where it is now. */
 export function staysBehind(c: MoveCheck): string[] {
-  const out = ['Files git ignores stay: .env, installed packages, build output']
-  if (c.nested) out.push(`${n(c.nested, 'repository', 'repositories')} inside this one ${c.nested === 1 ? 'stays' : 'stay'}`)
-  if (c.live && c.owned) out.push(`The session on ${c.from} ends once it runs on ${c.to}. Its files and conversation stay there`)
-  else if (c.live) out.push(`Caprock did not start the session on ${c.from}, so it stays open there: close it yourself`)
+  const out = ['Files git ignores: .env, installed packages, build output']
+  if (c.nested) out.push(`${n(c.nested, 'repository', 'repositories')} inside this one`)
+  if (c.live && c.owned) out.push(`The original, with its files and conversation. It ends once the session runs on ${c.to}`)
+  else if (c.live) out.push(`The original, still open: Caprock did not start it, so close it yourself`)
   return out
 }
 

@@ -33,14 +33,16 @@ const (
 	// movePackWait one that packs a repository.
 	moveCallWait = time.Minute
 	movePackWait = 10 * time.Minute
-	// moveLostFor is how long the other computer may not answer while the
-	// session starts there before the move is given up as unknown.
-	moveLostFor = 3 * time.Minute
 	// moveCloneWait bounds cloning the repository there first.
 	moveCloneWait = 30 * time.Minute
 )
 
-var movePoll = time.Second
+var (
+	movePoll = time.Second
+	// moveLostFor is how long the other computer may not answer while the
+	// session starts there before the move is given up as unknown.
+	moveLostFor = 3 * time.Minute
+)
 
 // moveErr is why a move stopped, and what the page does about it: "update"
 // (an older Caprock on one side), "wait" (in a turn), "missing" (the
@@ -570,7 +572,7 @@ func (s *Server) awaitArrival(ctx context.Context, in moveArriving, id, to strin
 			}
 			return MoveArrived{}, errors.New("the session started, but its id did not arrive")
 		case moveFailed:
-			return MoveArrived{}, &moveErr{state: "error", msg: fmt.Sprintf("It did not start on %s: %s", to, strings.TrimSpace(p.Error))}
+			return MoveArrived{}, &moveErr{state: "error", msg: fmt.Sprintf("It did not start on %s: %s. The session is still where it was.", to, strings.TrimRight(strings.TrimSpace(p.Error), "."))}
 		}
 		sleepCtx(ctx, movePoll)
 		p, err = in.progress(ctx, id)

@@ -91,7 +91,12 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    ([ADR-113](.ai/08-decisions.md)); and, the same way, the files and
    folders the user drops onto a session running on that computer, into
    that session's folder there — only what was dropped, only on the drop
-   (issue #1346).
+   (issue #1346); and, the same way, only when the user presses *Move* for one session, after the
+   screen says what goes: that session's conversation, the commits of its
+   branch the other computer lacks and its uncommitted changes, to the
+   computer the user picked or back from it — never files git ignores,
+   another session or anything outside that checkout
+   ([ADR-137](.ai/08-decisions.md)).
    And to that same linked computer only, through that link as end-to-end
    ciphertext, only on the user's tick in a join key's plan or a click on
    that computer's page (off unless ticked; *Set it up like this computer*
