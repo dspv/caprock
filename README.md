@@ -4,12 +4,13 @@
 
 ### All your coding agents in one window.
 
-Run them side by side, see which one is waiting for you, and answer from the app or your phone.
-Use your other computers from the same window, and hand work from one session to another.
-Sessions you start in your own terminal show up too.
+Caprock is a free, open-source desktop app (a GUI) for macOS, Windows and Linux. It runs **Claude Code, Codex,
+OpenCode, Gemini CLI, Cursor** and [other agents](docs/agents.md) side by side, each in its own git worktree if you want.
+It shows which agent is waiting for you, keeps your past sessions and lets you search them, and shows what each project
+and pull request cost, estimated at API list prices.
 
-Works with **Claude Code, Codex, OpenCode, Gemini CLI, Cursor** and [more](docs/agents.md).
-Free and open source, for macOS, Windows and Linux. No Caprock account and no telemetry.
+Answer from the app or your phone, use your other computers from the same window, and hand work from one session to
+another. Sessions you start in your own terminal show up too. No Caprock account and no telemetry.
 
 [![release](https://img.shields.io/github/v/release/dspv/caprock?color=6ea8fe)](https://github.com/dspv/caprock/releases)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -60,7 +61,7 @@ Open Caprock. Your past sessions are already there.
 ## Run your agents side by side
 
 Each agent gets its own terminal tab. Split the screen, or give each agent its own git worktree.
-Sessions you start in your own terminal show up too.
+Sessions you start in your own terminal show up too. [How to run several agents in parallel](docs/run-agents-in-parallel.md)
 
 Have a work and a personal account? Use both, and pick one for each new session.
 
@@ -159,7 +160,7 @@ Costs are estimates at API list prices, not a bill. [How costs are counted](docs
 
 ## More you can do
 
-- **[Find any past answer](docs/overview.md#and-the-rest).** Search what your agents wrote, even after Claude Code's 30-day cleanup deletes the transcript.
+- **[Search old sessions](docs/search-old-sessions.md).** Find what your agents wrote, even after Claude Code's 30-day cleanup deletes the transcript.
 - **[Let agents look things up](docs/command-line.md#ask-caprock-from-your-agents).** They can read past sessions, costs and CI through MCP.
 - **[Let someone watch a session](docs/share-live.md).** Send a link. They watch in a browser, read-only, with no install or account.
 - **[Talk to agents from Telegram](docs/telegram.md).** Get a message when Claude Code needs you, and reply to it.
@@ -185,10 +186,12 @@ Do not share it. [What is stored](docs/overview.md#what-it-is)
 
 ## For teams
 
-[Caprock Teams](https://caprock.dev/?ref=gh-team) shows what each merged pull request cost, across every agent
-and every way the company pays: API keys, seats, Bedrock or Vertex.
-It adds up the computers where Caprock is installed, on a server your team runs. Prompts and code stay on the laptops.
-Costs are estimates at API list prices, not a bill. Free for up to 5 developers.
+[Caprock Teams](https://caprock.dev/?ref=gh-team) is a self-hosted dashboard for a team's coding agents: estimated cost
+per repository and per merged pull request, on a server your team runs. Free for up to 5 developers.
+
+It adds up Claude Code, Codex, OpenCode and the other agents Caprock reads, on every computer that joins, however the
+company pays: API keys, seats, Bedrock or Vertex. Prompts and code stay on the laptops.
+Costs are estimates at API list prices, not a bill.
 
 If you have a question about your team's agents, write to me, Caprock's developer, at
 [hi@caprock.dev](mailto:hi@caprock.dev?subject=Caprock%20readme%20question)
@@ -1381,6 +1384,7 @@ own repo and deploys to caprock.dev.
 
 ## Docs
 
+- **How do I:** [run several coding agents in parallel](docs/run-agents-in-parallel.md) · [search old Claude Code and Codex sessions](docs/search-old-sessions.md)
 - **Use it:** [the app](docs/app.md) · [install and update](docs/install.md) · [phone](docs/phone.md) · [command line](docs/command-line.md) · [all features](docs/overview.md)
 - **Build on it:** [API and MCP](docs/building-on-caprock.md) · [architecture](.ai/00-index.md) · [contributing](CONTRIBUTING.md) · [for AI agents](CLAUDE.md)
 - **Project:** [website](https://caprock.dev) · [changelog](CHANGELOG.md) · [releases](docs/RELEASING.md) · [security](SECURITY.md) · [code of conduct](CODE_OF_CONDUCT.md)
