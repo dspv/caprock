@@ -182,6 +182,9 @@ type Daemon struct {
 	// handoffMemo keeps each handed session's first edit, so the status
 	// refresh reads only the sessions that could have one now (store.HandoffEffect).
 	handoffMemo store.HandoffMemo
+	// movedNotes is what a session moved here from another computer is told
+	// at its start, by session id (movesession.go).
+	movedNotes sync.Map
 	// subSpend keeps the Subscriptions answer's week of spend (subspend.go).
 	subSpend subSpendCache
 	// planShareC keeps GET /v1/plan-share's rates (planshare.go).
@@ -932,6 +935,8 @@ func (d *Daemon) run(ctx context.Context) error {
 	defer d.devShare.Close()
 	d.liveShare = d.newLiveShare()
 	defer d.liveShare.Close()
+	// What a move cut short by the last stop left (ADR-137).
+	api.ClearMoves(d.opt.DataDir)
 	d.api = api.New(api.Deps{
 		Store: d.store, Bus: d.bus, Table: d.table, Log: d.log, Hook: hh, CursorHook: ch, BrainHook: &brainHook{d: d, token: rt.Token}, CursorHooks: d.cursorHooks, Version: d.opt.Version, KeepParts: true, Reporter: d, Alerts: d, Morning: d, PhoneLink: d, Telegram: d.tg,
 		Status: d.status, InstallHooks: d.installHooks, BypassAccepted: bypassAccepted, AcceptBypass: acceptBypass, ReadRetention: readRetention, KeepTranscripts: keepTranscripts, Storage: d.storageReport, StoragePack: func(ctx context.Context) any { return d.packReport(ctx) }, StartPack: d.startPackAPI, WindowStop: d.windowStopStatus,

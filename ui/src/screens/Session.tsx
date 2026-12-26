@@ -25,6 +25,7 @@ import { useSessionPlan } from '@/components/AccountPlan'
 import { ContinueSession } from '@/components/ContinueSession'
 import { PermissionModeChip } from '@/components/PermissionModeChip'
 import { RecentPRs, RepoButtons } from '@/components/RepoLinks'
+import { MovedTo } from '@/components/MoveSheet'
 import { RelayChain, RelayMenu } from '@/components/RelayDialog'
 import { OpenInTerminal } from '@/components/OpenInTerminal'
 import { DiffFiles } from '@/components/DiffFiles'
@@ -343,6 +344,7 @@ export function SessionScreen({ id, tab, at }: { id: string; tab?: string; at?: 
         </span>
       </div>
       <RelayChain from={s.relayed_from} to={s.relayed_to} />
+      <MovedTo s={s} />
       {(!detail.stale || (s.prs?.length ?? 0) > 0) && <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
         {!detail.stale && <span className="min-w-0 wrap-anywhere">
           <span className="text-fg">{s.activity.phrase}</span>

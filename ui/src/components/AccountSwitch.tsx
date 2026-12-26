@@ -19,16 +19,18 @@ import { announceContinued } from '@/lib/continueOn'
 import { backgroundCounts } from '@/lib/cockpit'
 import type { PlanRow } from '@/lib/planRows'
 import { hasSubscriptions } from '@/lib/subscriptions'
+import { useMachines } from '@/lib/machines'
+import { movable, moveLabel, moveMachines, openMove } from '@/lib/moveSession'
 import { RelayDialog } from './RelayDialog'
 import { useSubscriptionList } from './SubscriptionPicker'
 import { SubDot, useSubColorsOf } from './SubColor'
 import { subColorOf } from '@/lib/subcolor'
 import type { SpawnAgent } from './AgentPicker'
 import { AgentGlyph } from './AgentMarks'
-import { ChevronIcon } from './AppIcons'
+import { ChevronIcon, ForwardIcon } from './AppIcons'
 import { useAnchoredMenu } from '@/lib/useAnchoredMenu'
 
-type Who = Pick<SessionSummary, 'agent' | 'subscription' | 'cwd' | 'owned' | 'status' | 'activity' | 'background_work' | 'context'>
+type Who = Pick<SessionSummary, 'agent' | 'kind' | 'subscription' | 'cwd' | 'owned' | 'status' | 'activity' | 'background_work' | 'context'>
 
 /** This view may start a session for `s`: the computer itself, and a folder to start in. */
 function canStart(s: Who): boolean {
@@ -52,6 +54,8 @@ export interface AccountMove {
   /** Plan limits: which rows offer Continue here, and its pick. */
   offers: (r: PlanRow) => boolean
   startRow: (r: PlanRow) => void
+  /** The header menu's last item: this session on another computer (ADR-137), when it can go to one. */
+  computer?: { label: string; open: () => void }
 }
 
 export function useAccountMove(sessionId: string, s: Who, all: readonly Subscription[], busy: boolean): AccountMove {
@@ -62,6 +66,8 @@ export function useAccountMove(sessionId: string, s: Who, all: readonly Subscrip
     else setRelayTo(sub)
   }
   const can = canStart(s)
+  const machines = useMachines().data
+  const toComputer = movable(s) ? moveLabel(moveMachines(machines), '') : ''
   const find = (r: PlanRow) => all.find((x) => x.agent === r.agent && x.id === r.id)
   return {
     busy,
@@ -70,6 +76,7 @@ export function useAccountMove(sessionId: string, s: Who, all: readonly Subscrip
     confirm: ask ? <MoveConfirm key={`${ask.from}|${ask.sub.id}`} sessionId={sessionId} s={s} sub={ask.sub} busy={busy} onDone={() => setAsk(null)} /> : null,
     dialog: relayTo ? <RelayDialog sessionID={sessionId} agent={(relayTo.agent || 'claude') as SpawnAgent} subscription={relayTo} onClose={() => setRelayTo(null)} /> : null,
     offers: (r) => offersContinue(r, s.agent, can) && !!find(r),
+    computer: toComputer ? { label: toComputer, open: () => openMove({ session: sessionId, from: '', title: '' }) } : undefined,
     startRow: (r) => { const sub = find(r); if (sub) choose(sub, r.key) },
   }
 }
@@ -204,6 +211,13 @@ export function HeroAccount({ s, move }: { s: Who; move: AccountMove }) {
               </button>
             )
           })}
+          {move.computer && (
+            <button type="button" role="menuitem" data-go="computer" onClick={() => { close(false); move.computer?.open() }}
+              className="mt-1 flex min-w-0 items-center gap-2.5 rounded-[5px] border-t border-[var(--app-hairline)] px-2 py-1 text-left text-fg outline-none hover:bg-[var(--app-row-hover)] focus-visible:bg-[var(--app-row-hover)] focus-visible:ring-1 focus-visible:ring-[var(--color-accent)]">
+              <span aria-hidden className="flex w-[14px] shrink-0 justify-center"><ForwardIcon size={13} /></span>
+              <span className="min-w-0 flex-1 truncate">{move.computer.label}</span>
+            </button>
+          )}
         </div>,
         document.body,
       )}

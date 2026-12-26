@@ -765,6 +765,10 @@ type Server struct {
 	// session's folder here, by drop id (drop.go, issue #1346).
 	dropMu sync.Mutex
 	drops  map[string]*dropJob
+	// movesOut and movesIn are the sessions leaving and arriving here, by
+	// move id; moving the moves this daemon runs (movesession.go, ADR-137).
+	movesOut, movesIn moveJobs
+	moving            sync.Map
 	// joinSetups are the setups this computer drives on computers that
 	// joined with a key made here, by computer id; joinHere is the one
 	// another computer drives here, as it last said (joinsetup.go).
@@ -1046,6 +1050,21 @@ func New(d Deps) *Server {
 	// Files and folders dropped on one of that computer's sessions, sent
 	// there in parts (dropsend.go, issue #1346); loopback only, in the handler.
 	m.HandleFunc("POST /v1/m/{id}/drop", s.handleMachineDrop)
+	// A session continued on another computer (ADR-137): what the user
+	// clicks, loopback only, and the two ends a linked computer asks.
+	m.HandleFunc("POST /v1/moves/check", s.handleMoveCheck)
+	m.HandleFunc("POST /v1/moves", s.handleMove)
+	m.HandleFunc("POST /v1/move/state", s.handleMoveState)
+	m.HandleFunc("POST /v1/move/pack", s.handleMovePack)
+	m.HandleFunc("POST /v1/move/pack/{id}/part", s.handleMovePackPart)
+	m.HandleFunc("POST /v1/move/pack/{id}/finished", s.handleMovePackFinished)
+	m.HandleFunc("DELETE /v1/move/pack/{id}", s.handleMovePackDrop)
+	m.HandleFunc("POST /v1/move/look", s.handleMoveLook)
+	m.HandleFunc("POST /v1/move/in", s.handleMoveIn)
+	m.HandleFunc("POST /v1/move/in/{id}/part", s.handleMoveInPart)
+	m.HandleFunc("POST /v1/move/in/{id}/start", s.handleMoveInStart)
+	m.HandleFunc("GET /v1/move/in/{id}", s.handleMoveInState)
+	m.HandleFunc("DELETE /v1/move/in/{id}", s.handleMoveInDrop)
 	// Join keys (ADR-108, join.go): loopback only, in the handlers, and on
 	// no device's allowlist.
 	m.HandleFunc("POST /v1/machines/join-key", s.handleNewJoinKey)
@@ -1577,6 +1596,8 @@ type SessionSummary struct {
 	// 2026-12-02): the limit strip's warning, Move now and Wait. Absent when
 	// none.
 	PendingMove *PendingMove `json:"pending_move,omitempty"`
+	// MovedTo is the computer an ended session went on on (ADR-137).
+	MovedTo *store.SessionMove `json:"moved_to,omitempty"`
 	// OpenTerminal is how this session can be opened in the user's own
 	// terminal application, filled wherever Resume is. Absent for an agent
 	// that cannot reopen a session by id, and when the daemon cannot open
@@ -1773,6 +1794,13 @@ func (s *Server) summarizeAt(ctx context.Context, sess store.Session, rec *recen
 	if sess.Status == store.StatusEnded || sum.Detached {
 		sum.Resume = s.resumeInfo(ctx, sess)
 		sum.OpenTerminal = s.openTerminalInfo(sess)
+	}
+	if sess.Status == store.StatusEnded {
+		if mv, ok, err := store.GetSessionMove(ctx, q, sess.SessionID); err != nil {
+			return SessionSummary{}, nil, err
+		} else if ok {
+			sum.MovedTo = &mv
+		}
 	}
 	sum.ModelDisplay = s.modelDisplay(sess.Model)
 	sum.LiveSubagents = opt.LiveSubagents

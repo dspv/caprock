@@ -103,6 +103,13 @@ listed below.
 - **Files you drop onto a session on another computer** of yours go to
   that computer only, through your end-to-end encrypted link, into that
   session's folder: only what you dropped, only when you drop it.
+- **A session you continue on another computer** of yours goes there, or
+  comes back from it, only when you press *Move* for that session, after the
+  screen says what goes: its conversation, the commits of its branch that
+  computer does not have, and its uncommitted changes, through your
+  end-to-end encrypted link. Files git ignores, `.env` among them, stay.
+  Caprock removes the packed copy on both computers when the move ends
+  ([ADR-137](.ai/08-decisions.md)).
 - **Your terminal and cloud CLI profiles, to another computer of yours**,
   only when you tick *Terminal like this one* or *Cloud CLI profiles* in a
   join key's plan or press **Bring** on that computer's page — never by

@@ -24,6 +24,7 @@ import { useApi } from '@/lib/useApi'
 import { agentName } from './Projects'
 import { ChatView } from './ChatView'
 import { AgentGlyph } from './AgentMarks'
+import { MovedTo } from './MoveSheet'
 import { StatusDot } from './ProjectRow'
 import { CloseIcon, ExternalIcon, EyeOffIcon, MoreIcon } from './AppIcons'
 import { MenuBox, MenuItem, type MenuAt } from './RowMenu'
@@ -146,7 +147,7 @@ export function ObservePane({ sessionId, session: listed, title: fallbackTitle, 
       </div>
       <ChatView key={sessionId} sessionId={sessionId} canType={false} ended={why === 'ended'} className="min-h-0 flex-1" />
       <div data-observe-terminal className="shrink-0 border-t border-[var(--app-hairline)] bg-[var(--app-chrome-bg)] px-4 py-3">
-        <p className="text-[13px] leading-snug text-fg">{HEADLINE[why]}</p>
+        {s?.moved_to && why === 'ended' ? <MovedTo s={s} /> : <p className="text-[13px] leading-snug text-fg">{HEADLINE[why]}</p>}
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
           {canControl && resume?.ok && (
             <button

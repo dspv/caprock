@@ -80,6 +80,7 @@ import { CloseIcon, EyeIcon, EyeOffIcon, FileIcon, FolderIcon, GlobeIcon, MoreIc
 import { RenameField } from './InlineRename'
 import { renamable } from '@/lib/sessionNames'
 import { LiveShareMenuItem } from './LiveShare'
+import { MoveMenuItem } from './MoveSheet'
 import { sessionAbout } from '@/lib/sidebar'
 import { MenuBox, MenuItem, type MenuAt } from './RowMenu'
 import { StopConfirm, stopLabel, type StopWhat } from './StopConfirm'
@@ -692,6 +693,8 @@ export function SessionList({ items, visible = items, orderId, ariaLabel, active
             <MenuItem icon={<PencilIcon size={14} />} label="Rename…" onClick={() => { setRowMenu(null); setRenaming(rename.id) }} />
           )}
           {sid && l?.file === undefined && !l?.isShell && <LiveShareMenuItem session={{ id: sid, title: l?.title ?? tab.title }} onPick={() => setRowMenu(null)} />}
+          {l?.session && l.file === undefined && !l.isShell && <MoveMenuItem session={l.session} title={l.title} onPick={() => setRowMenu(null)} />}
+          {l?.remote && l.machineId && <MoveMenuItem session={l.remote} from={l.machineId} title={l.title} onPick={() => setRowMenu(null)} />}
           {onCloseTab && <MenuItem icon={<CloseIcon size={14} />} label={closeWord(l?.file !== undefined, !!l?.isShell)} hint={keys('⌘W')} onClick={() => { setRowMenu(null); onCloseTab(tab.id) }} />}
           {onCloseTab && hideable && (
             <MenuItem icon={<EyeOffIcon size={14} />} label="Close tab and hide from the list" onClick={() => { setRowMenu(null); onCloseTab(tab.id); onHideSession!(sid!, true) }} />
@@ -707,6 +710,7 @@ export function SessionList({ items, visible = items, orderId, ariaLabel, active
         <MenuItem icon={<PlusIcon size={14} />} label={x.session.owned ? 'Open as a tab' : 'Open in a tab, read-only'} onClick={() => { setRowMenu(null); onOpenLive?.(x.session, it.projectId) }} />
         {renamable(x.session, x.isShell) && <MenuItem icon={<PencilIcon size={14} />} label="Rename…" onClick={() => { setRowMenu(null); setRenaming(x.session.session_id) }} />}
         {!x.isShell && <LiveShareMenuItem session={{ id: x.session.session_id, title: x.title }} onPick={() => setRowMenu(null)} />}
+        {!x.isShell && <MoveMenuItem session={x.session} title={x.title} onPick={() => setRowMenu(null)} />}
         {onHideSession &&<MenuItem icon={<EyeOffIcon size={14} />} label="Hide from the list" onClick={() => { setRowMenu(null); onHideSession(x.session.session_id, true) }} />}
         {canStop && <MenuItem icon={<StopIcon size={14} />} label={stopLabel('session')} tone="danger" onClick={() => { setRowMenu(null); setStopping({ sessionId: x.session.session_id, what: 'session' }) }} />}
       </MenuBox>

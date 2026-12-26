@@ -1,0 +1,3 @@
+-- callers: store.GetSessionMove
+SELECT machine, name, remote_session, at FROM session_moves WHERE session_id = ?
+    SEARCH session_moves USING INDEX sqlite_autoindex_session_moves_1 (session_id=?)

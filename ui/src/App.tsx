@@ -29,6 +29,8 @@ import { LanOnlyNotice } from '@/components/LanOnlyNotice'
 import { ComputerAsks } from '@/components/ComputerAsks'
 import { HandOverAsks } from '@/components/HandOverAsks'
 import { LiveShareHost } from '@/components/LiveShare'
+import { MoveHost } from '@/components/MoveSheet'
+import { machineSessionRoute } from '@/lib/machines'
 import { useNarrowScreen } from '@/lib/phone'
 import { BrainCaptureHost } from '@/components/BrainCapture'
 import { ScreenShown } from '@/lib/refresh'
@@ -122,6 +124,7 @@ export default function App() {
       {/* A session asking to hand another a task on the user's behalf (ADR-127). */}
       <HandOverAsks />
       <LiveShareHost />
+      <MoveHost onMoved={(r) => { location.hash = r.machine ? machineSessionRoute(r.machine, r.session_id) : `#/session/${encodeURIComponent(r.session_id)}` }} />
     </>
   )
 }

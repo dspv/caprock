@@ -556,6 +556,53 @@ path here. A folder keeps its structure; links inside it are left out.
 - **Paste and Attach** (⌘V, the chat's paperclip) still take one file of up
   to 10 MB, kept in Caprock's own folder on that computer.
 
+### Continue a session on another computer
+
+Started on the laptop, finished on the server: right-click a Claude Code
+session in the sidebar → **Continue on <name>…**, or open the account name
+beside its title. A window says what goes and what stays; **Move** does it.
+To bring one back, right-click it under that computer → **Continue on this
+computer…**.
+
+**What goes:**
+
+- the conversation, with its full history: the agent remembers everything;
+- the branch it is on, with the commits that computer does not have, pushed
+  or not;
+- what is not committed yet: changed, staged and new files, as they were.
+
+**What stays:**
+
+- files git ignores: `.env`, installed packages, build output. What the
+  other computer's own copy lists in `.worktreeinclude` is copied from there,
+  and the project's setup command runs, as for any new worktree. The agent is
+  told what did not come;
+- edits in files you told git to take as unchanged (`--assume-unchanged`,
+  `--skip-worktree`): the window counts them;
+- the original: its files, branch and conversation are left as they are. If
+  Caprock started the session, it ends once the new one runs; otherwise it
+  stays open and you close it.
+
+**Where it lands:** a new worktree of the same repository there, never the
+folder you have open. If that branch is already open there, or has commits of
+its own, the session works on `caprock/moved-<branch>` instead and the window
+says so. If the repository is not on that computer, the window offers to clone
+it first.
+
+**When it cannot:** in the middle of a turn or while subagents work, it waits
+and tries again by itself. During a merge or a rebase, with changes inside a
+submodule, with Git LFS files not pushed, or when the other computer lacks more
+than 100 MB of commits and changes, it says so and nothing is moved. A folder without git does not move. If
+anything fails on the way, the session here keeps running. A project's setup
+command can make the start take minutes: close the window, it goes on by
+itself. If the other computer stops answering just then, the window says to
+look there first, and the session here is left alone.
+
+**What travels** goes through the same end-to-end encrypted link as the
+session's terminal, between your own two computers. What was spent before the
+move stays counted where it was spent. Both computers need a Caprock that can
+do this; the window says which one to update.
+
 ## Over SSH (a VPS, a Mac mini with no screen)
 
 Everything above has a terminal form. On the computer that runs agents:
@@ -768,6 +815,8 @@ faster, frees anything, or that a link is instant.
 
 ## What it does not do yet
 
+- Continue on another computer moves Claude Code sessions only, one at a
+  time, and only in a git repository.
 - New copies (worktrees), GitHub issues and attempts from the laptop's sheet:
   set those up on the other computer.
 - A phone paired with the laptop does not see or answer the other computer's

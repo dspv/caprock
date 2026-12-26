@@ -230,6 +230,41 @@ func addWorktree(ctx context.Context, repoDir string, spec WorktreeSpec) (Worktr
 	return Worktree{Path: dir, Branch: branch, Tracks: remote}, nil
 }
 
+// AddWorktreeOn checks an existing branch out in a new worktree under
+// repoDir's repository, at the first free name after the branch's, and answers
+// its folder. For work moved here from another computer (ADR-137): nothing is
+// copied into it and no branch is made or moved.
+func AddWorktreeOn(ctx context.Context, repoDir, branch string) (string, error) {
+	top, err := gitOut(ctx, repoDir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return "", fmt.Errorf("%s is not a git repository", repoDir)
+	}
+	repo := sameDirAs(repoDir, strings.TrimSpace(top))
+	ensureExcluded(ctx, repo)
+	base := filepath.Join(repo, WorktreeDir, WorktreeName(branch))
+	dir := base
+	for i := 2; ; i++ {
+		if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		if i > 999 {
+			return "", fmt.Errorf("%s and every name after it are taken", base)
+		}
+		dir = fmt.Sprintf("%s-%d", base, i)
+	}
+	if _, err := gitOut(ctx, repo, "worktree", "add", dir, branch); err != nil {
+		// A checkout that failed half-way leaves its folder registered.
+		_, _ = gitOut(context.WithoutCancel(ctx), repo, "worktree", "remove", "--force", dir)
+		return "", err
+	}
+	return dir, nil
+}
+
+// BranchWorktree is the checkout that has branch checked out, "" when none.
+func BranchWorktree(ctx context.Context, repoDir, branch string) (string, error) {
+	return worktreeFor(ctx, repoDir, branch)
+}
+
 // WorktreeDir is where Caprock puts the worktrees it makes, under the
 // repository root (store.WorktreeDir; the resolver strips it by name).
 const WorktreeDir = ".caprock-worktrees"

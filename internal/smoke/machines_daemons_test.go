@@ -21,15 +21,24 @@ import (
 	"github.com/coder/websocket"
 )
 
-// ADR-067 Phase 1 PR2 end to end: two real daemons, each in its own home and
-// data directory on its own port, and a relay in this test on loopback
-// (relaysrv — never the hosted one). The controller pairs with a link the
-// target printed for a computer; the target's owner allows it from the
-// command line, as over SSH; the controller starts the fake claude on the
-// target through its own /v1/m/{id}/… proxy, types into it and reads the
-// echo; then the target revokes it, the open terminal closes with 1008 and
-// the proxy answers revoked.
-func TestTwoDaemonsOneControlsTheOther(t *testing.T) {
+// linkedPair is two real daemons, each in its own home and data directory on
+// its own port, linked through a relay in this test: the controller paired
+// with the target as a computer, and allowed there.
+type linkedPair struct {
+	relay                      *testRelay
+	caprock                    string
+	target, controller         *proc
+	tHome, tData, cHome, cData string
+	tBase, cBase               string
+	tEnv, cEnv                 []string
+	proj                       string // a folder in the target's home
+	st                         machineStatus
+	name                       string // the controller's name on the target
+	proxy                      string
+}
+
+func linkTwoDaemons(t *testing.T) linkedPair {
+	t.Helper()
 	root := t.TempDir()
 	if r, err := filepath.EvalSymlinks(root); err == nil {
 		root = r // macOS: /var is /private/var, and spawns are checked against the real home
@@ -38,7 +47,10 @@ func TestTwoDaemonsOneControlsTheOther(t *testing.T) {
 	tHome, tData := filepath.Join(root, "target-home"), filepath.Join(root, "target-data")
 	cHome, cData := filepath.Join(root, "controller-home"), filepath.Join(root, "controller-data")
 	proj := filepath.Join(tHome, "proj")
-	for _, d := range []string{bin, tHome, tData, cHome, cData, proj} {
+	// Claude Code's folder of conversations is there before the daemons look:
+	// one made later is found only on their half-minute rescan.
+	talks := func(home string) string { return filepath.Join(home, ".claude", "projects") }
+	for _, d := range []string{bin, tHome, tData, cHome, cData, proj, talks(tHome), talks(cHome)} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -123,6 +135,22 @@ func TestTwoDaemonsOneControlsTheOther(t *testing.T) {
 	if code := callJSON(t, "GET", cBase+"/v1/machines?check=1", "", &list); code != 200 || len(list.Machines) != 1 || list.Machines[0].Status != "online" || list.Machines[0].Role != "controller" {
 		t.Fatalf("after allow: %d %+v", code, list)
 	}
+	return linkedPair{relay: relay, caprock: caprock, target: target, controller: controller, tHome: tHome, tData: tData, cHome: cHome, cData: cData,
+		tBase: tBase, cBase: cBase, tEnv: tEnv, cEnv: cEnv, proj: proj, st: st, name: name, proxy: proxy}
+}
+
+// ADR-067 Phase 1 PR2 end to end: two real daemons, each in its own home and
+// data directory on its own port, and a relay in this test on loopback
+// (relaysrv — never the hosted one). The controller pairs with a link the
+// target printed for a computer; the target's owner allows it from the
+// command line, as over SSH; the controller starts the fake claude on the
+// target through its own /v1/m/{id}/… proxy, types into it and reads the
+// echo; then the target revokes it, the open terminal closes with 1008 and
+// the proxy answers revoked.
+func TestTwoDaemonsOneControlsTheOther(t *testing.T) {
+	l := linkTwoDaemons(t)
+	relay, caprock, target, controller, proj, st, name, proxy := l.relay, l.caprock, l.target, l.controller, l.proj, l.st, l.name, l.proxy
+	tBase, cBase, tData, cData, tEnv := l.tBase, l.cBase, l.tData, l.cData, l.tEnv
 
 	// Send secrets (ADR-107): a key set on the controller lands in the
 	// target's store through the channel, and nowhere else on either side.

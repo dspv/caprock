@@ -68,7 +68,7 @@ func (d *Daemon) handoff(ctx context.Context, p hookd.Payload) []byte {
 	}
 	// The other live sessions in this checkout, on any subscription, and
 	// what they left for this one (ADR-123).
-	body = joinContext(body, d.neighbourStart(ctx, p))
+	body = joinContext(d.takeMovedNote(p.SessionID), joinContext(body, d.neighbourStart(ctx, p)))
 	if body == "" {
 		return nil
 	}

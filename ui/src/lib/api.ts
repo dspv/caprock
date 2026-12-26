@@ -106,6 +106,8 @@ export interface Session {
   /** Set while the session's last call was refused at its plan's usage
    *  limit, null once a reply came after it (migration 0078, ADR-090). */
   limit_hit?: LimitHit | null
+  /** Where an ended session went on (ADR-137): the computer ('' when this one cannot open it), its name, the session there. */
+  moved_to?: { machine: string; name: string; session_id: string; at: number }
   /** The API error that ended its last turn after Claude Code's own retries,
    *  and what Caprock did about it (migration 0095, ADR-105); null when
    *  there is neither. */

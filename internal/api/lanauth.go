@@ -788,6 +788,21 @@ var computerRoutes = map[string]bool{
 	"POST /v1/drop/{id}/chunk": true,
 	"POST /v1/drop/{id}/done":  true,
 	"DELETE /v1/drop/{id}":     true,
+	// A session the owner continues on another of their computers (ADR-137):
+	// the end it leaves, read and packed, and the end it arrives at, started
+	// here in a new worktree of a project this computer already has. The
+	// owner's computers only: a phone cannot.
+	"POST /v1/move/state":              true,
+	"POST /v1/move/pack":               true,
+	"POST /v1/move/pack/{id}/part":     true,
+	"POST /v1/move/pack/{id}/finished": true,
+	"DELETE /v1/move/pack/{id}":        true,
+	"POST /v1/move/look":               true,
+	"POST /v1/move/in":                 true,
+	"POST /v1/move/in/{id}/part":       true,
+	"POST /v1/move/in/{id}/start":      true,
+	"GET /v1/move/in/{id}":             true,
+	"DELETE /v1/move/in/{id}":          true,
 	// How the setup a join key's plan runs here stands, from the computer
 	// that made the key and drives it (ADR-108 amended 2026-12-10): kept for
 	// `caprock join` here to print, nothing run.

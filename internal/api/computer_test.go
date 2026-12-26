@@ -46,6 +46,9 @@ var computerMayAlso = map[string]bool{
 	"PUT /v1/computer/name": true,
 	// Files and folders dropped on a session here from the owner's other computer (issue #1346).
 	"POST /v1/drop": true, "POST /v1/drop/{id}/chunk": true, "POST /v1/drop/{id}/done": true, "DELETE /v1/drop/{id}": true,
+	// A session continued on another of the owner's computers, both ends (ADR-137).
+	"POST /v1/move/state": true, "POST /v1/move/pack": true, "POST /v1/move/pack/{id}/part": true, "POST /v1/move/pack/{id}/finished": true, "DELETE /v1/move/pack/{id}": true,
+	"POST /v1/move/look": true, "POST /v1/move/in": true, "POST /v1/move/in/{id}/part": true, "POST /v1/move/in/{id}/start": true, "GET /v1/move/in/{id}": true, "DELETE /v1/move/in/{id}": true,
 	// A join key's setup, as the computer that drives it says (ADR-108, 2026-12-10).
 	"POST /v1/setup/progress": true,
 	// One 2nd Brain across the owner's computers: the home's round (ADR-118).
@@ -58,6 +61,7 @@ var computerMayAlso = map[string]bool{
 // What stays the machine's own whatever the device (ADR-067): named, so a
 // widening of computerRoutes over one of these fails here by name.
 var neverAComputer = []string{
+	"POST /v1/moves", "POST /v1/moves/check",
 	"PUT /v1/settings", "POST /v1/pair/code", "DELETE /v1/pair/code", "DELETE /v1/pair/devices/{id}",
 	"PUT /v1/pair/devices/{id}/role", "POST /v1/pair/devices/{id}/allow", "POST /v1/pair/lan", "POST /v1/pair/remote",
 	"GET /v1/pair/state", "POST /v1/footprint/orphans/stop", "POST /v1/resources/reap", "POST /v1/system/memory/end-idle", "POST /v1/system/memory/restart", "POST /v1/shutdown",

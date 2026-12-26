@@ -128,6 +128,10 @@ type SpawnRequest struct {
 	// MarkBrainAutomation, written in the spawn's transaction). Nothing else
 	// in Caprock changes for it.
 	Automation bool `json:"automation,omitempty"`
+	// SetUp is the checkout a worktree was just made from, when Cwd is in one
+	// Spawn did not make itself: readied as Spawn's own is (ADR-050), its
+	// .worktreeinclude files copied and the project's setup command run.
+	SetUp *FreshWorktree `json:"-"`
 	// Name is the session's name, the one Rename sets (sessions.name),
 	// written in the spawn's transaction so the session never shows without
 	// it. The API has made it one line already; "" leaves it unnamed.
@@ -135,6 +139,13 @@ type SpawnRequest struct {
 	Args []string `json:"args,omitempty"` // extra args
 	Cols int      `json:"cols,omitempty"`
 	Rows int      `json:"rows,omitempty"`
+}
+
+// FreshWorktree is a worktree made outside Spawn: its folder, and the
+// checkout it was made from.
+type FreshWorktree struct {
+	Dir  string
+	From string
 }
 
 // Agent is a live owned session.
@@ -726,6 +737,9 @@ func (m *Manager) Spawn(ctx context.Context, req SpawnRequest) (*Agent, error) {
 		if wt.Fresh {
 			setup = m.prepareWorktree(ctx, req.Cwd, wt)
 		}
+	}
+	if req.SetUp != nil {
+		setup = m.prepareWorktree(ctx, req.SetUp.From, madeWorktree{Dir: req.SetUp.Dir, Repo: req.SetUp.From, Fresh: true})
 	}
 	agent := req.Agent
 	if agent == "" {

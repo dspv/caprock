@@ -266,7 +266,7 @@ var (
 // typed into a process that has ended or never drew anything.
 func (m *Manager) typeWhenReady(a *Agent, text string) {
 	// A fresh worktree's setup draws first; the agent is not there yet.
-	if !a.awaitSetup() || !m.waitQuiet(a) {
+	if !a.AwaitSetup() || !m.waitQuiet(a) {
 		return
 	}
 	body := strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\x1b\r")
