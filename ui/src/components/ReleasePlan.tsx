@@ -885,7 +885,7 @@ export function CockpitRelease({ sessionId, repoRoot, session }: { sessionId: st
   // it made it vanish after every release (owner, 2026-11-16).
   const empty = head.state === 'idle' && !entries.length
   return (
-    <section aria-label="Release" data-cockpit-release data-release-empty={empty ? '' : undefined} data-release-notes={head.state} className="grid gap-2">
+    <section aria-label="Release" data-cockpit-release data-checks-edge data-release-empty={empty ? '' : undefined} data-release-notes={head.state} className="grid gap-2">
       {label}
       <div data-release-plan={plan.name} className="grid min-w-0 gap-[10px]">
         <div data-release-group="head" className="grid min-w-0 gap-1.5">
@@ -893,7 +893,7 @@ export function CockpitRelease({ sessionId, repoRoot, session }: { sessionId: st
             : sealed ? <ReleasedHead fold={sealed} status={status} tag={status.last?.tag ?? sealed.text} repo={repoRoot ?? ''} title={head.title} ci={relCI}
               tagged={repo?.tags?.last && repo.tags.last.name === status.last?.tag ? repo.tags.last.at : undefined} kept={keptText ? `${keptText}, being read again` : undefined} />
             : <NotesHead head={head} />}
-          {head.state !== 'idle' && !sealed && <ReleaseStrip status={status} out={out} words={!outFold} cards={board?.cards} batch={batch} main={main} now={now}
+          {head.state !== 'idle' && !sealed && <ReleaseStrip status={status} out={out} words={!outFold} cards={board?.cards} batch={batch} main={main} now={now} beside
             href={wordsHref} kept={keptText ? `${keptText}, being read again` : undefined}
             action={words?.checks && main && mainFix.action ? <MainFixAction f={mainFix} now={Date.now()} /> : undefined}
             below={words?.checks && main && mainFix.below(Date.now()) ? <MainFixAction f={mainFix} now={Date.now()} place="below" /> : undefined} />}

@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { act, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetDeckAnswers, markReading, writeDeck } from '@/lib/deckCache'
+import { BESIDE_DELAY_MS } from './CheckSummary'
 import { FoldCtx } from './Cockpit'
 import { CockpitRelease, workRepoKey } from './ReleasePlan'
 
@@ -172,16 +173,17 @@ describe('the cockpit’s Release section', () => {
     expect(words.querySelector('[data-checks-lead]')).toHaveTextContent(/^master checks$/)
     expect(words.querySelector('[data-checks-count]')).toHaveTextContent(/^12\/17$/)
     expect(words.querySelector('.sr-only')).toHaveTextContent(/^master checks running · 12 of 17$/)
-    expect(words.getAttribute('title')).toMatch(/^master checks running · 12 of 17\n/)
-    expect(words.getAttribute('title')).toMatch(/Nothing read says whether a release is queued\.$/)
+    // No browser tooltip over the squares: the card below names them.
+    expect(words).not.toHaveAttribute('title')
+    expect(words.querySelectorAll('[title]')).toHaveLength(0)
     const squares = [...words.querySelectorAll('[data-check-square]')]
     expect(squares).toHaveLength(17)
     // In the jobs' own order, never sorted: the finished ones where they were.
     expect(squares.map((e) => e.getAttribute('data-check-square'))).toEqual([...Array(12).fill('pass'), ...Array(5).fill('running')])
     expect(squares[0]).toHaveClass('bg-ok', 'size-[7px]')
-    expect(squares[0]).toHaveAttribute('title', 'job 0 · passed')
+    expect(squares[0]).toHaveAttribute('data-check-name', 'job 0')
     expect(squares[12]).toHaveClass('bg-warn', 'release-step-pulse')
-    expect(squares[12]).toHaveAttribute('title', 'job 20 · running')
+    expect(squares[12]).toHaveAttribute('data-check-name', 'job 20')
     // One row, never wrapped: what does not fit is clipped, the count kept.
     expect(words.querySelector('[data-check-squares]')).toHaveClass('overflow-hidden', 'min-w-0')
     expect(words.querySelector('[data-check-squares]')).not.toHaveClass('flex-wrap')
@@ -204,13 +206,55 @@ describe('the cockpit’s Release section', () => {
     expect(words.querySelector('[data-checks-count]')).toHaveTextContent(/^4\/5$/)
     const squares = [...words.querySelectorAll('[data-check-square]')]
     expect(squares.map((e) => e.getAttribute('data-check-square'))).toEqual(['pass', 'fail', 'skipped', 'queued', 'norunner'])
-    expect(squares.map((e) => e.getAttribute('title'))).toEqual(['lint · passed', 'go (windows-latest) · failed', 'docs · skipped', 'e2e · queued', 'go (macos) · no runner'])
+    expect(squares.map((e) => e.getAttribute('data-check-name'))).toEqual(['lint', 'go (windows-latest)', 'docs', 'e2e', 'go (macos)'])
     expect(squares[1]).toHaveClass('bg-danger')
     // Skipped is green as passed; queued a grey frame; no machine grey stripes.
     expect(squares[2]).toHaveClass('bg-ok')
     expect(squares[3]).toHaveClass('border', 'border-border-strong')
     expect(squares[3]).not.toHaveClass('release-step-pulse')
     expect(squares[4]).toHaveClass('check-square-norunner')
+  })
+
+  // Owner, 2026-12-26 (translated): "hovering these squares I can't see the
+  // status at all, I want the little modal".
+  it('lists every check in the CI section’s card once the pointer rests on the squares, or on focus', () => {
+    writeDeck(`stats:${ROOT}`, stats([pr(1031, 'fix(cursor): no zero cost', 'merged', now - 600_000)], [{ number: 1031, stage: 'merged', spend: SPEND }], [rel('v0.190.0', 86_400_000, 23)]))
+    writeDeck(workRepoKey(ROOT), { ...repo('v0.190.0', 1), unreleased: { ref: 'origin/master', items: ['a'], count: 1, kinds: { Fixed: 1 } } })
+    const job = (id: number, name: string, status: string, conclusion?: string, more: object = {}) => ({ id, run_id: 1, name, status, conclusion, labels: [], steps: [], ...more })
+    writeDeck(`main:${ROOT}`, { connected: true, repo: 'acme/app', branch: 'master', ci: { repo: 'acme/app', head_sha: 'a1f2189d', branch: 'master', state: 'fail', runs: [{ id: 1, name: 'ci', status: 'completed', conclusion: 'failure', created_at: now - 590_000, jobs: [
+      job(1, 'lint', 'completed', 'success', { started_at: now - 580_000, completed_at: now - 520_000 }),
+      job(2, 'go (windows-latest)', 'completed', 'failure', { started_at: now - 580_000, completed_at: now - 400_000, steps: [{ number: 1, name: 'go test', status: 'completed', conclusion: 'failure' }] }),
+      job(3, 'e2e', 'queued'),
+    ] }], runner_ms: 0, by_os: [], at: now } })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      draw(false)
+      const words = document.querySelector('[data-release-stage-words]')!
+      const card = () => document.querySelector('[data-check-list]')
+      fireEvent.mouseEnter(words)
+      // Passing over it opens nothing.
+      expect(card()).toBeNull()
+      act(() => { vi.advanceTimersByTime(BESIDE_DELAY_MS) })
+      expect(card()).toHaveAttribute('data-beside')
+      expect(card()!.querySelector('[data-check-list-head]')).toHaveTextContent(/^master checks failed3 checks: 1 failed, 1 queued, 1 passed/)
+      expect(card()!.querySelector('[data-check-list-note]')).toHaveTextContent(/^Nothing has started v0\.190\.1: /)
+      // The failed first, with its system, state, time and the step it failed at.
+      const rows = [...card()!.querySelectorAll('li')]
+      expect(rows.map((r) => r.querySelector('[data-check-row]')!.getAttribute('data-tone'))).toEqual(['fail', 'queued', 'pass'])
+      expect(rows[0]).toHaveTextContent(/Windows.*failed.*3m.*failed at go test/)
+      // The check whose square is under the pointer is marked in the list.
+      const hot = () => [...card()!.querySelectorAll('[data-hot]')].map((e) => e.getAttribute('title'))
+      expect(hot()).toEqual([])
+      fireEvent.mouseOver(words.querySelectorAll('[data-check-square]')[2]!)
+      expect(hot()).toEqual(['e2e'])
+      fireEvent.mouseLeave(words)
+      expect(card()).toBeNull()
+      fireEvent.focus(words)
+      act(() => { vi.advanceTimersByTime(BESIDE_DELAY_MS) })
+      expect(card()).not.toBeNull()
+      fireEvent.blur(words)
+      expect(card()).toBeNull()
+    } finally { vi.useRealTimers() }
   })
 
   it('holds the running squares still under reduced motion', () => {
@@ -284,7 +328,7 @@ describe('the cockpit’s Release section', () => {
     expect(words.querySelector('.sr-only')).toHaveTextContent(/^#1080 checks running · 6 of 16$/)
     const squares = [...words.querySelectorAll('[data-check-square]')]
     expect(squares.map((e) => e.getAttribute('data-check-square'))).toEqual([...Array(6).fill('pass'), ...Array(10).fill('queued')])
-    expect(squares[6]).toHaveAttribute('title', 'check 6 · queued')
+    expect(squares[6]).toHaveAttribute('data-check-name', 'check 6')
   })
 
   it('folded, says a tag building with the files its release has, from the kept release run', () => {

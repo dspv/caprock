@@ -143,14 +143,8 @@ export const BESIDE_DELAY_MS = 600
  */
 export type CheckFit = 'full' | 'noskip' | 'compact' | 'worst'
 
-/**
- * bar: the folded CI line's way (owner, 2026-11-19): the segmented bar this
- * many pixels wide, then the count — "1/1 passed", "11/13 · 2 running · 5m",
- * "1 failed · 12/13". `fit` shortens it the same way: the skipped count
- * goes, then the words, then all but the worst state's word.
- */
-export function CheckSummary({ s, label, onPick, focusable = true, className = '', view = 'summary', beside = false, fit = 'full', bar }: { s: ChecksSummary; label: string; onPick?: (n: PipeNode) => void; focusable?: boolean; className?: string; view?: ChecksView; beside?: boolean; fit?: CheckFit; bar?: number }) {
-  const c = s.counts
+/** When the list of checks is open, for whatever it is the hover of: CheckSummary, and the release line's squares (ReleaseStatus). */
+export function useCheckHover(beside: boolean) {
   const anchor = useRef<HTMLSpanElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
@@ -176,6 +170,18 @@ export function CheckSummary({ s, label, onPick, focusable = true, className = '
     e.preventDefault()
     l.scrollTop += step
   }
+  return { anchor, scroller, open, show, hide, keys }
+}
+
+/**
+ * bar: the folded CI line's way (owner, 2026-11-19): the segmented bar this
+ * many pixels wide, then the count — "1/1 passed", "11/13 · 2 running · 5m",
+ * "1 failed · 12/13". `fit` shortens it the same way: the skipped count
+ * goes, then the words, then all but the worst state's word.
+ */
+export function CheckSummary({ s, label, onPick, focusable = true, className = '', view = 'summary', beside = false, fit = 'full', bar }: { s: ChecksSummary; label: string; onPick?: (n: PipeNode) => void; focusable?: boolean; className?: string; view?: ChecksView; beside?: boolean; fit?: CheckFit; bar?: number }) {
+  const c = s.counts
+  const { anchor, scroller, open, show, hide, keys } = useCheckHover(beside)
   const sentence = checksSentence(s)
   const time = shortRun(s.ms)
   const skips = fit === 'full'
@@ -232,8 +238,11 @@ export function CheckSummary({ s, label, onPick, focusable = true, className = '
 /** The most checks the hover lists; the rest are counted. */
 const LIST_MAX = 30
 
-/** Every check of the PR, in a card beside the summary, drawn in the page's body so a scrolling list never clips it. */
-function CheckList({ s, label, anchor, scroller, onEnter, onLeave, onPick, beside }: { s: ChecksSummary; label: string; anchor: RefObject<HTMLSpanElement | null>; scroller: RefObject<HTMLDivElement | null>; onEnter?: () => void; onLeave?: () => void; onPick?: (n: PipeNode) => void; beside?: boolean }) {
+/**
+ * Every check, in a card beside the summary, drawn in the page's body so a scrolling list never clips it.
+ * note: a sentence of its own under the counts. hot: the check the pointer is on (its square), marked in the list.
+ */
+export function CheckList({ s, label, note, hot, anchor, scroller, onEnter, onLeave, onPick, beside }: { note?: string; hot?: string; s: ChecksSummary; label: string; anchor: RefObject<HTMLSpanElement | null>; scroller: RefObject<HTMLDivElement | null>; onEnter?: () => void; onLeave?: () => void; onPick?: (n: PipeNode) => void; beside?: boolean }) {
   const card = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden', left: 0, top: 0 })
   // Measured, then placed so the whole card stays in the window
@@ -268,14 +277,15 @@ function CheckList({ s, label, anchor, scroller, onEnter, onLeave, onPick, besid
         <div className="text-[12px] font-medium text-fg">{label}</div>
         <div className="mb-1.5 text-fg-muted">{checksSentence(s)}{timeLine ? ` · ${timeLine}` : ''}</div>
         {s.vs && <div className="-mt-1 mb-1.5 text-fg-faint">{s.vs.title}</div>}
+        {note && <div data-check-list-note className="-mt-1 mb-1.5 whitespace-pre-line text-fg-faint">{note}</div>}
       </div>
       <div ref={scroller} data-check-list-scroll className="min-h-0 overflow-y-auto px-2.5">
         <ul className="grid grid-cols-[10px_minmax(0,1fr)_auto_auto_auto] items-center gap-x-2 gap-y-[3px]">
           {shown.map((n) => (
             <li key={n.key} className="contents">
               <StateMark tone={n.tone} />
-              <button type="button" data-check-row={n.jobId ?? n.key} data-tone={n.tone} disabled={!onPick && !n.url} onClick={() => onPick?.(n)}
-                className="min-w-0 truncate text-left text-fg hover:underline disabled:cursor-default disabled:hover:no-underline" title={n.name}>
+              <button type="button" data-check-row={n.jobId ?? n.key} data-tone={n.tone} data-hot={n.key === hot || undefined} disabled={!onPick && !n.url} onClick={() => onPick?.(n)}
+                className="min-w-0 truncate text-left text-fg data-hot:font-semibold data-hot:text-accent hover:underline disabled:cursor-default disabled:hover:no-underline" title={n.name}>
                 {nodeBaseName(n)}
               </button>
               <span className="text-fg-faint">{osName(n.os)}</span>

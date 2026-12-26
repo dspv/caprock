@@ -702,10 +702,25 @@ test('the checks as squares on one row, the count kept; the notes behind one fol
       await page.emulateMedia({ reducedMotion: 'reduce' })
       expect(await anim()).toBe('none')
       await page.emulateMedia({ reducedMotion: 'no-preference' })
-      await expect(words.locator('[data-check-square]').nth(9)).toHaveAttribute('title', 'go (windows-latest) · running')
+      await expect(words.locator('[data-check-square]').nth(9)).toHaveAttribute('data-check-name', 'go (windows-latest)')
     } else {
-      await expect(words.locator('[data-check-square]').nth(12)).toHaveAttribute('title', 'race (windows-latest) · failed')
+      await expect(words.locator('[data-check-square]').nth(12)).toHaveAttribute('data-check-name', 'race (windows-latest)')
     }
+    // Owner, 2026-12-26: the pointer resting on the squares opens the CI
+    // section's card, whole in the window and clear of the panel.
+    await words.locator('[data-check-square]').nth(k === 'running' ? 9 : 12).hover()
+    const list = page.locator('[data-check-list]')
+    await expect(list.locator('[data-check-row]')).toHaveCount(20)
+    await expect(list.locator('[data-check-row]').first()).toHaveAttribute('data-tone', k === 'running' ? 'running' : 'fail')
+    await expect(list.locator('[data-hot]')).toHaveAttribute('title', k === 'running' ? 'go (windows-latest)' : 'race (windows-latest)')
+    const at = await list.evaluate((el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, over: r.bottom - window.innerHeight } })
+    expect(at.left).toBeGreaterThanOrEqual(8)
+    expect(at.top).toBeGreaterThanOrEqual(8)
+    expect(at.over).toBeLessThanOrEqual(-8)
+    expect(at.right).toBeLessThanOrEqual((await sec.boundingBox())!.x)
+    if (shotsDir) await page.screenshot({ path: path.join(shotsDir, `release-checks-card-${k}.png`) })
+    await page.mouse.move(2, 2)
+    await expect(list).toHaveCount(0)
     await shoot(`checks-${k}`)
   }
   // The notes: folded by default, one row with the counts; opened, the kinds.

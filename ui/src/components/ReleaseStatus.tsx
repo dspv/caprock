@@ -5,12 +5,13 @@
  * request rows' pills, and one line for the last release. Reads nothing
  * itself.
  */
-import { STATUS_TEXT, stageWords, stripStages, TONE_STATE, type BatchPR, type CheckSquare, type MainChecks, type ReleaseStatus, type StatusTone, type StripKey, type StripStage } from '@/lib/releasestatus'
+import { squareKey, squaresSummary, STATUS_TEXT, stageWords, stripStages, TONE_STATE, type BatchPR, type CheckSquare, type MainChecks, type ReleaseStatus, type StageChecks, type StatusTone, type StripKey, type StripStage } from '@/lib/releasestatus'
 import type { BoardCard } from '@/lib/prboard'
 import { fmtAgo } from '@/lib/format'
 import { openExternal } from '@/lib/nudges'
 import { extProps } from '@/lib/externalLinks'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { CheckList, useCheckHover } from './CheckSummary'
 import { JourneyPills } from './Journey'
 
 const BUMP_PILL: Record<NonNullable<ReleaseStatus['bump']>, string> = {
@@ -110,7 +111,7 @@ function dotState(x: StripStage, current: boolean, tone: StatusTone): string {
  * `version` puts a tag already under way first, where no heading above
  * names it.
  */
-export function ReleaseStrip({ status: s, version, out, words: showWords = true, cards, batch, main, now = Date.now(), href, kept, action, below }: {
+export function ReleaseStrip({ status: s, version, out, words: showWords = true, cards, batch, main, now = Date.now(), href, kept, action, below, beside = false }: {
   status: ReleaseStatus; version?: boolean; out?: boolean
   /** False where the heading above already says the status (a release just out, its pill): the steps alone. */
   words?: boolean
@@ -129,6 +130,8 @@ export function ReleaseStrip({ status: s, version, out, words: showWords = true,
   action?: ReactNode
   /** Its own line under the words: the action asking, naming who gets it (*Ask caprock to fix master’s CI? Confirm · Cancel*), where it went, or why it did not. */
   below?: ReactNode
+  /** The cockpit's way of opening the checks' card: outside the panel, after a rest (CheckSummary `beside`). */
+  beside?: boolean
 }) {
   const stages = stripStages(s, { out })
   const w = stageWords(s, stages, { cards, out, now, batch, main })
@@ -172,22 +175,45 @@ export function ReleaseStrip({ status: s, version, out, words: showWords = true,
           ? <a data-release-stage-words href={href} title={wordsTitle} className={`tabular-nums no-underline hover:underline ${wordsTone}`}>{w.text}</a>
           : current && w.checks && w.detail
             // The checks as squares (owner, 2026-11-30): the words, one
-            // square a job, the count; the sentence on hover and for a
-            // screen reader.
-            ? <span data-release-stage-words data-release-checks title={[w.detail, wordsTitle].filter(Boolean).join('\n')}
-              className={`flex min-w-0 items-center gap-1.5 whitespace-nowrap tabular-nums ${wordsTone}`}>
-              <span className="sr-only">{w.detail}</span>
-              <span aria-hidden data-checks-lead className="shrink-0">{w.checks.lead}</span>
-              <CheckSquares jobs={w.checks.jobs} />
-              <span aria-hidden data-checks-count className="num shrink-0">{w.checks.done}/{w.checks.total}</span>
-              {action}
-            </span>
+            // square a job, the count; every check in a card on hover.
+            ? <ChecksLine checks={w.checks} detail={w.detail} note={wordsTitle} tone={wordsTone} now={now} action={action} beside={beside} />
             : <span data-release-stage-words title={wordsTitle} className={`tabular-nums ${wordsTone}`}>{current && (w.tone === 'active' || w.detailOnly) && w.detail ? w.detail : w.text}</span>}
       </p>}
       {/* Asking, the question has a line of its own: it names who gets the
         * fix (owner, 2026-12-01), which did not fit beside the squares. */}
       {showWords && below && <div data-release-main-line className="min-w-0">{below}</div>}
     </div>
+  )
+}
+
+/**
+ * *master checks ▪▪▪ 14/18*: the words, the squares, the count, and on hover
+ * or focus the CI section's own card (CheckList) naming every check, its
+ * system, state and time, the failed first (owner, 2026-12-26, translated:
+ * "hovering these squares I can't see the status at all, I want the little
+ * modal"). A browser tooltip per 7px square named one check at a time and
+ * covered the words beside it. The check whose square is under the pointer
+ * is marked in the list.
+ */
+function ChecksLine({ checks: c, detail, note, tone, now, action, beside }: { checks: StageChecks; detail: string; note?: string; tone: string; now: number; action?: ReactNode; beside: boolean }) {
+  const { anchor, scroller, open, show, hide, keys } = useCheckHover(beside)
+  const [hot, setHot] = useState<number>()
+  return (
+    <span ref={anchor} data-release-stage-words data-release-checks role="group" aria-label={detail} tabIndex={0}
+      onMouseEnter={show} onMouseLeave={() => { setHot(undefined); hide() }}
+      onMouseOver={(e) => { const i = (e.target as HTMLElement).dataset?.squareIndex; if (i !== undefined) setHot(Number(i)) }}
+      // The action's own focus (Fix, Re-run) is not the line's.
+      onFocus={(e) => { if (e.target === e.currentTarget) show() }} onBlur={(e) => { if (e.target === e.currentTarget) hide() }}
+      onKeyDown={(e) => { if (e.target === e.currentTarget) keys(e) }}
+      className={`flex min-w-0 items-center gap-1.5 whitespace-nowrap rounded-[4px] tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-accent ${tone}`}>
+      <span className="sr-only">{detail}</span>
+      <span aria-hidden data-checks-lead className="shrink-0">{c.lead}</span>
+      <CheckSquares jobs={c.jobs} />
+      <span aria-hidden data-checks-count className="num shrink-0">{c.done}/{c.total}</span>
+      {action}
+      {open && <CheckList s={squaresSummary(c.jobs, now)} label={detail.split(' · ')[0]!} note={note} hot={hot === undefined ? undefined : squareKey(hot)} anchor={anchor} scroller={scroller} beside={beside}
+        onEnter={beside ? undefined : show} onLeave={beside ? undefined : hide} onPick={(n) => { if (n.url) openExternal(n.url) }} />}
+    </span>
   )
 }
 
@@ -200,14 +226,12 @@ const SQUARE: Record<CheckSquare['state'], string> = {
   norunner: 'check-square-norunner',
 }
 
-const SQUARE_WORD: Record<CheckSquare['state'], string> = { pass: 'passed', skipped: 'skipped', running: 'running', queued: 'queued', fail: 'failed', norunner: 'no runner' }
-
 /**
  * One 7px square per check job, in the jobs' own order so none moves as they
  * finish (owner, 2026-11-30, translated: "status squares like a progress bar
  * for the checks"): green passed or skipped, amber and breathing running
  * (still under reduced motion), a grey frame queued, red failed, grey
- * stripes given no machine. Each names its job and state on hover. They
+ * stripes given no machine. The line's card names them (ChecksLine). They
  * never wrap: where 2px gaps would clip one the gaps close to 1px, and more
  * than fit even then are clipped at the right, the count beside them kept.
  */
@@ -240,7 +264,7 @@ export function CheckSquares({ jobs }: { jobs: readonly CheckSquare[] }) {
   return (
     <span ref={ref} data-check-squares data-check-squares-tight={tight ? '' : undefined} className={`flex h-[7px] min-w-0 shrink overflow-hidden ${tight ? 'gap-px' : 'gap-[2px]'}`}>
       {jobs.map((j, i) => (
-        <i key={i} data-check-square={j.state} title={`${j.name} · ${SQUARE_WORD[j.state]}`}
+        <i key={i} data-check-square={j.state} data-square-index={i} data-check-name={j.name}
           className={`box-border block size-[7px] shrink-0 rounded-[1.5px] ${SQUARE[j.state]}`} />
       ))}
     </span>

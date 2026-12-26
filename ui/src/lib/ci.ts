@@ -411,12 +411,16 @@ const TONE_ORDER: Record<CITone, number> = { fail: 0, norunner: 1, running: 2, q
 export function prChecks(p: { live?: { checks: { items: PRCheck[] } } }, now: number, runs?: CIRun[]): ChecksSummary | undefined {
   const items = p.live?.checks.items ?? []
   if (items.length === 0) return undefined
-  const nodes = checkNodes(items, now, runs)
+  return sumChecks(checkNodes(items, now, runs), items, now, runs)
+}
+
+/** Checks already drawn as nodes, summed up; `times` are when each started and ended, for how long they took together. */
+export function sumChecks(nodes: PipeNode[], times: readonly { started_at?: number; completed_at?: number }[], now: number, runs?: CIRun[]): ChecksSummary {
   const counts = countNodes(nodes)
   const done = counts.running === 0 && counts.queued === 0
   const green = done && counts.fail === 0 && counts.norunner === 0 && counts.pass > 0
-  const starts = items.map((i) => i.started_at).filter((t): t is number => !!t)
-  const ends = items.map((i) => i.completed_at).filter((t): t is number => !!t)
+  const starts = times.map((i) => i.started_at).filter((t): t is number => !!t)
+  const ends = times.map((i) => i.completed_at).filter((t): t is number => !!t)
   const first = starts.length ? Math.min(...starts) : undefined
   const vs = runs && (green || !done) ? slowestVsMedian(runs, now) : undefined
   let ms: number | undefined
