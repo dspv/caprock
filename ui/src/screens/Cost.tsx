@@ -3,6 +3,7 @@ import { api, isPairedDevice, type DailyStat } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { NOW_LIVE_MS, ScreenShown } from '@/lib/refresh'
 import { landOn, onLandingAsked } from '@/lib/screenPlace'
+import { settingsLink } from '@/lib/settingsOpen'
 import { cacheLevel } from '@/lib/cachelevel'
 import { fmtModel, fmtPct, fmtTokens, fmtTokensShort, fmtUSD, fmtUSDWhole } from '@/lib/format'
 import { volumeCount, volumeLine } from '@/lib/perRequest'
@@ -134,8 +135,11 @@ export function CostScreen({ section }: { section?: string } = {}) {
         <PlanLimitsPanel id="plan-limits" limits={s.rate_limits} codex={s.codex_rate_limits} now={now} empty={
           <div className="px-3 py-3 text-sm text-fg-muted">
             Pro and Max plans have Anthropic's 5-hour and weekly limits, which Claude Code reports on its
-            status line. Nothing yet: run <span className="mono text-fg">caprock statusline</span> in a Pro or
-            Max session and your limits appear here. API billing has no windows.
+            status line. Nothing yet: {isPairedDevice()
+              ? <>turn the status line on in Caprock on that computer</>
+              : <>turn it on in{' '}
+                <a {...settingsLink('settings-statusline')} className="text-accent hover:underline" data-limits-statusline>Settings → Agents → Status line</a></>},
+            and your limits appear here once a Pro or Max session answers. API billing has no windows.
           </div>
         } />
       )}

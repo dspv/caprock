@@ -116,8 +116,9 @@ func (s *Server) stillRunning(c store.RemovalCandidate) string {
 	return ""
 }
 
-// ForgetAnswers drops every cached aggregate: the events stored before
-// migration 0073 are all back.
+// ForgetAnswers drops every cached aggregate: a history that was not there
+// when they were counted now is (migration 0073's move, an importer's first
+// read).
 func (s *Server) ForgetAnswers() { s.forgetAnswers() }
 
 // errMoving is a removal refused while migration 0073's move runs: the
@@ -125,9 +126,10 @@ func (s *Server) ForgetAnswers() { s.forgetAnswers() }
 var errMoving = errors.New("older events are still moving into the upgraded database — try again once `caprock status` no longer shows it")
 
 // forgetAnswers drops every cached aggregate, so the totals reflect a removal
-// on the next read instead of up to one refresh later.
+// (or a history just read) on the next read instead of up to one refresh later.
 func (s *Server) forgetAnswers() {
-	for _, c := range []*answerCache{s.hist, s.histWide, s.summ, s.week, s.weekLong, s.glance, s.drill} {
+	for _, c := range []*answerCache{s.hist, s.histWide, s.summ, s.week, s.weekLong, s.glance, s.drill,
+		s.today, s.usual, s.trends, s.pipeAgents, s.pipeAgentsPast} {
 		c.forget()
 	}
 	// And the kept parts read what moved on the next ask, not up to a

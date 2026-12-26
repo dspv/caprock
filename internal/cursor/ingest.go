@@ -58,6 +58,9 @@ type Ingester struct {
 	// against rows still filed under the old model.
 	repairChecked bool
 	redo          map[string]bool
+
+	// FirstRead, when set, is called once the first pass of Run has ended.
+	FirstRead func()
 }
 
 // Stats is what the daemon reports about the Cursor reader.
@@ -103,9 +106,12 @@ func (in *Ingester) Known(id string) bool {
 func (in *Ingester) Run(ctx context.Context) error {
 	t := time.NewTicker(in.every)
 	defer t.Stop()
-	for {
+	for first := true; ; first = false {
 		if err := in.Once(ctx); err != nil && ctx.Err() == nil {
 			in.log.Debug("cursor poll failed", "component", "cursor", "err", err)
+		}
+		if first && in.FirstRead != nil {
+			in.FirstRead()
 		}
 		select {
 		case <-ctx.Done():

@@ -1014,9 +1014,9 @@ sessions it started, names them in a notice with the reset time, and resumes
 them after the window resets — nobody has to type "continue". Resume one
 yourself and it is left alone until the next window. Sessions you started
 yourself are never touched, and Caprock never pauses on figures more than ten
-minutes old. The figures come from Caprock's status line
-(`caprock statusline install`). With the stop off, the 90% alert on Home stays
-as it is.
+minutes old. The figures come from Caprock's status line in
+Claude Code (Settings → Agents → *Status line*, or `caprock statusline
+install`). With the stop off, the 90% alert on Home stays as it is.
 
 **Ask Gemini about your numbers, on your own key.** A second model inside
 Caprock, billed to you by Google at their prices. Get a key from

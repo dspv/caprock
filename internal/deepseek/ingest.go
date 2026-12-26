@@ -29,6 +29,9 @@ type Ingester struct {
 	mu    sync.Mutex
 	seen  map[string]fileState
 	stats Stats
+
+	// FirstRead, when set, is called once the first pass of Run has ended.
+	FirstRead func()
 }
 
 type fileState struct {
@@ -71,6 +74,9 @@ func (in *Ingester) Run(ctx context.Context) error {
 	// it reads the transcripts that pass may have just stored rows from.
 	if files, err := List(in.dir); err == nil {
 		in.removeInjected(ctx, files)
+	}
+	if in.FirstRead != nil {
+		in.FirstRead()
 	}
 	for {
 		select {

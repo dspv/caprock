@@ -61,6 +61,9 @@ type Ingester struct {
 	// complete poll read them; its Path is the database's, "" reads every
 	// poll. Touch reads its one session whatever the gate says.
 	Gate dbsig.Gate
+
+	// FirstRead, when set, is called once the first pass of Run has ended.
+	FirstRead func()
 }
 
 // Stats is what the daemon reports about OpenCode ingest.
@@ -126,12 +129,15 @@ func (in *Ingester) Stats() Stats {
 func (in *Ingester) Run(ctx context.Context) error {
 	t := time.NewTicker(in.every)
 	defer t.Stop()
-	for {
+	for first := true; ; first = false {
 		if err := in.once(ctx); err != nil {
 			// A failed poll is not fatal: OpenCode may be mid-write, or the
 			// user may have deleted the database. Log and try again rather
 			// than killing ingest for the rest of the daemon's life.
 			in.log.Debug("opencode poll failed", "component", "opencode", "err", err)
+		}
+		if first && in.FirstRead != nil {
+			in.FirstRead()
 		}
 		select {
 		case <-ctx.Done():

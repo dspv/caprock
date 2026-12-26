@@ -55,6 +55,9 @@ type Ingester struct {
 	// Gate skips a pass while state.db and its -wal are as the last
 	// complete pass read them; its Path is state.db's, "" reads every pass.
 	Gate dbsig.Gate
+
+	// FirstRead, when set, is called once the first pass of Run has ended.
+	FirstRead func()
 }
 
 // Stats is what the daemon reports about the Hermes reader.
@@ -88,11 +91,14 @@ func (in *Ingester) Stats() Stats {
 func (in *Ingester) Run(ctx context.Context) error {
 	t := time.NewTicker(in.every)
 	defer t.Stop()
-	for {
+	for first := true; ; first = false {
 		if err := in.Once(ctx); err != nil && ctx.Err() == nil {
 			// Hermes may hold the database past the busy timeout, or the
 			// user may have deleted it. Not fatal: the next tick tries again.
 			in.log.Debug("hermes poll failed", "component", "hermes", "err", err)
+		}
+		if first && in.FirstRead != nil {
+			in.FirstRead()
 		}
 		select {
 		case <-ctx.Done():

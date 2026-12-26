@@ -651,6 +651,14 @@ type Settings struct {
 	// plan windows; "off" removes Caprock's own statusLine entry from
 	// Claude Code's settings (never the user's own).
 	StatuslineMode string `json:"statusline_mode"`
+	// StatuslineState is what Claude Code's own settings hold now: "ours",
+	// "other" (a status line the user set) or "none". GET only; empty when
+	// they could not be read.
+	StatuslineState string `json:"statusline_state,omitempty"`
+	// StatuslineApply asks PUT to put the entry in line with the mode even
+	// when the mode did not change: "full" is the mode in force before
+	// anything was ever registered, so choosing it again says nothing.
+	StatuslineApply bool `json:"-"`
 	// QuickReplies are the one-click replies under a session Caprock
 	// started (config.QuickReply). GET returns the list in use, the defaults
 	// until changed; PUT replaces the whole list (config.NormalizeQuickReplies).
@@ -2610,6 +2618,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		WorktreeCleanup *string  `json:"worktree_cleanup"`
 		EndIdleAfter    *string  `json:"end_idle_after"`
 		StatuslineMode  *string  `json:"statusline_mode"`
+		StatuslineApply bool     `json:"statusline_apply"`
 		// The whole list, replaced; absent or null leaves it as it is.
 		QuickReplies *[]config.QuickReply `json:"quick_replies"`
 		AppUpdate    *string              `json:"app_update"`
@@ -2771,6 +2780,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		in.StatuslineMode = v
 	}
+	in.StatuslineApply = patch.StatuslineApply
 	if patch.AppUpdate != nil {
 		v := strings.TrimSpace(*patch.AppUpdate)
 		if !config.ValidAppUpdate(v) {

@@ -416,6 +416,9 @@ func buildReport(port int) (Report, error) {
 		plan reportSettings
 		hist reportHistory
 	)
+	// Asked before the figures: a read that ends in between would leave short
+	// figures with nothing said about them.
+	reading := readingHistory(port)
 	if err := getJSON(port, "/v1/stats/summary?range=all", &sum); err != nil {
 		return Report{}, err
 	}
@@ -426,7 +429,7 @@ func buildReport(port int) (Report, error) {
 		return Report{}, err
 	}
 	rep := assembleReport(sum, plan, hist, version.Version)
-	rep.ReadingHistory = readingHistory(port)
+	rep.ReadingHistory = reading
 	return rep, nil
 }
 

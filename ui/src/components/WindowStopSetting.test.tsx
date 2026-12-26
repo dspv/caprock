@@ -66,7 +66,7 @@ describe('WindowStopSetting', () => {
     state.ws = stop({ windows: [] })
     render(<WindowStopSetting now={NOW} />)
     await waitFor(() => expect(document.body.textContent).toMatch(/No plan figures yet/))
-    expect(document.body.textContent).toMatch(/caprock statusline install/)
+    expect(screen.getByRole('link', { name: /Status line/ }).getAttribute('href')).toBe('#/settings/agents')
   })
 
   it('says when its figures are too old to act on, rather than looking armed', async () => {
