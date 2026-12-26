@@ -252,6 +252,17 @@ python3 scripts/sync-plugin-mirror.py          # what would change; pushes nothi
 python3 scripts/sync-plugin-mirror.py --push
 ```
 
+**The same repository is an extension for Gemini CLI** (`gemini-extension.json`,
+written with the plugin's version). Its
+[gallery](https://geminicli.com/extensions/browse/) reads public repositories
+with that file at the root and the GitHub topic `gemini-cli-extension`, once a
+day; the topic goes on `dspv/caprock-plugin` with the first push that carries
+the file. It is not in `dspv/caprock`, because an install takes the whole
+source there (a 23 MB archive at 0.249.0; the mirror is 88 KB). The server has
+the name the app registers, `caprock`, so Gemini CLI keeps one, the user's own
+(checked with Gemini CLI 0.74.0 on macOS, 2026-12-26). People who installed it
+are offered every push as an update.
+
 **Ask the owner before `--push`.** The directory reviews every version pushed
 there, so a release does not push one by itself while a review is open. Users
 who installed from `dspv/caprock` do not wait for it: that marketplace is this

@@ -1,0 +1,11 @@
+{
+  "name": "caprock",
+  "version": "",
+  "description": "Ask the Caprock app on this computer about your own work: 2nd Brain memories and decisions, what past agent sessions did, spend and tokens per repo, CI status, stuck sessions. Local. It reads; beyond that an agent can only message another of your sessions, ask you to hand one a task, and start a teammate you set up. Needs the Caprock app running: https://caprock.dev/install",
+  "mcpServers": {
+    "caprock": {
+      "command": "${extensionPath}${/}scripts${/}caprock-mcp",
+      "args": []
+    }
+  }
+}

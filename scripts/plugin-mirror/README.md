@@ -20,6 +20,8 @@ Install this plugin from Claude's plugin directory. It needs the Caprock app
 on the same computer, running: get it free at
 **https://caprock.dev/install** (macOS, Windows, Linux) and open it once.
 
+This repository is also an extension for Gemini CLI, with the same tools.
+
 ## Tools
 
 - **Memories:** search 2nd Brain, read one memory, the decisions in force for

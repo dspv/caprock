@@ -5,11 +5,12 @@
     scripts/sync-plugin-mirror.py --push     # and commit and push that
 
 Claude's plugin directory reads the plugin from a repository of its own. The
-mirror is plugins/caprock with four differences, all made here: its README and
+mirror is plugins/caprock with five differences, all made here: its README and
 its macOS and Linux launcher are the ones in scripts/plugin-mirror (what the
 directory's check asks of them is in docs/RELEASING.md), its marketplace.json is
-this repository's with the plugin at the root, and plugin.json names the mirror
-as its repository. Files the plugin
+this repository's with the plugin at the root, plugin.json names the mirror as
+its repository, and gemini-extension.json, with the plugin's version, makes it
+an extension for Gemini CLI too. Files the plugin
 no longer has are removed from the mirror.
 
 By hand, never from release.yml: each push is a new version for the directory
@@ -57,6 +58,7 @@ def write(out, root=ROOT):
     for p in market["plugins"]:
         p["source"] = "./"
     dump(os.path.join(out, ".claude-plugin", "marketplace.json"), market)
+    dump(os.path.join(out, "gemini-extension.json"), {**load(own, "gemini-extension.json"), "version": plugin["version"]})
     return plugin["version"]
 
 
