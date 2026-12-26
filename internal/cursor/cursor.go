@@ -410,7 +410,7 @@ func TokensByTurn(ctx context.Context, db *sql.DB, composerID string, ids []stri
 		if err := rows.Scan(&key, &typ, &model, &tin, &tout); err != nil {
 			return nil, err
 		}
-		byID[key[strings.LastIndexByte(key, ':')+1:]] = TurnTokens{User: typ == 1, Model: model, In: tin, Out: tout}
+		byID[strings.TrimPrefix(key, lo)] = TurnTokens{User: typ == 1, Model: model, In: tin, Out: tout}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -569,13 +569,14 @@ func object(raw json.RawMessage, into any) bool {
 // that is missing or unreadable is skipped. Only the rows asked for are read,
 // by key, so a pass over a long chat that grew by two messages reads two.
 func Bubbles(ctx context.Context, db *sql.DB, composerID string, ids []string) ([]Bubble, error) {
+	prefix := "bubbleId:" + composerID + ":"
 	got := make(map[string]Bubble, len(ids))
 	for start := 0; start < len(ids); start += 400 {
 		end := min(start+400, len(ids))
 		args := make([]any, 0, end-start)
 		marks := make([]string, 0, end-start)
 		for _, id := range ids[start:end] {
-			args = append(args, "bubbleId:"+composerID+":"+id)
+			args = append(args, prefix+id)
 			marks = append(marks, "?")
 		}
 		rows, err := db.QueryContext(ctx, `SELECT key, value FROM cursorDiskKV WHERE key IN (`+strings.Join(marks, ",")+`)`, args...)
@@ -589,7 +590,8 @@ func Bubbles(ctx context.Context, db *sql.DB, composerID string, ids []string) (
 				_ = rows.Close()
 				return nil, err
 			}
-			id := key[strings.LastIndexByte(key, ':')+1:]
+			// Not the last colon's: a reply's id can hold one ("<prompt id>/s:0").
+			id := strings.TrimPrefix(key, prefix)
 			if b, ok := parseBubble(id, val); ok {
 				got[id] = b
 			}

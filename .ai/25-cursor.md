@@ -59,6 +59,11 @@ Read on the owner's machine on 2026-11-16 (Cursor 2.3.41, `cursor-agent`
     are in `composerConvHeaders:<chat id>:<nnnnnn>` rows, arrays of up to
     `chunkSize` (256), numbered from 0. Rows from `chunkCount` up are left
     over from a rewrite and are not the chat's.
+  - A reply's message id is its prompt's with `/s:<n>` after it, so a
+    `bubbleId:` key holds a colon inside the id.
+  - The one real chat read (grok-4.7, 2026-12-26) had an empty `usageData` and
+    zero `tokenCount` on every message, so it has no tokens and no cost;
+    `contextTokensUsed` / `contextTokenLimit` were there.
   - The global database has a `composerHeaders` table, a row a chat, with
     `workspaceId` (the `workspaceStorage` folder's name) and, in its JSON
     `value`, `workspaceIdentifier.uri`. A window's own `composer.composerData`
