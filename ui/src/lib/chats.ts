@@ -11,6 +11,8 @@
 import { api, type ChatFile, type ChatImport, type SessionSummary, type SpawnRequest } from './api'
 import { chatAgentName, isQuickChat, rememberStartedChat, startedChat } from './quickchat'
 import { quickChoiceLabel, rememberQuickChoice, type QuickChoice } from '@/components/QuickChat'
+import { recordsPrompts } from '@/components/AgentPicker'
+import { rememberFirstMessage } from './firstMessage'
 import { sessionAbout } from './sidebar'
 
 /** Whether a session is a chat: marked so by the daemon, or in a chat's folder. */
@@ -85,6 +87,7 @@ export async function startChat(c: QuickChoice, prompt = ''): Promise<string> {
   const { session_id } = await api.spawn(newChatRequest(c, prompt))
   rememberQuickChoice(c)
   rememberStartedChat(session_id, { agent: c.agent, model: c.model, label: quickChoiceLabel(c) })
+  if (recordsPrompts(c.agent)) rememberFirstMessage(session_id, prompt)
   return session_id
 }
 

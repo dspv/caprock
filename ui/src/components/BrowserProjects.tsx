@@ -1,6 +1,6 @@
 /** The browser's entry into the computer's projects, above the dashboard figures. */
 import { useState } from 'react'
-import { api, type SessionSummary } from '@/lib/api'
+import { api, isPairedDevice, type SessionSummary } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { deriveProjects, disambiguate, matchLength, projectsApi, type Project } from '@/lib/projects'
 import { href } from '@/lib/router'
@@ -58,7 +58,7 @@ export function BrowserProjects() {
         <button type="button" className="min-h-11 text-accent underline" onClick={() => { saved.refresh(); active.refresh() }}>Try again</button>
       </p>}
       {projects.length === 0 ? <p className="rounded-[12px] border border-border bg-panel p-3 text-[15px] text-fg-muted">
-        {loading ? 'Reading your projects…' : saved.error || active.error ? 'Your projects are unavailable.' : 'No projects yet. Add a project on your computer to see it here.'}
+        {loading ? 'Reading your projects…' : saved.error || active.error ? 'Your projects are unavailable.' : isPairedDevice() ? 'No projects yet. Add a project on your computer to see it here.' : 'No projects yet. The folder you start an agent in shows up here.'}
       </p> : <ul className="overflow-hidden rounded-[12px] border border-border bg-panel divide-y divide-border">
         {projects.map((p) => {
           const live = sessions.filter((s) => belongs(s, p, projects))

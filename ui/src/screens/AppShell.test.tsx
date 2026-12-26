@@ -671,6 +671,21 @@ describe('the app workspace', () => {
     expect(screen.getByTestId('pane-chat-1')).toBeInTheDocument()
   })
 
+  it('with no agent installed opens the chooser, which says how to install one, and starts nothing', async () => {
+    const { api } = await import('@/lib/api')
+    const spy = vi.spyOn(api, 'agentCatalog').mockResolvedValue({ agents: [{
+      id: 'claude', label: 'Claude Code', installed: false, ready: false, models: [], observed: true, prompt: true,
+      setup: { reason: 'not_installed', text: 'Claude Code is not installed on this machine.', command: 'install-claude' },
+    }] } as unknown as Awaited<ReturnType<typeof api.agentCatalog>>)
+    try {
+      await renderApp()
+      await cmd('n', { altKey: true })
+      expect(await screen.findByRole('dialog', { name: 'Quick chat' })).toBeInTheDocument()
+      expect(spawned.n).toBe(0)
+      expect(screen.queryByRole('tab', { name: /Quick chat/ })).toBeNull()
+    } finally { spy.mockRestore() }
+  })
+
   it('asks which agent and model from Quick chat with…, and Esc starts nothing', async () => {
     localStorage.setItem('caprock.quickchat', JSON.stringify({ agent: 'claude', model: 'claude-sonnet-5-6' }))
     await renderApp()

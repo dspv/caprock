@@ -46,6 +46,7 @@ type Bot struct {
 
 	mu               sync.Mutex
 	updates          []telegram.Update
+	held             bool // Together: updates wait until all are queued
 	nextID           int64
 	nextMsg          int64
 	sent             []Sent
@@ -122,6 +123,23 @@ func (b *Bot) push(u telegram.Update) {
 		u.Message.MessageID = 10_000 + b.nextID
 	}
 	b.updates = append(b.updates, u)
+	b.mu.Unlock()
+	select {
+	case b.notify <- struct{}{}:
+	default:
+	}
+}
+
+// Together queues what send sends as one delivery: the bridge gets all of it
+// in a single getUpdates, as Telegram hands over a burst. Sent one by one, a
+// slow machine could take longer between two than the bridge waits for more.
+func (b *Bot) Together(send func()) {
+	b.mu.Lock()
+	b.held = true
+	b.mu.Unlock()
+	send()
+	b.mu.Lock()
+	b.held = false
 	b.mu.Unlock()
 	select {
 	case b.notify <- struct{}{}:
@@ -442,6 +460,9 @@ func (b *Bot) poll(r *http.Request, in map[string]any) []telegram.Update {
 		}
 		b.updates = kept
 		out := append([]telegram.Update(nil), kept...)
+		if b.held {
+			out = nil
+		}
 		b.mu.Unlock()
 		left := time.Until(deadline)
 		if len(out) > 0 || left <= 0 {

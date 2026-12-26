@@ -277,6 +277,41 @@ func TestConfirmRefusesWithoutATTY(t *testing.T) {
 	}
 }
 
+// /dev/null (NUL on Windows) is a character device and not a terminal: what
+// an agent, cron or a service runs `caprock up` with. Its empty input was
+// taken for Enter, and ~/.claude/settings.json was edited with nobody asked.
+func TestConfirmRefusesTheNullDevice(t *testing.T) {
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = null.Close() })
+	cmd := &cobra.Command{}
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetIn(null)
+	if stdinIsTerminal(cmd) {
+		t.Error("the null device was taken for a terminal")
+	}
+	if confirm(cmd, "install hooks? ") {
+		t.Error("consent was assumed from the null device")
+	}
+	if out.Len() != 0 {
+		t.Errorf("asked with nobody there: %q", out.String())
+	}
+}
+
+func TestReadYes(t *testing.T) {
+	for in, want := range map[string]bool{
+		"\n": true, "\r\n": true, "y\n": true, "YES\n": true, "y": true,
+		"": false, "  ": false, "n\n": false, "no": false, "what\n": false,
+	} {
+		if got := readYes(strings.NewReader(in)); got != want {
+			t.Errorf("readYes(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
 // A reader that is not a file at all — cobra's default in tests — must also be
 // refused rather than panicking on the type assertion.
 func TestConfirmRefusesANonFileReader(t *testing.T) {

@@ -206,6 +206,7 @@ export function ChatScreen({ id }: { id: string }) {
           foldKeys
           chat
           agent={s?.agent}
+          subscription={s?.subscription}
           prompt={!!s && s.owned}
           background={bg ? backgroundShort(bg) : ''}
           className="min-h-0 flex-1"

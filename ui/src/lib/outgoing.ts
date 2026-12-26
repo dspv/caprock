@@ -60,6 +60,9 @@ export interface Outgoing {
   unrecorded?: boolean
   /** Why it was not sent, for a failed one. */
   why?: string
+  /** The message the chat was started with (lib/firstMessage): no queue
+   *  carries it, and the session's first prompt, whatever its words, is it. */
+  first?: boolean
 }
 
 /** A main-thread prompt as the chat holds it, its words with spacing folded. */
@@ -159,6 +162,7 @@ export function reconcile(list: readonly Outgoing[], daemon: TypedLists | readon
   const lost = unrecorded ? new Set(unrecorded.map((t) => t.id)) : null
   for (const o of list) {
     if (o.phase !== 'sent') { out.push(o); continue }
+    if (o.first) { if (prompts.length === 0) out.push(o); continue }
     if (landed(o, prompts)) {
       if (o.typedId !== undefined) settled.add(o.typedId)
       continue
@@ -207,7 +211,7 @@ export function reconcile(list: readonly Outgoing[], daemon: TypedLists | readon
  * twice. Same list back when nothing is left out.
  */
 export function drawnOutgoing(list: readonly Outgoing[], prompts: readonly Prompt[]): readonly Outgoing[] {
-  const out = list.filter((o) => o.phase !== 'sent' || !landed(o, prompts))
+  const out = list.filter((o) => o.phase !== 'sent' || !(o.first ? prompts.length > 0 : landed(o, prompts)))
   return out.length === list.length ? list : out
 }
 
@@ -222,7 +226,8 @@ export function outState(o: Outgoing, turnOpen: boolean, now: number, fresh = fa
   if (o.unrecorded) return 'unrecorded'
   // The daemon let it go (its prompt is on the way): no longer waiting.
   if (o.gone !== undefined) return 'sent'
-  if (turnOpen) return 'queued'
+  // The first message is what a running turn is on, never behind it.
+  if (turnOpen) return o.first ? 'sent' : 'queued'
   // Nothing to queue behind in a session that never took a prompt: no record
   // means the agent did not take it in. "Queued" there sent a user waiting
   // for a turn that was not running (2026-12-23: Claude Code on a Windows PC
@@ -259,7 +264,7 @@ export function nextChange(list: readonly Outgoing[], typedKnown: boolean, now: 
     if (o.phase !== 'sent' || o.unrecorded) continue
     const at = [o.at + (fresh ? UNTAKEN_AFTER_MS : QUEUED_AFTER_MS) + 1]
     if (o.gone !== undefined) at.push(o.gone + (unrecordedKnown ? RECORD_WAIT_MS : TYPED_GRACE_MS) + 1)
-    else if (o.typedId === undefined) at.push(o.at + (typedKnown ? TYPED_GRACE_MS : OUTGOING_KEEP_MS) + 1)
+    else if (o.typedId === undefined && !o.first) at.push(o.at + (typedKnown ? TYPED_GRACE_MS : OUTGOING_KEEP_MS) + 1)
     for (const t of at) if (t > now) soonest = Math.min(soonest, t)
   }
   return Number.isFinite(soonest) ? soonest - now : null

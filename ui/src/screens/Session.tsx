@@ -502,6 +502,7 @@ export function SessionScreen({ id, tab, at }: { id: string; tab?: string; at?: 
             canType={!reader && s.owned && s.status !== 'ended' && !s.detached}
             ended={s.status === 'ended' || !!s.detached}
             agent={s.agent}
+            subscription={s.subscription}
             background={bgLabel}
             className={phone ? 'h-[70dvh]' : 'h-[70dvh] min-h-[360px]'}
             phone={phone}

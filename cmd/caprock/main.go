@@ -427,17 +427,22 @@ func maybeInstallStatusline(cmd *cobra.Command, yes bool) error {
 }
 
 func confirm(cmd *cobra.Command, prompt string) bool {
-	in, ok := cmd.InOrStdin().(*os.File)
-	if !ok {
-		return false
-	}
-	if fi, err := in.Stat(); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
-		return false // not a TTY: do not block, do not assume
+	if !stdinIsTerminal(cmd) {
+		return false // nobody to ask: do not block, do not assume
 	}
 	fmt.Fprint(cmd.OutOrStdout(), prompt)
-	line, _ := bufio.NewReader(in).ReadString('\n')
+	return readYes(cmd.InOrStdin())
+}
+
+// readYes reads the answer to a [Y/n] question. Enter alone is a yes, since
+// the prompt says so; an input that ends before any answer is not one.
+func readYes(in io.Reader) bool {
+	line, err := bufio.NewReader(in).ReadString('\n')
 	line = strings.ToLower(strings.TrimSpace(line))
-	return line == "" || line == "y" || line == "yes"
+	if line == "" {
+		return err == nil
+	}
+	return line == "y" || line == "yes"
 }
 
 // --- down ---
