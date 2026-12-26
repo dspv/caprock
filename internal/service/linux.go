@@ -40,7 +40,7 @@ func linuxUserUnitDir(home string) string {
 func renderUnit(p Plan) string {
 	var b strings.Builder
 	b.WriteString("[Unit]\n")
-	b.WriteString("Description=Caprock — mission control for Claude Code\n")
+	b.WriteString("Description=Caprock, all your coding agents in one window\n")
 	b.WriteString("Documentation=https://github.com/dspv/caprock\n")
 	b.WriteString("After=default.target\n")
 	// StartLimit* live in [Unit], not [Service] — they moved there in systemd

@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Caprock",
   "short_name": "Caprock",
-  "description": "Mission control for Claude Code, on your own machine.",
+  "description": "All your coding agents in one window: Claude Code, Codex, OpenCode and more.",
   "start_url": "/#/",
   "scope": "/",
   "display": "standalone",
