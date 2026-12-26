@@ -45,6 +45,10 @@ import (
 // show the shape of where the money went, few enough to stay pasteable.
 const reportTopN = 5
 
+// reportLink is the one URL the published block ends with. Its ref=cli-report is
+// its own attribution (H388): no other link carries it.
+const reportLink = "https://caprock.dev/?ref=cli-report"
+
 // reportShare is one project or model row.
 type reportShare struct {
 	Name    string  `json:"name"`
@@ -725,7 +729,7 @@ func writeReportText(out io.Writer, r Report) error {
 		}
 	}
 	fmt.Fprintln(out)
-	fmt.Fprintf(out, "Measured by caprock %s from its own capture · pricing table %s\n", r.Caprock, r.PricingVersion)
+	fmt.Fprintf(out, "Measured by caprock %s from its own capture · pricing table %s · %s\n", r.Caprock, r.PricingVersion, reportLink)
 	return nil
 }
 
@@ -788,6 +792,7 @@ func writeReportMarkdown(out io.Writer, r Report) error {
 	}
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, r.Caveat)
+	fmt.Fprintf(out, "\nMeasured by [Caprock](%s)\n", reportLink)
 	return nil
 }
 

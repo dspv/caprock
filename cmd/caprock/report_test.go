@@ -474,6 +474,35 @@ func TestReportMarkdownCarriesTheTokenCounts(t *testing.T) {
 	}
 }
 
+// The published block ends with one attributed link, in the plain and in the
+// markdown form (H388); --json is a data shape and carries none.
+func TestReportEndsWithTheAttributedLink(t *testing.T) {
+	fakeDaemon(t, reportRoutes(sampleSummary, flatPlan, sampleHistory))
+	plain, err := runCLI(t, "report")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimRight(plain, "\n"), "\n")
+	if last := lines[len(lines)-1]; !strings.HasPrefix(last, "Measured by caprock ") || !strings.HasSuffix(last, " · https://caprock.dev/?ref=cli-report") {
+		t.Fatalf("plain block's last line = %q", last)
+	}
+	md, err := runCLI(t, "report", "--markdown")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mdLines := strings.Split(strings.TrimRight(md, "\n"), "\n")
+	if last := mdLines[len(mdLines)-1]; last != "Measured by [Caprock](https://caprock.dev/?ref=cli-report)" {
+		t.Fatalf("markdown last line = %q", last)
+	}
+	js, err := runCLI(t, "report", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(js, "ref=cli-report") {
+		t.Fatalf("--json must not carry the link:\n%s", js)
+	}
+}
+
 // The whole point of printing the fee is that the multiple can be checked on
 // sight. A prorated fee is rarely whole, and rounding $233.33 to "$233" made
 // the division a reader actually performs disagree with the printed multiple.
