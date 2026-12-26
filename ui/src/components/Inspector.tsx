@@ -129,6 +129,15 @@ export function Inspector({
       {!sessionId ? (
         <p className="px-4 py-5 text-[12.5px] leading-relaxed text-fg-muted">Open a session to see what it costs, how full its context is, and what it changed.</p>
       ) : null}
+      {/* The question a session waits on stays in view however far the panel
+        * is scrolled (owner's screenshot, 2026-12-26: in the agent's block at
+        * the top, it was scrolled away and the session just waited). Keyed:
+        * one session's card is never drawn for the next. */}
+      {showPrompt && layoutId && (inner ?? session)?.kind !== 'shell' && (
+        <div key={layoutId} data-inspector-prompt className="sticky top-0 z-30 max-h-[70%] shrink-0 overflow-y-auto border-b border-[var(--app-hairline)] bg-[var(--app-chrome-bg)] px-4 pb-2 empty:hidden">
+          <PermissionPrompt sessionId={layoutId} />
+        </div>
+      )}
       {/* The bodies of the last few sessions shown here stay drawn, hidden
         * and asking nothing, so switching back draws one as it was left
         * (components/KeptViews). */}
@@ -137,7 +146,7 @@ export function Inspector({
           // Its folds, order and views: the session's own layout once changed
           // here, else the global one, read as it draws (lib/inspectorlayout).
           <LayoutSession.Provider value={inner?.session_id ?? sessionId}>
-          <Body session={inner ?? session} project={project} sessionId={inner?.session_id ?? sessionId} hasPermission={hasPermission} showPrompt={showPrompt} onDetach={onDetach} editor={editors && onOpenInEditor ? { name: preferredName(editors), open: onOpenInEditor } : undefined} onReviewChanges={onReviewChanges} onOpenFile={onOpenFile} summary={summary} onCompare={onCompare} onOpenPRs={onOpenPRs}
+          <Body session={inner ?? session} project={project} sessionId={inner?.session_id ?? sessionId} hasPermission={hasPermission} onDetach={onDetach} editor={editors && onOpenInEditor ? { name: preferredName(editors), open: onOpenInEditor } : undefined} onReviewChanges={onReviewChanges} onOpenFile={onOpenFile} summary={summary} onCompare={onCompare} onOpenPRs={onOpenPRs}
             shell={inner ? { s: session, id: sessionId, name: shellName || 'the shell' } : undefined} />
           </LayoutSession.Provider>
         )}
@@ -152,7 +161,7 @@ interface EditorAction { name: string; open: OpenInEditor }
 /** The shell an agent session runs in, when the inspector shows that session for it. */
 interface HostShell { s?: SessionSummary; id: string; name: string }
 
-function Body({ session: s, project, sessionId, hasPermission, showPrompt, onDetach, editor, onReviewChanges, onOpenFile, summary, onCompare, onOpenPRs, shell }: { session?: SessionSummary; project?: Pick<Project, 'name' | 'default_branch'>; sessionId: string; hasPermission: boolean; showPrompt: boolean; onDetach: () => void; editor?: EditorAction; onReviewChanges?: () => void; onOpenFile?: (path: string) => void; summary?: Summary; onCompare?: () => void; onOpenPRs?: (pr?: number) => void; shell?: HostShell }) {
+function Body({ session: s, project, sessionId, hasPermission, onDetach, editor, onReviewChanges, onOpenFile, summary, onCompare, onOpenPRs, shell }: { session?: SessionSummary; project?: Pick<Project, 'name' | 'default_branch'>; sessionId: string; hasPermission: boolean; onDetach: () => void; editor?: EditorAction; onReviewChanges?: () => void; onOpenFile?: (path: string) => void; summary?: Summary; onCompare?: () => void; onOpenPRs?: (pr?: number) => void; shell?: HostShell }) {
   const isShell = s?.kind === 'shell'
   const ended = s?.status === 'ended'
   const chat = !!s && (!!s.chat || isQuickChat(s))
@@ -181,7 +190,6 @@ function Body({ session: s, project, sessionId, hasPermission, showPrompt, onDet
                 <button type="button" onClick={onCompare} className="text-accent underline-offset-2 hover:underline">Compare</button>
               </p>
             )}
-            {showPrompt && <PermissionPrompt sessionId={sessionId} />}
           </>}
           // The other live sessions in this checkout, on any subscription
           // (ADR-123): a pill on the name row, not a line under it.
@@ -226,8 +234,6 @@ function Body({ session: s, project, sessionId, hasPermission, showPrompt, onDet
           * worktrees apart, and it was the part cut off. */}
         {s?.cwd && <p dir="rtl" className="mono truncate text-left text-[11px] text-fg-faint" title={s.cwd}><bdi dir="ltr">{s.cwd}</bdi></p>}
       </header>
-
-      {!isShell && showPrompt && <PermissionPrompt sessionId={sessionId} />}
 
       {s && <Changes sessionId={sessionId} editor={editor} onReview={onReviewChanges} onOpenFile={onOpenFile} />}
 
