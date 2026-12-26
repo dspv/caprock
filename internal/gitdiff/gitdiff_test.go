@@ -321,3 +321,37 @@ func TestALongPatchIsCut(t *testing.T) {
 		t.Errorf("counts %d %d", r.Files[0].Additions, r.Files[1].Additions)
 	}
 }
+
+// A branch cut from a fetched trunk is measured from there, not from a local
+// trunk nobody pulled; and from origin's alone when there is no local one.
+func TestAStaleLocalTrunkDoesNotInflateTheBranch(t *testing.T) {
+	dir := branchRepo(t)
+	put(t, dir, "theirs.txt", "someone else's\n")
+	run(t, dir, "add", "-A")
+	run(t, dir, "commit", "-qm", "theirs")
+	run(t, dir, "update-ref", "refs/remotes/origin/master", "HEAD") // fetched, master not pulled
+	put(t, dir, "mine.txt", "mine\n")
+	run(t, dir, "add", "-A")
+	run(t, dir, "commit", "-qm", "mine")
+	check := func(what string, want ...string) {
+		t.Helper()
+		r, err := Summary(context.Background(), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, f := range r.Files {
+			got = append(got, f.Path)
+		}
+		if strings.Join(got, ",") != strings.Join(want, ",") || r.BaseBranch != "master" {
+			t.Errorf("%s: %v since %q, want %v", what, got, r.BaseBranch, want)
+		}
+	}
+	check("a stale local trunk", "mine.txt")
+	run(t, dir, "branch", "-qD", "master")
+	check("no local trunk", "mine.txt")
+	// A local trunk ahead of what was pushed counts too.
+	run(t, dir, "branch", "-q", "master", "HEAD")
+	put(t, dir, "more.txt", "more\n")
+	check("a local trunk ahead of origin", "more.txt")
+}

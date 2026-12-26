@@ -59,8 +59,8 @@ var ErrNotARepo = errors.New("not a git repository")
 const MaxPatchBytes = 200 << 10
 
 // DefaultBases are the branches a feature branch is measured against, in
-// order of preference. The first that exists and is not the current branch
-// wins; on the trunk itself none of them apply and the base stays HEAD.
+// order of preference. The first that exists here, else on origin, and is not
+// the current branch wins; on the trunk itself none of them apply and the base stays HEAD.
 var DefaultBases = []string{"master", "main"}
 
 // Diff returns what this session's branch changed: its own commits since it
@@ -604,18 +604,48 @@ func mergeBase(ctx context.Context, cwd, branch string) (rev, trunk string) {
 	if branch == "" || branch == "HEAD" { // detached: nothing to fork from
 		return "", ""
 	}
+	args := []string{"for-each-ref", "--format=%(refname)"}
 	for _, t := range DefaultBases {
-		if t == branch {
-			return "", "" // on the trunk: its own commits are not "changes"
+		args = append(args, "refs/heads/"+t, "refs/remotes/origin/"+t)
+	}
+	out, err := git(ctx, cwd, args...)
+	if err != nil {
+		return "", ""
+	}
+	have := map[string]bool{}
+	for _, r := range strings.Fields(out) {
+		have[r] = true
+	}
+	for _, where := range []string{"refs/heads/", "refs/remotes/origin/"} {
+		for _, t := range DefaultBases {
+			if t == branch {
+				return "", "" // on the trunk: its own commits are not "changes"
+			}
+			if have[where+t] {
+				trunk = t
+				break
+			}
 		}
-		// Fails when there is no such branch: the next one is tried.
-		mb, err := git(ctx, cwd, "merge-base", t, "HEAD")
-		if err != nil {
-			continue
-		}
-		if mb = strings.TrimSpace(mb); mb != "" {
-			return mb, t
+		if trunk != "" {
+			break
 		}
 	}
-	return "", ""
+	if trunk == "" {
+		return "", ""
+	}
+	// Against both the local trunk and the last fetched one, whichever the
+	// branch left later: a local master is seldom pulled, and a branch cut
+	// from origin/master was given everyone's commits since (2026-12-26: 296
+	// files listed for a branch that changed 26).
+	args = []string{"merge-base", "HEAD"}
+	for _, r := range []string{"refs/heads/" + trunk, "refs/remotes/origin/" + trunk} {
+		if have[r] {
+			args = append(args, r)
+		}
+	}
+	mb, err := git(ctx, cwd, args...)
+	if err != nil {
+		return "", ""
+	}
+	return strings.TrimSpace(mb), trunk
 }
