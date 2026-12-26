@@ -12,6 +12,29 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.248.0] - 2026-12-26
+
+### Added
+
+- **app:** change the model or the effort of a running Claude Code session from
+  the model in its panel: click *Opus 5.6 · high* and pick another. The
+  conversation goes on, and the pick is for that session only.
+- **pipeline:** a pull request that Claude, Codex, Copilot, Cursor, Devin or
+  Jules opened from the cloud says *+ cloud* beside its cost: what the agent
+  spent there is not in the figure. The copied cost line and the work report
+  say it too.
+
+### Changed
+
+- **app:** the agent panel's *Dashboard* link is gone, so *Close tab* and *Stop
+  session…* fit on one line. The Dashboard is still ⌘D and in the sidebar.
+
+### Removed
+
+- **app:** the Night and Sunlight themes, and the terminal colours of the same
+  names. If you used one, the app goes to Dark Pastel or Book; pick another in
+  Settings → Look & input.
+
 ## [0.247.0] - 2026-12-26
 
 ### Added
