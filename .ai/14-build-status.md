@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-26 — 0.250.1: a new user's totals are right at once
+
+A patch the owner asked for the same day. The totals counted as the daemon starts, before any session is stored, were served for a minute and once more after it; each importer's first read now drops them when it ends (#1561). Cost's plan-limits hint links to the setting, which can now turn the status line on. Checked on made-up homes on a Mac; Windows and Linux by CI only.
+
 ### 2026-12-26 — 0.250.0: cost and search in a terminal, Gemini counted once, the renamed Cursor read
 
 The owner asked for it the same day. `caprock cost` and `caprock search` (#1555). Gemini's cached tokens were priced twice and Gemini CLI's thinking tokens not at all; stored turns are recounted once at start (#1556). Cursor's editor became Grok Build and moved a chat's message list, its folder and its reply ids (#1557, #1558), checked on one real chat in 3.36.4 on a Mac: no tool calls in it, and no tokens or cost recorded by the app. Also the first run's snags (#1552), `caprock report` on an unfinished first read (#1551) and the packages' descriptions (#1554).
