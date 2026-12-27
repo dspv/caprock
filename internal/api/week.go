@@ -111,8 +111,14 @@ func (s *Server) weekAnswer(ctx context.Context, period string, from, to time.Ti
 	// share card's 7d are the same seven days, and were counted twice. The
 	// period is the one field that differs, set on the copy handed back.
 	key := "week:" + from.Format("2006-01-02") + ":" + to.Format("2006-01-02")
+	// The year card shows pull requests, sessions, days and agents: only
+	// those are counted for it, so its answer is no other window's.
+	brief := isYearPeriod(period)
+	if brief {
+		key = "year:" + key
+	}
 	v, err := cache.get(ctx, key, func() (any, error) {
-		return s.buildWeek(context.WithoutCancel(ctx), from, to)
+		return s.buildWeek(context.WithoutCancel(ctx), from, to, brief)
 	})
 	resp, ok := v.(WeekResponse)
 	if !ok || err != nil {
@@ -221,13 +227,16 @@ func (s *Server) weekStart(raw string) (time.Time, error) {
 	return t, nil
 }
 
-func (s *Server) buildWeek(ctx context.Context, from, to time.Time) (WeekResponse, error) {
+// buildWeek counts one window; brief leaves out what the year card does not
+// show (store.WeekOptions.PRsOnly) and everything priced from it.
+func (s *Server) buildWeek(ctx context.Context, from, to time.Time, brief bool) (WeekResponse, error) {
 	loc := from.Location()
 	home, _ := os.UserHomeDir()
 	wk, err := store.WeekStats(ctx, s.d.Store.DB(), store.WeekOptions{
 		From: from, To: to, Loc: loc,
 		LoopK: s.d.LoopK, LoopWindow: s.d.LoopWindow,
 		Home: home, TempDirs: store.DefaultTempDirs(), Windows: runtime.GOOS == "windows",
+		PRsOnly: brief,
 	})
 	if err != nil {
 		return WeekResponse{}, err
@@ -237,12 +246,15 @@ func (s *Server) buildWeek(ctx context.Context, from, to time.Time) (WeekRespons
 		Start:     from.Format("2006-01-02"),
 		End:       to.AddDate(0, 0, -1).Format("2006-01-02"),
 		Partial:   s.d.Now().Before(to),
-		Estimates: []string{"lines_added", "lines_removed"},
+		Estimates: []string{},
+	}
+	if !brief {
+		resp.Estimates = append(resp.Estimates, "lines_added", "lines_removed")
 	}
 	// The agents' own count is replaced by GitHub's record wherever the
 	// daemon holds one (weekprs.go); the transcripts' unresolved merges stay
 	// as they were counted.
-	prs, err := s.countWeekPRs(ctx, wk, loc)
+	prs, err := s.countWeekPRs(ctx, wk, loc, !brief)
 	if err != nil {
 		return WeekResponse{}, err
 	}
@@ -254,7 +266,7 @@ func (s *Server) buildWeek(ctx context.Context, from, to time.Time) (WeekRespons
 		resp.CostPerMergedPR = prs.perMerged
 		resp.Estimates = append(resp.Estimates, "cost_per_merged_pr")
 	}
-	if s.d.Table != nil {
+	if s.d.Table != nil && !brief {
 		resp.Pricing = s.d.Table.Version
 		models := make([]contexttax.ModelTax, 0, len(wk.Models))
 		for _, m := range wk.Models {

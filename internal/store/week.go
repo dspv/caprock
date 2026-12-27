@@ -50,6 +50,12 @@ type WeekOptions struct {
 	TempDirs []string
 	// Windows compares the home directory without case (RootOrHome).
 	Windows bool
+	// PRsOnly measures what the year card shows and leaves the rest of the
+	// Week zero: of the tools, the pull requests alone (weekgh.go), and no
+	// loop, models, biggest session, commits, files, lines or tool time.
+	// Those read every tool payload in the window, 9 s of a cold count on a
+	// Windows PC (2026-12-27).
+	PRsOnly bool
 }
 
 // Week is the measured week. Estimates are named as such in their comments and
@@ -219,9 +225,14 @@ func WeekStats(ctx context.Context, q Querier, o WeekOptions) (Week, error) {
 		tw               = Week{Days: make([]WeekDay, len(w.Days))}
 		lw               Week
 	)
-	wg.Add(2)
-	go func() { defer wg.Done(); toolErr = weekTools(ctx, q, from, to, &tw, o, dayOf, skipE) }()
-	go func() { defer wg.Done(); loopErr = weekLoop(ctx, q, from, to, &lw, o, skipE) }()
+	if o.PRsOnly {
+		wg.Add(1)
+		go func() { defer wg.Done(); toolErr = weekGhPRs(ctx, q, from, to, &tw, dayOf, skipE) }()
+	} else {
+		wg.Add(2)
+		go func() { defer wg.Done(); toolErr = weekTools(ctx, q, from, to, &tw, o, dayOf, skipE) }()
+		go func() { defer wg.Done(); loopErr = weekLoop(ctx, q, from, to, &lw, o, skipE) }()
+	}
 	err = weekActivity(ctx, q, from, to, &w, dayOf, skip)
 	if err == nil {
 		err = weekAgents(ctx, q, from, to, &w, skip, skipE)
@@ -235,10 +246,10 @@ func WeekStats(ctx context.Context, q Querier, o WeekOptions) (Week, error) {
 			w.Turns = max(0, w.Turns-c.Records)
 		}
 	}
-	if err == nil {
+	if err == nil && !o.PRsOnly {
 		err = weekModels(ctx, q, from, to, &w, skip)
 	}
-	if err == nil {
+	if err == nil && !o.PRsOnly {
 		err = weekBiggest(ctx, q, from, to, &w, o.Loc, skipE)
 	}
 	if err == nil {

@@ -87,7 +87,8 @@ func (s *Server) slugsOf(ctx context.Context, roots []string) []string {
 // its Most expensive list shows), so the card and the Pipeline never
 // disagree; a pull request with no agent work recorded counts as $0. With
 // the agents' count alone it is the window's cost over its merges, as before.
-func (s *Server) countWeekPRs(ctx context.Context, wk store.Week, loc *time.Location) (weekPRs, error) {
+// Without priced no pull request is charged, and that figure is absent.
+func (s *Server) countWeekPRs(ctx context.Context, wk store.Week, loc *time.Location, priced bool) (weekPRs, error) {
 	out := weekPRs{days: make([]int, len(wk.Days))}
 	dayIdx := make(map[string]int, len(wk.Days))
 	for i, d := range wk.Days {
@@ -133,6 +134,9 @@ func (s *Server) countWeekPRs(ctx context.Context, wk store.Week, loc *time.Loca
 			}
 		}
 		if len(gw.Merged) == 0 {
+			continue
+		}
+		if !priced {
 			continue
 		}
 		ghMerged += len(gw.Merged)
@@ -192,7 +196,7 @@ func (s *Server) countWeekPRs(ctx context.Context, wk store.Week, loc *time.Loca
 	case ghMerged > 0 && spent > 0:
 		v := spent / float64(ghMerged)
 		out.perMerged = &v
-	case ghMerged == 0 && agentMerged > 0 && wk.CostUSD > 0:
+	case priced && ghMerged == 0 && agentMerged > 0 && wk.CostUSD > 0:
 		v := wk.CostUSD / float64(agentMerged)
 		out.perMerged = &v
 	}

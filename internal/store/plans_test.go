@@ -32,6 +32,7 @@ const (
 var scanAllowed = map[string]string{
 	"store.eventBreakdown": "the storage measurement sizes every row, once, on request",
 	"store.CountEvents":    "the status figure counts every event, and its callers cache it",
+	"store.readGhPosts":    "the year card's results with no recorded call: the covering tool.post index alone, 2 MB of a 305 MB database, no row but the ones it finds",
 	"store.scanEventParts": "a range's first read: past seekSessionsWithin the whole index is cheaper than a seek per session, and PartsCache then reads only the sessions that moved",
 	"store.countBySession": "the first count, then kept per session by EventCounter",
 }

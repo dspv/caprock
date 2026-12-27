@@ -16,7 +16,9 @@
  *   day before today, the merged count before today, the days with sessions
  *   in the year card's year) in this browser;
  * - `period=30d` only on a month's last evening, while that month's card is
- *   not answered.
+ *   not answered;
+ * - `period=2026` once, when the year card's strip is on screen and that year
+ *   was never read, so its card is ready at the click.
  *
  * Each goes through the share sheet's own cache (lib/sharecache.ts), so the
  * sheet opened from the strip draws at once. Everything is the daemon on this
@@ -27,7 +29,7 @@ import { createPortal } from 'react-dom'
 import { markAnswered, promptAt, usePromptStore, type PromptKind } from '@/lib/prompts'
 import { useNudgeSlot } from '@/lib/nudges'
 import { useNarrowScreen } from '@/lib/phone'
-import { currentStory, fetchStory } from '@/lib/sharecache'
+import { currentStory, fetchStory, lastStory } from '@/lib/sharecache'
 import {
   answered, baselineOf, findMoment, localDay, monthEnd, spaced, SPACING_MARKS,
   type Baseline, type Marks, type MomentFacts,
@@ -120,6 +122,14 @@ export function ShareMoment({ now: fixed, firstReadMs = FIRST_READ_MS }: { now?:
   const shown = may ? findMoment(now, facts, marks) : null
   const mine = useNudgeSlot('share-moment', !!shown)
   const [sheet, setSheet] = useState<SharePeriod | null>(null)
+  // The offered card's figures, unless the moment itself was found in them:
+  // the year is a period of its own, and its first count took 9 s on a
+  // Windows PC (2026-12-27), all of it after the click. Counted once the
+  // strip is on screen, the sheet draws at once.
+  const ahead = mine ? shown?.period : undefined
+  useEffect(() => {
+    if (ahead && !lastStory(ahead)) void fetchStory(ahead).catch(() => { /* the sheet asks again and reports it */ })
+  }, [ahead])
   const sheetOpen = useShareSheetOpen()
   if (sheet) return createPortal(<ShareDialog initialPeriod={sheet} onClose={() => setSheet(null)} />, document.body)
   if (!mine || !shown || sheetOpen) return null

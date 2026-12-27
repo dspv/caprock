@@ -169,6 +169,10 @@ func TestWeekYearIsTheCalendarYearClipped(t *testing.T) {
 		if w.Period != c.period || w.Start != c.start || w.End != c.end || len(w.Days) != c.days || w.Partial != c.partial || w.CostUSD != c.cost {
 			t.Fatalf("%s: period=%q %s..%s days=%d partial=%v cost=%v", c.period, w.Period, w.Start, w.End, len(w.Days), w.Partial, w.CostUSD)
 		}
+		// Only what the year card shows is counted.
+		if len(w.Models) != 0 || w.Tax != nil || w.CostPerMergedPR != nil || len(w.Estimates) != 0 {
+			t.Fatalf("%s carries more than the year card shows: %+v", c.period, w)
+		}
 	}
 	// A year is a long window: kept in the long cache, not the week's.
 	e.api.weekLong.mu.Lock()

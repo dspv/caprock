@@ -148,14 +148,14 @@ describe('the moment strip', () => {
     expect(promptAt('share-month-end')).toBe(novEnd)
   })
 
-  it('offers the year card once from 15 December, on the sheet\'s 2026, read from no extra period', async () => {
+  it('offers the year card once from 15 December, on the sheet\'s 2026, whose figures are read before the click', async () => {
     env.today = { prs_opened: 0, prs_merged: 0 }
     const dec15 = new Date(2026, 11, 15, 10, 0).getTime()
     const view = at(dec15)
     await waitFor(() => expect(screen.queryByText('Your 2026 with agents, on one card')).not.toBeNull())
     // Ten September days and today: days with sessions in 2026, from the all-time read.
     expect(document.querySelector('[data-share-mini]')!.textContent).toBe('11days with sessions in 2026')
-    expect([...env.asked].sort()).toEqual(['all', 'today'])
+    await waitFor(() => expect([...env.asked].sort()).toEqual(['2026', 'all', 'today']))
     fireEvent.click(screen.getByText('See the card'))
     const dialog = await screen.findByRole('dialog', { name: 'Share your figures' })
     expect(dialog.querySelector('[aria-pressed="true"]')?.textContent).toBe('2026')

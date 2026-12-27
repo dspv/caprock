@@ -1,0 +1,3 @@
+-- callers: store.readGhPosts
+SELECT e.id, e.sid, COALESCE(e.key,''), e.ts, (CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END) FROM events e WHERE e.sid = ? AND e.key = ? AND e.ts >= ? AND e.ts < ? AND e.kind = 'tool.post' AND e.tool = 'Bash' AND e.internal = 0
+    SEARCH e USING INDEX idx_events_tool_post (sid=? AND key=? AND ts>? AND ts<?)
