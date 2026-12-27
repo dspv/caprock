@@ -19,11 +19,23 @@ downloads the newest release from this repository's
 [Releases](https://github.com/dspv/caprock/releases) page and nothing else.
 Read it before running it: `curl -fsSL <url>` prints it.
 
-| System  | Command                                    |
-| ------- | ------------------------------------------ |
-| macOS   | `curl -fsSL https://caprock.dev/mac.sh \   |
-| Windows | `irm https://caprock.dev/win.ps1 \         |
-| Linux   | `curl -fsSL https://caprock.dev/linux.sh \ |
+macOS:
+
+```bash
+curl -fsSL https://caprock.dev/mac.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://caprock.dev/win.ps1 | iex
+```
+
+Linux:
+
+```bash
+curl -fsSL https://caprock.dev/linux.sh | sh
+```
 
 - **macOS:** downloads `Caprock-macOS.dmg`, copies `Caprock.app` into
   `/Applications` (or `~/Applications` when that is not writable) and opens it.

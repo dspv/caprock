@@ -1537,6 +1537,17 @@ describe('Start here in the app', () => {
     const list = await screen.findByRole('region', { name: 'Start here' })
     expect(within(list).getByText('2 of 4')).toBeInTheDocument()
   }, 20_000)
+  it('a newcomer who has only chatted: after a restart the box is back, not Add a project alone', async () => {
+    sessions.splice(0)
+    for (const m of ['start-here-new', 'start-here-agent', 'start-here-message'] as const) notePrompt(m, 1)
+    location.hash = ''
+    render(<AppShell />)
+    expect(await screen.findByRole('textbox', { name: 'What should we work on?' }, { timeout: 8000 })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Add a project to begin' })).toBeNull()
+    // The checklist they are half way through stays.
+    expect(screen.getByRole('region', { name: 'Start here' })).toBeInTheDocument()
+  }, 20_000)
+
   it('a newcomer who used Claude Code before: a project found in past sessions does not hide the box, until they open it', async () => {
     sessions.splice(0)
     notePrompt('start-here-new', 1)

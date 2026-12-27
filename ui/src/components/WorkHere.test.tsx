@@ -66,7 +66,7 @@ describe('Start an agent here', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Install' }))
     expect(await screen.findByRole('button', { name: 'Installing…' })).toBeDisabled()
     expect(posts).toEqual([{ step: 'agent', agent: 'codex' }])
-    expect(screen.getByRole('status')).toHaveTextContent('Installing Codex in a terminal tab… added 1 package')
+    expect(screen.getByRole('status')).toHaveTextContent('Installing Codex…added 1 package')
   })
 
   it('More options… opens the full sheet', () => {

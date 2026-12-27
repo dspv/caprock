@@ -137,7 +137,7 @@ import { locateFile, OPEN_PATH_EVENT, type FileRoot, type OpenPathDetail } from 
 import { OPEN_SHELL_BESIDE_EVENT } from '@/lib/termupdate'
 import type { SendTarget } from '@/components/FileTools'
 import { CloseSettingsContext } from '@/lib/settingsClose'
-import { SetupShellContext } from '@/lib/setupShell'
+import { SetupShellContext, ShowShellContext } from '@/lib/setupShell'
 import { AppActionsContext, type AppActions } from '@/lib/setup'
 import { isBypassConsentError } from '@/components/BypassConsent'
 import { availableChoice, QuickChatSheet, quickChatRequest, quickChoiceLabel, rememberQuickChoice, rememberedQuickChoice, type QuickChoice } from '@/components/QuickChat'
@@ -537,8 +537,11 @@ export function AppShell() {
   const activeProject = projectsById.get(activeProjectId)
   // A newcomer's one box leads until they open a project themselves: the
   // first project found in their past Claude Code sessions, which the app
-  // falls back to, does not hide it (components/StartHere.tsx).
-  const newcomerBox = startHere.home && !ws.activeProject
+  // falls back to, does not hide it (components/StartHere.tsx). With no
+  // project at all it stays the empty workspace after their first chat too:
+  // a restart ends the chat and its tab, and "Add a project to begin" was
+  // then all there was to someone who had only chatted (2026-12-27).
+  const newcomerBox = (startHere.home && !ws.activeProject) || (startHere.newcomer && !model.projects.some((n) => n.project.id !== OTHER_FOLDERS_ID))
   const shownRoute = parseHash(hash)
   // OS notifications in the Tauri shell (WP-09), quiet for the session in front.
   useOsNotifications(workspaceShown ? focused?.sessionId : shownRoute.name === 'session' ? shownRoute.id : undefined)
@@ -1251,6 +1254,14 @@ export function AppShell() {
       setToast(`Could not open a shell: ${errText(e)}. Run this in a terminal: ${command}`)
     }
   }, [projectsById, activeProjectId, openTab, refresh])
+  // *Show output* of an agent's install (components/InstallStatus.tsx): the
+  // shell it runs in, in a tab where setupAgent files its own. A sheet it was
+  // pressed in would cover the tab, so it closes.
+  const showShell = useCallback((shell: string, title: string) => {
+    setSheet(null)
+    openTab({ kind: 'shell', sessionId: shell }, OTHER_FOLDERS_ID, title)
+    refresh()
+  }, [openTab, refresh])
   const onSetupAgent = useCallback((command: string, home?: string) => { void setupAgent(command, home) }, [setupAgent])
 
   // The user's own New shell opens right after the tab in front; a new
@@ -2688,6 +2699,7 @@ export function AppShell() {
   }), [data, projectOfSession, openTab, activeProjectId, pipelineBack, openSessionById, ws, stripDigits, endSessionFromRow, onSent, pinPipeline, reopenClosed])
 
   return (
+    <ShowShellContext.Provider value={showShell}>
     <div className="flex h-dvh flex-col text-fg">
       <div className="flex min-h-0 flex-1">
         {prefs.sidebar && (
@@ -3215,6 +3227,7 @@ export function AppShell() {
       )}
       {sheet?.kind === 'saved' && <CommandPalette label="Run saved" placeholder="Run a saved prompt or command…" items={[...savedItems, { ...manageSaved, group: 'Saved' }]} onClose={closeSheet} />}
     </div>
+    </ShowShellContext.Provider>
   )
 }
 

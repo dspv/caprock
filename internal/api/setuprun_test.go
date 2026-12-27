@@ -346,3 +346,62 @@ func TestSetupRunFromDevices(t *testing.T) {
 	}
 
 }
+
+// An install that fails at once (no network, no npm) never shows a program in
+// front of its prompt: it has ended when that prompt is back under its output,
+// not 20 seconds later, and until it prints something there is no line to
+// show, neither the bare prompt nor the command itself.
+func TestSetupRunThatFailsAtOnce(t *testing.T) {
+	sh := &runShells{}
+	fs := &fakeSetupChrome{fakeSetup: fakeSetup{in: readiness.Inputs{GOOS: "linux", Git: readiness.Git{Found: true, Fresh: true},
+		Agents: []readiness.Agent{{ID: "claude", Label: "Claude Code", On: true, Install: "curl -fsSL https://claude.ai/install.sh | bash"}},
+		Tools:  &readiness.ToolFacts{}}}}
+	s, _, _, _ := pairedPhones(t, Deps{Remote: &fakeRemote{}, Setup: fs, Shells: sh})
+	get := func() SetupRunView {
+		t.Helper()
+		var b struct{ Runs []SetupRunView }
+		if err := json.Unmarshal(serve(s, local("GET", "/v1/setup/runs", "")).Body.Bytes(), &b); err != nil || len(b.Runs) != 1 {
+			t.Fatalf("%v %+v", err, b)
+		}
+		return b.Runs[0]
+	}
+	sh.screen = []string{"me@box:~$", ""}
+	if w := serve(s, local("POST", "/v1/setup/run", `{"step":"agent","agent":"claude"}`)); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	const typed = "me@box:~$ curl -fsSL https://claude.ai/install.sh | bash"
+	for _, screen := range [][]string{{"me@box:~$"}, {typed}} {
+		sh.screen = screen
+		if v := get(); v.State != "running" || v.Line != "" {
+			t.Fatalf("%q: %+v", screen, v)
+		}
+	}
+	sh.screen = []string{typed, "curl: (6) Could not resolve host: claude.ai", "me@box:~$", ""}
+	if v := get(); v.State != "finished" || v.Line != "curl: (6) Could not resolve host: claude.ai" {
+		t.Fatalf("%+v", v)
+	}
+}
+
+func TestReadRun(t *testing.T) {
+	const cmd = "npm install -g @openai/codex"
+	long := cmd + strings.Repeat("x", 100) // typed at "~ % ", it takes two rows
+	row := setupCols - len("~ % ")
+	for name, c := range map[string]struct {
+		cmd    string
+		screen []string
+		want   runScreen
+	}{
+		"nothing typed yet":       {cmd, []string{"~ %"}, runScreen{}},
+		"printing":                {cmd, []string{"~ % " + cmd, "added 1"}, runScreen{typed: true, line: "added 1"}},
+		"ended":                   {cmd, []string{"~ % " + cmd, "zsh: command not found: npm", "~ %"}, runScreen{true, true, "zsh: command not found: npm"}},
+		"ended with no output":    {cmd, []string{"~ % " + cmd, "~ %"}, runScreen{typed: true, back: true}},
+		"a prompt of two rows":    {cmd, []string{"~/app main", "❯ " + cmd, "not found", "~/app main", "❯"}, runScreen{true, true, "not found"}},
+		"a prompt that changed":   {cmd, []string{"0 ~ % " + cmd, "not found", "127 ~ %"}, runScreen{typed: true, line: "127 ~ %"}},
+		"typed before the prompt": {cmd, []string{cmd, "~ % " + cmd, "~ %"}, runScreen{typed: true, back: true}},
+		"a command of two rows":   {long, []string{"~ % " + long[:row], long[row:], "not found", "~ %"}, runScreen{true, true, "not found"}},
+	} {
+		if got := readRun(c.screen, c.cmd); got != c.want {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
+		}
+	}
+}

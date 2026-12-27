@@ -35,8 +35,9 @@ var refreshLoginEnv = userenv.Warm
 const setupRunStale = time.Hour
 
 // setupRunQuiet is how long a run that never showed a program in front of
-// its shell's prompt is taken to be running: a command that ends before the
-// first look, or one the shell could not start.
+// its shell's prompt is taken to be running, when the prompt under its output
+// cannot be told from the screen (runScreen.back): one that shows the time or
+// the last command's exit code differs from the one the command was typed at.
 const setupRunQuiet = 20 * time.Second
 
 // setupCols is the width of a run's terminal: a sign-in URL longer than it
@@ -301,13 +302,14 @@ func (s *Server) viewRun(run *setupRun, shells setupShells) SetupRunView {
 	if run.step == readiness.KeyGit && !run.cltAsked {
 		run.cltAsked = cltRequested(screen)
 	}
+	seen := readRun(screen, run.command)
 	if run.finished.IsZero() {
 		switch {
 		case !alive:
 			run.finished = time.Now()
 		case program != "":
 			run.busy = true
-		case run.busy || time.Since(run.started) > setupRunQuiet:
+		case run.busy || seen.back || time.Since(run.started) > setupRunQuiet:
 			run.finished = time.Now()
 		}
 		if !run.finished.IsZero() {
@@ -321,7 +323,12 @@ func (s *Server) viewRun(run *setupRun, shells setupShells) SetupRunView {
 		v.State = "finished"
 		v.FinishedAt = run.finished.UnixMilli()
 	}
-	v.Line = lastLine(screen, v.State == "finished")
+	switch {
+	case seen.typed:
+		v.Line = seen.line
+	case v.State == "finished" || run.busy:
+		v.Line = lastLine(screen, v.State == "finished")
+	}
 	if run.step == readiness.ToolGHAuth && v.State == "running" {
 		v.Code = s.answerGH(run, screen, shells)
 	}
@@ -446,24 +453,82 @@ func (s *Server) answerGH(run *setupRun, screen []string, shells setupShells) st
 	return code
 }
 
-// lastLine is the last line a run printed: the last non-blank row, or once it
-// has finished the one above it, since the shell's prompt is back under it.
-func lastLine(screen []string, finished bool) string {
+// runScreen is what a run's screen says once its command can be found on it.
+type runScreen struct {
+	// typed: the row the command was typed on is on the screen.
+	typed bool
+	// back: the same prompt is under it again, so the command has ended. It
+	// is how one that failed at once (no network, no npm) is seen to end:
+	// no program was ever caught in front of the prompt.
+	back bool
+	// line is the last line printed since, "" while there is none.
+	line string
+}
+
+// readRun finds the row a run's command was typed on, and reads what is under
+// it. The prompt is whatever stands before the command on that row.
+func readRun(screen []string, command string) runScreen {
+	rows := rowsOf(screen)
+	head := command
+	if r := []rune(head); len(r) > 24 { // the row may end in the middle of a long one
+		head = string(r[:24])
+	}
+	at, prompt := -1, ""
+	for i, l := range rows {
+		if n := strings.Index(l, head); n > 0 && head != "" {
+			at, prompt = i, strings.TrimSpace(l[:n])
+			break
+		}
+	}
+	if at < 0 || prompt == "" {
+		return runScreen{}
+	}
+	first := at + 1
+	for i := at; first < len(rows) && utf8.RuneCountInString(rows[i]) >= setupCols; i++ {
+		first++ // the command's own row, wrapped
+	}
+	v, out := runScreen{typed: true}, rows[first:]
+	if n := len(out); n > 0 && out[n-1] == prompt {
+		v.back, out = true, out[:n-1]
+		// A prompt of two rows: the upper one is no output either.
+		if n = len(out); n > 0 && at > 0 && out[n-1] == rows[at-1] {
+			out = out[:n-1]
+		}
+	}
+	if n := len(out); n > 0 {
+		v.line = clipRunLine(out[n-1])
+	}
+	return v
+}
+
+// rowsOf is a screen's rows that hold something, trimmed.
+func rowsOf(screen []string) []string {
 	var rows []string
 	for _, l := range screen {
 		if t := strings.TrimSpace(l); t != "" {
 			rows = append(rows, t)
 		}
 	}
+	return rows
+}
+
+func clipRunLine(l string) string {
+	if utf8.RuneCountInString(l) > 200 {
+		return string([]rune(l)[:200]) + "…"
+	}
+	return l
+}
+
+// lastLine is the last line a run printed, for a screen its command has left:
+// the last non-blank row, or once it has finished the one above it, since the
+// shell's prompt is back under it.
+func lastLine(screen []string, finished bool) string {
+	rows := rowsOf(screen)
 	if finished && len(rows) > 1 {
 		rows = rows[:len(rows)-1]
 	}
 	if len(rows) == 0 {
 		return ""
 	}
-	l := rows[len(rows)-1]
-	if utf8.RuneCountInString(l) > 200 {
-		l = string([]rune(l)[:200]) + "…"
-	}
-	return l
+	return clipRunLine(rows[len(rows)-1])
 }
