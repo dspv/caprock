@@ -1692,6 +1692,8 @@ type EventFilter struct {
 	MainOnly bool
 	// Kinds keeps only these kinds; empty keeps every kind.
 	Kinds []string
+	// SinceMS keeps the events from this time (unix ms) on; 0 keeps every one.
+	SinceMS int64
 }
 
 func (f EventFilter) where() (string, []any) {
@@ -1705,6 +1707,10 @@ func (f EventFilter) where() (string, []any) {
 		for _, k := range f.Kinds {
 			args = append(args, k)
 		}
+	}
+	if f.SinceMS > 0 {
+		where += ` AND e.ts >= ?`
+		args = append(args, f.SinceMS)
 	}
 	return where, args
 }

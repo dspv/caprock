@@ -166,9 +166,11 @@ export function buildPulse(events: Event[], now: number, minutes = PULSE_MINUTES
 
   for (const ev of ordered) {
     const at = msOf(ev)
-    if (at <= 0) continue
+    // Before the hour on show: neither a bar nor a repeat (a call repeated
+    // days ago read as repeating now).
+    if (at <= 0 || at < start) continue
 
-    if (at >= start && at <= now) {
+    if (at <= now) {
       const idx = Math.min(minutes - 1, Math.floor((at - start) / 60_000))
       const bar = bars[idx]
       if (bar) {

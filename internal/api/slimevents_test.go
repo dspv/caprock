@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -96,5 +97,70 @@ func TestSlimToolPostKeepsAnErrorsHead(t *testing.T) {
 	other := event.Event{Kind: event.KindTurnAssistant, Payload: json.RawMessage(`{"tool_response":"x"}`)}
 	if string(slimToolPost(other).Payload) != `{"tool_response":"x"}` {
 		t.Fatal("another kind was changed")
+	}
+}
+
+// slim=pulse and slim=feed send what those panels keep, and since= only the
+// events from a time on.
+func TestSessionEventsForThePanels(t *testing.T) {
+	e := newEnv(t)
+	long := strings.Repeat("ω", 5000)
+	hookPost(t, e, `{"session_id":"s1","hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{"file_path":"/p/a","content":`+jsonString(long)+`},"tool_use_id":"t1","cwd":"/p"}`)
+	hookPost(t, e, `{"session_id":"s1","hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"/p/a","content":`+jsonString(long)+`},"tool_response":{"stdout":`+jsonString(long)+`,"interrupted":false,"n":12345678901234567},"tool_use_id":"t1","cwd":"/p"}`)
+	read := func(q string) map[event.Kind]event.Event {
+		t.Helper()
+		resp, err := http.Get(e.srv.URL + "/v1/sessions/s1/events?newest=1&kind=tool.pre,tool.post&limit=400" + q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var evs []event.Event
+		if err := json.NewDecoder(resp.Body).Decode(&evs); err != nil {
+			t.Fatal(err)
+		}
+		m := map[event.Kind]event.Event{}
+		for _, ev := range evs {
+			m[ev.Kind] = ev
+		}
+		return m
+	}
+	full := read("")
+
+	pulse := read("&slim=pulse")
+	if got, want := string(pulse[event.KindToolPre].Payload), `{"tool_input":{"content":`+jsonString(long[:2*pulseBody])+`,"file_path":"/p/a"}}`; got != want {
+		t.Fatalf("pulse tool.pre: %s", got)
+	}
+	post := pulse[event.KindToolPost]
+	if string(post.Payload) != "null" || post.Tool != "Write" || !post.Ts.Equal(full[event.KindToolPost].Ts) || post.ID != full[event.KindToolPost].ID {
+		t.Fatalf("pulse tool.post: %+v", post)
+	}
+
+	var p struct {
+		Input    map[string]string `json:"tool_input"`
+		Response struct {
+			Stdout      string      `json:"stdout"`
+			Interrupted *bool       `json:"interrupted"`
+			N           json.Number `json:"n"`
+		} `json:"tool_response"`
+	}
+	if err := json.Unmarshal(read("&slim=feed")[event.KindToolPost].Payload, &p); err != nil {
+		t.Fatal(err)
+	}
+	if n := len([]rune(p.Response.Stdout)); n != feedResultHead {
+		t.Fatalf("feed keeps %d of a response", n)
+	}
+	if n := len([]rune(p.Input["content"])); n != feedTextHead {
+		t.Fatalf("feed keeps %d of an input", n)
+	}
+	if p.Response.Interrupted == nil || p.Response.N != "12345678901234567" || p.Input["file_path"] != "/p/a" {
+		t.Fatalf("feed lost a field: %+v", p)
+	}
+
+	at := full[event.KindToolPre].Ts.UnixMilli()
+	if got := read("&since=" + strconv.FormatInt(at, 10)); len(got) != 2 {
+		t.Fatalf("since their time: %d events", len(got))
+	}
+	if got := read("&since=" + strconv.FormatInt(at+3_600_000, 10)); len(got) != 0 {
+		t.Fatalf("since an hour later: %d events", len(got))
 	}
 }

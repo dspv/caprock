@@ -115,12 +115,15 @@ export function PulsePanel({ sessions, now }: { sessions: SessionSummary[]; now:
     const list = ids ? ids.split(',') : []
     for (const id of seeded.current) if (!list.includes(id)) seeded.current.delete(id)
     const fresh = list.filter((id) => !seeded.current.has(id))
+    // The hour the bars cover, on the minute, and one more for the clock.
+    const since = (Math.floor(Date.now() / 60_000) - PULSE_MINUTES - 1) * 60_000
     void (async () => {
-      const batches = await Promise.all(fresh.map((id) => api.recentEvents(id, SEED_LIMIT).catch(() => [] as Event[])))
+      const batches = await Promise.all(fresh.map((id) => api.pulseEvents(id, since, SEED_LIMIT).catch(() => [] as Event[])))
       if (cancelled) return
       for (const id of fresh) seeded.current.add(id)
-      // Held slim (lib/pulse slimPulseEvent): a stored event carries the
-      // tool's whole answer, and the bars read none of it.
+      // Held slim (lib/pulse slimPulseEvent), which a daemon that knows
+      // `slim=pulse` has already done: a stored event carries the tool's
+      // whole answer, and the bars read none of it.
       const got = new Map(fresh.map((id, i) => [id, (batches[i] ?? []).map(slimPulseEvent)]))
       setEvents((cur) => new Map(list.map((id) => [id, got.get(id) ?? cur.get(id) ?? []])))
     })()

@@ -61,72 +61,137 @@ export interface SimOptions {
   theta?: number
 }
 
-const ALPHA_MIN = 0.002
+/** Below this a layout is settled. */
+export const ALPHA_MIN = 0.002
 const ALPHA_DECAY = 1 - Math.pow(ALPHA_MIN, 1 / 300)
 const VELOCITY_DECAY = 0.4
 
-interface Quad {
-  x0: number
-  y0: number
-  size: number
+/**
+ * The quadtree, in flat arrays kept from one tick to the next: a tick makes
+ * no objects. As an object per quad (two or three per node, three hundred
+ * ticks to settle) the layout left the window about 100 MB of garbage every
+ * time 2nd Brain opened (measured in WebKit, 2026-12-27). The arithmetic and
+ * its order are those of the object tree, so the picture is the same.
+ */
+class QuadTree {
+  /** Quads in use; 0 is the root. */
+  private n = 0
+  private x0 = new Float64Array(0)
+  private y0 = new Float64Array(0)
+  size = new Float64Array(0)
   /** Centre of mass and mass (node count). */
-  cx: number
-  cy: number
-  mass: number
+  cx = new Float64Array(0)
+  cy = new Float64Array(0)
+  mass = new Float64Array(0)
   /** A leaf's node index, -1 for an inner quad or an empty one. */
-  body: number
-  /** More nodes at the same leaf (coincident points). */
-  extra: number[] | null
-  kids: (Quad | null)[] | null
-}
+  body = new Int32Array(0)
+  /** The first of the more nodes at the same leaf (coincident points), -1 for none; the rest follow in `next`. */
+  extra = new Int32Array(0)
+  /** Four to a quad, 0 for none (the root is nobody's kid); a leaf's first is -1. */
+  kids = new Int32Array(0)
+  /** Per node: the one after it in its leaf's list, -1 at the end. */
+  next = new Int32Array(0)
 
-function quad(x0: number, y0: number, size: number): Quad {
-  return { x0, y0, size, cx: 0, cy: 0, mass: 0, body: -1, extra: null, kids: null }
-}
-
-function insert(q: Quad, i: number, nodes: SimNode[], depth: number): void {
-  const n = nodes[i]!
-  if (q.kids === null && q.body === -1 && q.mass === 0) {
-    q.body = i
-    q.mass = 1
-    q.cx = n.x
-    q.cy = n.y
-    return
+  private grow(cap: number): void {
+    const f = (a: Float64Array) => { const b = new Float64Array(cap); b.set(a); return b }
+    const g = (a: Int32Array, k = 1) => { const b = new Int32Array(cap * k); b.set(a); return b }
+    this.x0 = f(this.x0)
+    this.y0 = f(this.y0)
+    this.size = f(this.size)
+    this.cx = f(this.cx)
+    this.cy = f(this.cy)
+    this.mass = f(this.mass)
+    this.body = g(this.body)
+    this.extra = g(this.extra)
+    this.kids = g(this.kids, 4)
   }
-  // Update the aggregate on the way down.
-  q.cx = (q.cx * q.mass + n.x) / (q.mass + 1)
-  q.cy = (q.cy * q.mass + n.y) / (q.mass + 1)
-  q.mass += 1
-  if (q.kids === null) {
-    // A leaf holding one body: split it, unless the two coincide or the tree
-    // is already deep, when the leaf just carries both.
-    const b = nodes[q.body]!
-    if (depth > 24 || (Math.abs(b.x - n.x) < 1e-6 && Math.abs(b.y - n.y) < 1e-6)) {
-      ;(q.extra ??= []).push(i)
+
+  private quad(x0: number, y0: number, size: number): number {
+    if (this.n === this.size.length) this.grow(Math.max(64, this.n * 2))
+    const q = this.n++
+    this.x0[q] = x0
+    this.y0[q] = y0
+    this.size[q] = size
+    this.cx[q] = 0
+    this.cy[q] = 0
+    this.mass[q] = 0
+    this.body[q] = -1
+    this.extra[q] = -1
+    this.kids[4 * q] = -1
+    return q
+  }
+
+  build(nodes: readonly SimNode[], x0: number, y0: number, size: number): void {
+    if (this.next.length < nodes.length) this.next = new Int32Array(nodes.length)
+    this.n = 0
+    this.quad(x0, y0, size)
+    for (let i = 0; i < nodes.length; i++) this.insert(0, i, nodes, 0)
+  }
+
+  private insert(q: number, i: number, nodes: readonly SimNode[], depth: number): void {
+    const n = nodes[i]!
+    const leaf = this.kids[4 * q] === -1
+    const m = this.mass[q]!
+    if (leaf && m === 0) {
+      this.body[q] = i
+      this.mass[q] = 1
+      this.cx[q] = n.x
+      this.cy[q] = n.y
       return
     }
-    const old = q.body
-    q.body = -1
-    q.kids = [null, null, null, null]
-    place(q, old, nodes, depth)
-    for (const e of q.extra ?? []) place(q, e, nodes, depth)
-    q.extra = null
+    // Update the aggregate on the way down.
+    this.cx[q] = (this.cx[q]! * m + n.x) / (m + 1)
+    this.cy[q] = (this.cy[q]! * m + n.y) / (m + 1)
+    this.mass[q] = m + 1
+    if (leaf) {
+      // A leaf holding one body: split it, unless the two coincide or the tree
+      // is already deep, when the leaf just carries both.
+      const old = this.body[q]!
+      const b = nodes[old]!
+      if (depth > 24 || (Math.abs(b.x - n.x) < 1e-6 && Math.abs(b.y - n.y) < 1e-6)) {
+        this.next[i] = -1
+        let e = this.extra[q]!
+        if (e === -1) this.extra[q] = i
+        else {
+          while (this.next[e] !== -1) e = this.next[e]!
+          this.next[e] = i
+        }
+        return
+      }
+      this.body[q] = -1
+      this.kids.fill(0, 4 * q, 4 * q + 4)
+      this.place(q, old, nodes, depth)
+      let e = this.extra[q]!
+      this.extra[q] = -1
+      while (e !== -1) {
+        const after = this.next[e]!
+        this.place(q, e, nodes, depth)
+        e = after
+      }
+    }
+    this.place(q, i, nodes, depth)
   }
-  place(q, i, nodes, depth)
-}
 
-function place(q: Quad, i: number, nodes: SimNode[], depth: number): void {
-  const h = q.size / 2
-  const n = nodes[i]!
-  const right = n.x >= q.x0 + h ? 1 : 0
-  const down = n.y >= q.y0 + h ? 1 : 0
-  const k = right + 2 * down
-  let c = q.kids![k]!
-  if (c === null) {
-    c = quad(q.x0 + right * h, q.y0 + down * h, h)
-    q.kids![k] = c
+  private place(q: number, i: number, nodes: readonly SimNode[], depth: number): void {
+    const h = this.size[q]! / 2
+    const n = nodes[i]!
+    const right = n.x >= this.x0[q]! + h ? 1 : 0
+    const down = n.y >= this.y0[q]! + h ? 1 : 0
+    const k = 4 * q + right + 2 * down
+    let c = this.kids[k]!
+    if (c === 0) {
+      c = this.quad(this.x0[q]! + right * h, this.y0[q]! + down * h, h)
+      this.kids[k] = c
+    }
+    this.insert(c, i, nodes, depth + 1)
   }
-  insert(c, i, nodes, depth + 1)
+
+  /** Whether node i is one of leaf q's. */
+  holds(q: number, i: number): boolean {
+    if (this.body[q] === i) return true
+    for (let e = this.extra[q]!; e !== -1; e = this.next[e]!) if (e === i) return true
+    return false
+  }
 }
 
 export class Simulation {
@@ -139,6 +204,12 @@ export class Simulation {
   private readonly theta2: number
   private readonly bias: Float64Array
   private readonly strength: Float64Array
+  private readonly tree = new QuadTree()
+  /** repel's stack of quads still to look at. */
+  private readonly stack: number[] = []
+  /** collide's grid: the first node of each cell, and per node the next in its cell. */
+  private readonly cells = new Map<number, number>()
+  private readonly inCell: Int32Array
 
   constructor(nodes: SimNode[], links: SimLink[], o: SimOptions = {}) {
     this.nodes = nodes
@@ -154,6 +225,7 @@ export class Simulation {
     }
     this.bias = new Float64Array(links.length)
     this.strength = new Float64Array(links.length)
+    this.inCell = new Int32Array(nodes.length)
     links.forEach((l, i) => {
       this.bias[i] = count[l.s]! / (count[l.s]! + count[l.t]!)
       this.strength[i] = (l.w ?? 1) / Math.min(count[l.s]!, count[l.t]!)
@@ -205,10 +277,9 @@ export class Simulation {
       if (n.y > y1) y1 = n.y
     }
     const size = Math.max(x1 - x0, y1 - y0, 1) + 1
-    const root = quad(x0, y0, size)
-    for (let i = 0; i < nodes.length; i++) insert(root, i, nodes, 0)
+    this.tree.build(nodes, x0, y0, size)
     const k = this.charge * alpha
-    for (let i = 0; i < nodes.length; i++) this.repel(root, i, k)
+    for (let i = 0; i < nodes.length; i++) this.repel(i, k)
     this.collide()
     // Gravity and anchors, then move.
     const g = this.gravity * alpha
@@ -245,14 +316,16 @@ export class Simulation {
     for (const n of nodes) if (n.cr && n.cr > most) most = n.cr
     if (most <= 0) return
     const cell = most * 2
-    const grid = new Map<string, number[]>()
-    nodes.forEach((n, i) => {
-      if (!n.cr) return
-      const key = `${Math.floor(n.x / cell)},${Math.floor(n.y / cell)}`
-      const list = grid.get(key)
-      if (list) list.push(i)
-      else grid.set(key, [i])
-    })
+    // A cell's list runs in node order, so it is filled from the last.
+    const { cells, inCell } = this
+    cells.clear()
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const n = nodes[i]!
+      if (!n.cr) continue
+      const key = cellKey(Math.floor(n.x / cell), Math.floor(n.y / cell))
+      inCell[i] = cells.get(key) ?? -1
+      cells.set(key, i)
+    }
     for (let i = 0; i < nodes.length; i++) {
       const a = nodes[i]!
       if (!a.cr) continue
@@ -260,7 +333,7 @@ export class Simulation {
       const gy = Math.floor(a.y / cell)
       for (let ox = -1; ox <= 1; ox++) {
         for (let oy = -1; oy <= 1; oy++) {
-          for (const j of grid.get(`${gx + ox},${gy + oy}`) ?? []) {
+          for (let j = cells.get(cellKey(gx + ox, gy + oy)) ?? -1; j !== -1; j = inCell[j]!) {
             if (j <= i) continue
             const b = nodes[j]!
             const min = a.cr + (b.cr ?? 0)
@@ -289,22 +362,24 @@ export class Simulation {
     }
   }
 
-  private repel(q: Quad, i: number, k: number): void {
+  private repel(i: number, k: number): void {
     const n = this.nodes[i]!
-    const stack: Quad[] = [q]
+    const { stack, tree, theta2 } = this
+    const { kids, mass: masses, size, cx, cy } = tree
+    stack.push(0)
     while (stack.length) {
       const c = stack.pop()!
-      if (c.mass === 0) continue
-      let dx = c.cx - n.x
-      let dy = c.cy - n.y
+      let mass = masses[c]!
+      if (mass === 0) continue
+      let dx = cx[c]! - n.x
+      let dy = cy[c]! - n.y
       let d2 = dx * dx + dy * dy
-      const leaf = c.kids === null
-      if (!leaf && (c.size * c.size) / Math.max(d2, 1e-9) >= this.theta2) {
-        for (const kid of c.kids!) if (kid) stack.push(kid)
+      const leaf = kids[4 * c] === -1
+      if (!leaf && (size[c]! * size[c]!) / Math.max(d2, 1e-9) >= theta2) {
+        for (let q = 4 * c; q < 4 * c + 4; q++) if (kids[q] !== 0) stack.push(kids[q]!)
         continue
       }
-      let mass = c.mass
-      if (leaf && (c.body === i || c.extra?.includes(i))) {
+      if (leaf && tree.holds(c, i)) {
         // The node itself is in this leaf: the rest of the leaf, if any,
         // pushes it from a jittered point so coincident nodes part.
         mass -= 1
@@ -319,6 +394,11 @@ export class Simulation {
       n.vy += dy * f
     }
   }
+}
+
+/** One number for a grid cell; cells are a circle wide, so 2^20 each way is far past any layout. */
+function cellKey(x: number, y: number): number {
+  return (x + 1048576) * 2097152 + (y + 1048576)
 }
 
 /** The bounding box of nodes, for fitting a view to them. */

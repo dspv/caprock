@@ -27,7 +27,7 @@ vi.mock('@/lib/api', async (orig) => {
     ...actual,
     api: {
       ...actual.api,
-      recentEvents: async (id: string) => { seeded.asked.push(id); return seeded.value[id] ?? [] },
+      pulseEvents: async (id: string) => { seeded.asked.push(id); return seeded.value[id] ?? [] },
       session: async () => ({ repo: { url: 'https://github.com/o/caprock', root: '/r/caprock' } }),
       summary: async () => ({ projects: [{ project: 'caprock', dir: '/r/caprock', tokens: 1_200_000, cost_usd: 42.5, sessions: 3 }] }),
       overlap: async () => { seeded.overlapAsked++; return seeded.overlap },

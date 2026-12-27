@@ -99,6 +99,11 @@ describe('repeat counting', () => {
     expect(buildPulse(spread, NOW, 60).repeats).toBeLessThan(REPEAT_FLOOR)
   })
 
+  it('forgets repeats from before the hour on show', () => {
+    const old = Array.from({ length: 12 }, () => toolCall('go build ./...', 3 * 24 * 60))
+    expect(buildPulse(old, NOW, 60).repeats).toBe(0)
+  })
+
   it('does not count model turns as repeats', () => {
     const turns = Array.from({ length: 20 }, (_, i) => ev({ kind: 'turn.assistant' }, 5 - i * 0.2))
     expect(buildPulse(turns, NOW, 60).repeats).toBe(0)

@@ -3620,6 +3620,10 @@ export const api = {
     get<Event[]>(`/v1/sessions/${encodeURIComponent(id)}/events?before=${before}&limit=${limit}`),
   /** The newest events for a session, for anything showing recent activity. */
   recentEvents: (id: string, limit = 2000) => get<Event[]>(`/v1/sessions/${encodeURIComponent(id)}/events?newest=1&limit=${limit}`),
+  /** The newest events since a time, as the Live pulse holds them (lib/pulse slimPulseEvent). */
+  pulseEvents: (id: string, sinceMs: number, limit: number) => get<Event[]>(`/v1/sessions/${encodeURIComponent(id)}/events?newest=1&limit=${limit}&since=${sinceMs}&slim=pulse`),
+  /** The newest events with their long texts cut, as the activity feed holds them (lib/moments slimEvent). */
+  feedEvents: (id: string, limit: number) => get<Event[]>(`/v1/sessions/${encodeURIComponent(id)}/events?newest=1&limit=${limit}&slim=feed`),
   /** The main thread's newest events of these kinds, filtered before the
    *  limit: a parent's own calls, however busy its subagents are. `slim=1`:
    *  each tool.post without its body, as cockpit slimToolResult keeps it. */

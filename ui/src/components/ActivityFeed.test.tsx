@@ -22,7 +22,7 @@ vi.mock('@/lib/api', async (orig) => {
     ...actual,
     api: {
       ...actual.api,
-      recentEvents: async (_id: string, limit: number) => {
+      feedEvents: async (_id: string, limit: number) => {
         calls.recent.push(limit)
         return [ev(9_000, 'git commit -m "newest"'), ev(9_001, 'sed -n 150,260p internal/github/branchpulls.go')]
       },

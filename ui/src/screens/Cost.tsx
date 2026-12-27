@@ -12,7 +12,8 @@ import { Empty, Panel, Skeleton, Stat, openPanel } from '@/components/ui'
 import { ShareWith } from '@/components/PanelShare'
 import { mdTable } from '@/lib/panelShare'
 import { BarChart, BarReadout } from '@/components/BarChart'
-import { DayGrid } from '@/components/DayGrid'
+import { localDay } from '@/lib/shareprompt'
+import { DayGrid, wholeWindow } from '@/components/DayGrid'
 import { PlanValue } from '@/components/PlanValue'
 import { usePlan } from '@/components/PlanPicker'
 import { costBasis, costBasisLong, costLabel } from '@/components/CostBasis'
@@ -94,7 +95,9 @@ export function CostScreen({ section }: { section?: string } = {}) {
   // screen rendered a board of $0.00 / 0 with a warn-toned "0% hit rate" — a
   // fault light for a cache that has never been used.
   const measured = !!s && s.turns > 0
-  const days = groupDays(daily.data ?? [])
+  const spent = groupDays(daily.data ?? [])
+  const days = wholeWindow(spent, localDay(now), 30)
+  const firstSpent = spent[0]?.day
   // Twice the median day, rounded — the same arithmetic as internal/cap's
   // Suggest, because a suggestion that differs between the screen offering it
   // and the daemon storing it is two different promises.
@@ -323,6 +326,9 @@ export function CostScreen({ section }: { section?: string } = {}) {
             ) : (
               <BarChart bars={days} active={activeDay} onActive={setActiveDay} />
             ))}
+          {firstSpent && firstSpent > days[0]!.day && (
+            <p className="px-3 pb-3 text-[11px] text-fg-faint">Nothing recorded before {fmtDay(firstSpent)}.</p>
+          )}
         </Panel>
       {/* Gemini sits on the money screen because that is what it is about
         * here: a second model whose cost lands in the same totals above. */}
@@ -353,6 +359,11 @@ function FoldRow({ hidden, what, cost, open, onToggle }: { hidden: number; what:
       {open ? 'Show fewer' : <>Show {hidden} more {what}{hidden === 1 ? '' : 's'} <span className="num text-fg-faint">· {fmtUSD(cost)}</span></>}
     </button>
   )
+}
+
+/** 2026-12-17 as "Dec 17". */
+function fmtDay(iso: string): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 }
 
 export function groupDays(rows: DailyStat[]): { day: string; cost: number; tokens: number; sessions: number }[] {

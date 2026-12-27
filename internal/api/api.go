@@ -2331,6 +2331,7 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 				f.Kinds = append(f.Kinds, k)
 			}
 		}
+		f.SinceMS, _ = strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
 		evs, err = store.LastEventsFiltered(r.Context(), s.d.Store.DB(), id, limit, f)
 	} else {
 		evs, err = store.ListEvents(r.Context(), s.d.Store.DB(), id, after, limit)
@@ -2342,11 +2343,12 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	if evs == nil {
 		evs = []event.Event{}
 	}
-	// `slim=1` sends each tool.post without its body (slimevents.go): what
-	// the inspector keeps of it, cut before the wire rather than after.
-	if r.URL.Query().Get("slim") == "1" {
+	// `slim` sends what its reader keeps of each event (slimevents.go), cut
+	// before the wire rather than after: 1 is the inspector's, pulse the Live
+	// pulse's, feed the activity feed's.
+	if slim := slimmers[r.URL.Query().Get("slim")]; slim != nil {
 		for i := range evs {
-			evs[i] = slimToolPost(evs[i])
+			evs[i] = slim(evs[i])
 		}
 	}
 	writeJSON(w, http.StatusOK, evs)

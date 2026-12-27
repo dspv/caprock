@@ -60,7 +60,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { BrainGraph, BrainNode } from '@/lib/api'
 import { brainArrivalsOn, isEntity, KIND_COLOR } from '@/lib/brain'
-import { bounds, seed, Simulation, type SimLink } from '@/lib/forcegraph'
+import { ALPHA_MIN, bounds, seed, Simulation, type SimLink } from '@/lib/forcegraph'
 
 const DROP_MS = 900
 const RIPPLE_MS = 900
@@ -194,12 +194,23 @@ type Gesture =
   | { kind: 'node'; i: number; x: number; y: number; moved: boolean }
   | { kind: 'pinch'; d: number; k: number; mx: number; my: number; tx: number; ty: number }
 
+/**
+ * How each kind of graph was left, for the next time it opens: laying a graph
+ * of thousands out from nothing took about two seconds of processor on every
+ * visit to 2nd Brain (2026-12-27). `alpha` is what was left to settle: one
+ * left halfway carries on from there. In memory only.
+ */
+interface Left { places: ReadonlyMap<number, { x: number; y: number }>; alpha: number }
+const left: Partial<Record<'mini' | 'full', Left>> = {}
+
 export function BrainGraphCanvas({ graph, selected, onSelect, mini = false, className = '', ariaLabel, tint, highlight, onHover, restLabels = false, appearance = DEFAULT_GRAPH_APPEARANCE }: BrainGraphCanvasProps) {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   // Positions outlive a graph read, so a reload or a new memory does not
   // reshuffle the picture.
-  const places = useRef(new Map<number, { x: number; y: number }>())
+  // Opened again, the graph starts from where it was left.
+  const [start] = useState(() => { const l = left[mini ? 'mini' : 'full']; return { places: new Map(l?.places), alpha: l?.alpha ?? 0 } })
+  const places = useRef(start.places)
   // When each node first appeared while on screen, for the drop-in.
   const born = useRef(new Map<number, number>())
   const seen = useRef<Set<number> | null>(null)
@@ -257,7 +268,7 @@ export function BrainGraphCanvas({ graph, selected, onSelect, mini = false, clas
     // own: laid out afresh as its own disc and fitted, rather than left as a
     // fragment of the last one. A re-read that only grew keeps its places.
     const kept = ids.filter((id) => places.current.has(id)).length
-    const before = seen.current?.size ?? 0
+    const before = seen.current?.size ?? places.current.size
     const another = before > 0 && (kept < ids.length * 0.8 || kept < before * 0.8)
     if (another) {
       places.current.clear()
@@ -303,9 +314,12 @@ export function BrainGraphCanvas({ graph, selected, onSelect, mini = false, clas
     // Every node placed (a re-read): a breath to take in a changed link.
     // Some new: settle them on screen, gently. None: a first look, settled
     // off screen before it is drawn.
-    hold.hubs = placed === 0
-    if (placed === nodes.length) s.alpha = 0.05
-    else if (placed > 0) s.alpha = 0.3
+    const again = !seen.current && placed > 0
+    hold.hubs = placed === 0 || (again && start.alpha > ALPHA_MIN)
+    // Opened again with nothing new: what was left to settle, else one step,
+    // for the fit, and it is still.
+    if (placed === nodes.length) s.alpha = again ? Math.max(start.alpha, ALPHA_MIN) : 0.05
+    else if (placed > 0) s.alpha = Math.max(again ? start.alpha : 0, 0.3)
     // New nodes after the first paint drop in.
     if (seen.current && !another && brainArrivalsOn()) {
       const now = performance.now()
@@ -899,6 +913,15 @@ export function BrainGraphCanvas({ graph, selected, onSelect, mini = false, clas
       running = false
     }
   }, [sim, graph, selected, mini])
+
+  // Gone from the screen: keep the layout. One still settling off screen
+  // has placed nothing yet, and is not kept.
+  const last = useRef(sim)
+  last.current = sim
+  useEffect(() => () => {
+    const { s } = last.current
+    if (places.current.size > 0) left[mini ? 'mini' : 'full'] = { places: new Map(s.nodes.map((n) => [n.id, { x: n.x, y: n.y }])), alpha: s.alpha }
+  }, [mini])
 
   // Hit-testing, in screen pixels: the nearest dot within reach of the pointer.
   const pick = (cx: number, cy: number): number => {
