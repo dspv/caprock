@@ -453,11 +453,15 @@ export function projectHidden(n: ProjectNode, hidden: HiddenProjects): boolean {
   return true
 }
 
+// Kept: `localeCompare` with options builds a collator for every pair, and the
+// sidebar sorts on each event of a working agent.
+const byName = new Intl.Collator(undefined, { sensitivity: 'base' })
+
 /** Pinned first, then the order set by hand, then by name: nothing that changes with activity. */
 function stableOrder(a: ProjectNode, b: ProjectNode): number {
   return Number(!!b.project.pinned) - Number(!!a.project.pinned) ||
     (a.project.sort ?? Infinity) - (b.project.sort ?? Infinity) ||
-    a.project.name.localeCompare(b.project.name, undefined, { sensitivity: 'base' }) ||
+    byName.compare(a.project.name, b.project.name) ||
     a.project.id.localeCompare(b.project.id)
 }
 

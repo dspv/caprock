@@ -14,6 +14,7 @@ import { useNowFor } from '@/lib/useNow'
 import { EyeIcon } from './AppIcons'
 import { MenuItem } from './RowMenu'
 import { Sheet, SheetButton, SheetField } from './Sheet'
+import { dateWords } from '../lib/dateformat'
 
 /** The sidebar row menus' item; nothing where a link cannot be made from. */
 export function LiveShareMenuItem({ session, onPick }: { session: ShareTarget; onPick: () => void }) {
@@ -135,9 +136,9 @@ function Create({ target }: { target: ShareTarget }) {
 
 function ends(iso: string): string {
   const d = new Date(iso)
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const time = dateWords(d, [], { hour: '2-digit', minute: '2-digit' })
   const today = d.toDateString() === new Date().toDateString()
-  return today ? `today at ${time}` : `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} at ${time}`
+  return today ? `today at ${time}` : `${dateWords(d, [], { weekday: 'short', day: 'numeric', month: 'short' })} at ${time}`
 }
 
 function Shared({ share }: { share: LiveShare }) {
@@ -305,7 +306,7 @@ function Log({ session, stamp }: { session: string; stamp: LiveShare }) {
         <ol className="m-0 grid max-h-[220px] list-none gap-1 overflow-auto p-0 text-[12.5px]">
           {entries.map((e) => (
             <li key={e.id} className="flex gap-2">
-              <span className="shrink-0 text-fg-faint">{new Date(e.ts).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+              <span className="shrink-0 text-fg-faint">{dateWords(new Date(e.ts), [], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
               <span className="min-w-0 text-fg [overflow-wrap:anywhere]">{logLine(e)}</span>
             </li>
           ))}

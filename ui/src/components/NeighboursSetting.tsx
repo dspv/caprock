@@ -9,6 +9,7 @@ import { useState } from 'react'
 import { api, errText, isPairedDevice, type HandoverRule, type Settings } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { Section } from './SettingsParts'
+import { dateWords } from '../lib/dateformat'
 
 export function NeighboursSetting() {
   const st = useApi(() => api.settings(), [], { live: false })
@@ -50,7 +51,7 @@ function ruleText(r: HandoverRule): string {
 }
 
 function day(ms: number): string {
-  return new Date(ms).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })
+  return dateWords(new Date(ms), [], { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
 /**

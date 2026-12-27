@@ -8,6 +8,7 @@
 import type { CIJob, CIRun, RepoStats, SessionPRLive } from './api'
 import type { BranchPR } from './branches'
 import { ciTone, fmtRun, foreignRepo } from './ci'
+import { dateWords } from './dateformat'
 
 /** The OS a runner is, as a column of the grid. */
 export type GridOS = 'linux' | 'macos' | 'windows' | 'other'
@@ -101,7 +102,7 @@ export function statsWords(st: RepoStats): StatsWords {
   const w = st.ci.workflows[0]
   if (w && w.median_ms) out.ci = { name: w.name, text: fmtRun(w.median_ms), note: `median of ${w.median_runs} successful runs` }
   if (st.ci.runs > 0) {
-    const reach = st.ci.oldest ? new Date(st.ci.oldest).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''
+    const reach = st.ci.oldest ? dateWords(new Date(st.ci.oldest), undefined, { month: 'short', day: 'numeric' }) : ''
     out.red = {
       text: pctText(st.ci.red, st.ci.runs),
       note: `${st.ci.red} of ${st.ci.runs} runs · ${st.ci.reruns} re-run${st.ci.reruns === 1 ? '' : 's'}`,

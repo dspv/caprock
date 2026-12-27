@@ -17,6 +17,7 @@ import type { AssistantNote } from '@/lib/api'
 import { Empty, Skeleton } from '@/components/ui'
 import { HandoffEffect } from '@/components/HandoffEffect'
 import { MovingLine } from '@/components/MoveNotice'
+import { dateWords } from '../lib/dateformat'
 
 /** Notes per page. Large enough to be worth a request, small enough to render. */
 const PAGE = 200
@@ -31,7 +32,7 @@ export function NotesScreen() {
   // answers "how much is in here" in three words, and it is measured.
   const st = useApi(() => api.status(), [], { live: false })
   const since = st.data?.memory?.held
-    ? new Date(st.data.memory.held).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
+    ? dateWords(new Date(st.data.memory.held), undefined, { day: 'numeric', month: 'long' })
     : ''
 
   // Older pages, appended as the reader asks for them. A fixed window looked

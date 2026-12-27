@@ -33,6 +33,7 @@ import { CursorSpendPanel } from '@/components/CursorSpend'
 import { CompactionsPanel } from '@/components/CompactionsPanel'
 import { CostAcrossPanel, CostScopeToggle, useCostScope } from '@/components/CostAcross'
 import { thisComputer } from '@/components/RemoteAgentSheet'
+import { dateWords } from '../lib/dateformat'
 
 type Range = 'today' | '7d' | '30d' | 'all'
 
@@ -363,7 +364,7 @@ function FoldRow({ hidden, what, cost, open, onToggle }: { hidden: number; what:
 
 /** 2026-12-17 as "Dec 17". */
 function fmtDay(iso: string): string {
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return dateWords(new Date(`${iso}T00:00:00Z`), 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 }
 
 export function groupDays(rows: DailyStat[]): { day: string; cost: number; tokens: number; sessions: number }[] {

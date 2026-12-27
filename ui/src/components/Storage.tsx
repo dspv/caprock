@@ -31,6 +31,7 @@ import { fmtAgo, fmtBytes, fmtWhen } from '@/lib/format'
 import { Details, Section, Toggle } from '@/components/SettingsParts'
 import { Bars } from '@/components/Breakdown'
 import { agentName } from '@/components/Projects'
+import { dateWords } from '../lib/dateformat'
 
 export function StoragePanel({ owner = true }: { owner?: boolean }) {
   // The composition is measured when this panel finds it a day old (and once
@@ -210,7 +211,7 @@ export function StorageView({
         {db && db.events > 0 && (
           <span>
             <span className="num text-fg">{db.events.toLocaleString('en-US')}</span> events since{' '}
-            <span className="num text-fg">{new Date(db.oldest_ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+            <span className="num text-fg">{dateWords(new Date(db.oldest_ts), 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
           </span>
         )}
       </div>

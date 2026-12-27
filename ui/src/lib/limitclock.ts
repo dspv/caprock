@@ -1,3 +1,5 @@
+import { dateWords } from './dateformat'
+
 /**
  * "9m", "1h 39m", "2d 16h" until a moment: minutes under an hour. Units close
  * up to their numbers: "2 d 16 h" read as four loose pieces (owner,
@@ -20,7 +22,7 @@ export function countdown(ms: number): string {
  */
 export function resetClock(resetMs: number, now: number): string {
   const at = new Date(resetMs)
-  const time = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const time = dateWords(at, [], { hour: '2-digit', minute: '2-digit' })
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const days = Math.round((day(at) - day(new Date(now))) / 86_400_000)
   if (days <= 0) return time
@@ -28,6 +30,6 @@ export function resetClock(resetMs: number, now: number): string {
   // A week's window resets on the weekday it started: "Mon 10:10" read on a
   // Monday looked like today (owner, 2026-11-30, translated: "today is
   // Monday … better 'next Monday'").
-  const wd = at.toLocaleDateString([], { weekday: 'short' })
+  const wd = dateWords(at, [], { weekday: 'short' })
   return days >= 7 ? `next ${wd} ${time}` : `${wd} ${time}`
 }

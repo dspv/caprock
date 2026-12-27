@@ -27,6 +27,7 @@ import { useSubscriptionsChanged } from '@/components/SubscriptionPicker'
 import { TeamSeatLine } from '@/components/TeamSeatLine'
 import { OVERVIEW_SOURCE, SubscriptionsOverview, manySignIns } from '@/components/SubscriptionsOverview'
 import { leftPct, leftText, reopened, signIns, windowLabel, withRoom } from '@/lib/subscriptions'
+import { dateWords } from '../lib/dateformat'
 
 /** A window's percentage, and whether its reset clock can be believed. */
 export function readWindow(w: RateWindow, now: number) {
@@ -41,7 +42,7 @@ export function readWindow(w: RateWindow, now: number) {
     pct,
     color: pct > 85 ? 'text-danger' : pct >= 60 ? 'text-warn' : 'text-fg',
     resetsAt: plausible
-      ? new Date(resetMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      ? dateWords(new Date(resetMs), [], { hour: '2-digit', minute: '2-digit' })
       : null,
     stale: w.resets_at ? !plausible : false,
   }
@@ -53,7 +54,7 @@ export function RateLimitRow({ label, w, now, source = 'Claude Code' }: { label:
   // A weekly window resetting "at 14:03" does not say which day. Past a day
   // away the weekday is part of the answer.
   if (resetsAt && w.resets_at * 1000 - now > 24 * 3600 * 1000) {
-    resetsAt = new Date(w.resets_at * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })
+    resetsAt = dateWords(new Date(w.resets_at * 1000), [], { weekday: 'short', hour: '2-digit', minute: '2-digit' })
   }
   return (
     <div className="flex items-baseline justify-between gap-3 text-sm">
@@ -152,9 +153,9 @@ export function CodexLimits({ limits, now }: { limits: RateLimits; now: number }
 function fmtObserved(ms: number, now: number): string {
   const d = new Date(ms)
   if (d.toDateString() === new Date(now).toDateString()) {
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return dateWords(d, [], { hour: '2-digit', minute: '2-digit' })
   }
-  return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return dateWords(d, [], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 export { countdown, resetClock }

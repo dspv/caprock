@@ -32,6 +32,7 @@ import { CloseButton, DialogBackdrop } from './Dialog'
 import { periodWords, planOf, postText, type CardPlan } from '@/lib/week'
 import { currentStory, fetchStory, FRESH_MS, lastStory, warmShare } from '@/lib/sharecache'
 import { pause } from '@/lib/drawLimit'
+import { dateWords } from '../lib/dateformat'
 
 /** What the desktop app's File → Share Your Figures… dispatches on the page. */
 export const SHARE_EVENT = 'caprock:share'
@@ -314,7 +315,7 @@ export function ShareDialog({ onClose, initialPeriod = '7d', now }: { onClose: (
             )}
             {stale > 0 && story && (
               <div className="absolute right-2 top-2 rounded-sm bg-panel/90 px-1.5 py-0.5 text-[10.5px] text-fg-muted shadow-sm" role="status">
-                from {new Date(stale).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · updating…
+                from {dateWords(new Date(stale), [], { hour: '2-digit', minute: '2-digit' })} · updating…
               </div>
             )}
           </div>

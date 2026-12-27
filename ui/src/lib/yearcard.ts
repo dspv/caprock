@@ -35,7 +35,8 @@ export function yearCardOpen(now: number): boolean {
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const n = (v: number) => new Intl.NumberFormat('en-US').format(v)
+const whole = new Intl.NumberFormat('en-US')
+const n = (v: number) => whole.format(v)
 
 /** "1 Jan", "31 Dec". */
 function dayMonth(day: string): string {

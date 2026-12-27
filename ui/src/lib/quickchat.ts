@@ -13,6 +13,7 @@
  * the window that started it knows, so that window keeps it here.
  */
 import type { SessionSummary } from './api'
+import { dateWords } from './dateformat'
 
 const STARTED_KEY = 'caprock.quickchat.started'
 const HINT_KEY = 'caprock.quickchat.hint'
@@ -75,10 +76,10 @@ export function quickChatTitle(s: Pick<SessionSummary, 'session_id' | 'model_dis
 export function chatStartedAt(ms: number | undefined, now = Date.now()): string {
   if (!ms) return ''
   const d = new Date(ms)
-  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  const time = dateWords(d, 'en-GB', { hour: '2-digit', minute: '2-digit' })
   if (d.toDateString() === new Date(now).toDateString()) return time
   const sameYear = d.getFullYear() === new Date(now).getFullYear()
-  const date = d.toLocaleDateString('en-GB', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
+  const date = dateWords(d, 'en-GB', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
   return `${date} ${time}`
 }
 

@@ -90,6 +90,7 @@ import { useRoute, type Route, type SettingsPage } from '@/lib/router'
 import { allSorted, cardInfo, cardOf, sectionsOf, type SettingsContext } from '@/lib/settingsRegistry'
 import { CopySkipped, copySkippedText, movedPct } from '@/components/MoveNotice'
 import { ClaudeSetupProblem } from '@/components/ClaudeSetupProblem'
+import { dateWords } from '../lib/dateformat'
 
 /**
  * The page's own way out (lib/settingsClose.ts): a × beside the heading, and
@@ -580,7 +581,7 @@ function AboutSection({ s }: { s: Status }) {
     const d = s.desktop
     rows.push([
       'claude desktop',
-      `${d.five_hour_pct}% of the 5-hour window · ${d.seven_day_pct}% of the 7-day${d.stale ? ' · last seen ' + new Date(d.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ', app closed since' : ' · now'}`,
+      `${d.five_hour_pct}% of the 5-hour window · ${d.seven_day_pct}% of the 7-day${d.stale ? ' · last seen ' + dateWords(new Date(d.at), [], { hour: '2-digit', minute: '2-digit' }) + ', app closed since' : ' · now'}`,
     ])
   }
   // A distinct key: React renders these rows keyed by name, and the live

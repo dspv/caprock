@@ -1,5 +1,6 @@
 import { isSilent, offersManualRetry, type LinkStatus } from '@/lib/reconnect'
 import { useNow } from '@/lib/useNow'
+import { dateWords } from '../lib/dateformat'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'muted'
 
@@ -17,7 +18,7 @@ const DOT: Record<Tone, string> = {
 }
 
 function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return dateWords(new Date(ms), [], { hour: '2-digit', minute: '2-digit' })
 }
 
 function retryIn(nextAt: number | null, now: number): string {

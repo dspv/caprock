@@ -24,6 +24,7 @@ import { useNow } from '@/lib/useNow'
 import { fmtAgo, fmtDuration } from '@/lib/format'
 import { basisLabel, changesBoard, etaRange, fmtSpan, freeLabel, itemEta, pickFree, positionLabel, projectsOf, sessionName, stateLabel } from '@/lib/queueboard'
 import { Empty, Skeleton } from '@/components/ui'
+import { dateWords } from '../lib/dateformat'
 
 const H2 = 'flex items-baseline gap-2 text-[12px] font-semibold uppercase tracking-[0.1em] text-fg-faint'
 const LIST = 'grid overflow-hidden rounded-[var(--radius-panel)] border border-border bg-panel shadow-[var(--shadow-panel)]'
@@ -104,7 +105,7 @@ export function QueueView() {
         <section className="grid gap-2" aria-label="Done">
           <h2 className={H2}>Done in the last 3 hours<span className="num text-fg-muted">{data.done.length}</span></h2>
           {data.done.length === 0
-            ? <p className="text-[13px] text-fg-faint">No turn of an agent Caprock started has finished since {new Date(data.done_since).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</p>
+            ? <p className="text-[13px] text-fg-faint">No turn of an agent Caprock started has finished since {dateWords(new Date(data.done_since), [], { hour: '2-digit', minute: '2-digit' })}.</p>
             : <ul className={LIST}>{data.done.map((d) => <DoneRow key={`${d.session_id}-${d.started_at}`} d={d} now={serverNow} />)}</ul>}
         </section>
       )}

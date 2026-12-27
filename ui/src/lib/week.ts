@@ -12,6 +12,10 @@
  */
 import type { Week, WeekAgent, WeekLoop } from '@/lib/api'
 import { agentName, characterFor, type Character } from '@/components/Characters'
+import { dateWords } from './dateformat'
+
+// Built once: a formatter costs far more to make than to use.
+const whole = new Intl.NumberFormat('en-US')
 
 /** "13.8k", "961", "1.2M" — the compact form a card can carry. */
 export function compact(n: number): string {
@@ -19,7 +23,7 @@ export function compact(n: number): string {
   if (a >= 1e6) return `${trim(n / 1e6)}M`
   if (a >= 1e4) return `${trim(n / 1e3)}k`
   if (a >= 1e3) return `${trim(n / 1e3, 1)}k`
-  return new Intl.NumberFormat('en-US').format(Math.round(n))
+  return whole.format(Math.round(n))
 }
 
 function trim(v: number, digits = 1): string {
@@ -28,7 +32,7 @@ function trim(v: number, digits = 1): string {
 
 /** Whole dollars from $10 up, cents below, "4¢" under a dollar. */
 export function money(v: number): string {
-  if (v >= 10) return `$${new Intl.NumberFormat('en-US').format(Math.round(v))}`
+  if (v >= 10) return `$${whole.format(Math.round(v))}`
   if (v >= 1) return `$${v.toFixed(2)}`
   if (v >= 0.01) return `${Math.round(v * 100)}¢`
   if (v > 0) return '<1¢'
@@ -39,7 +43,7 @@ export function money(v: number): string {
 export function rangeLabel(start: string, end: string): string {
   const a = parseDay(start)
   const b = parseDay(end)
-  const md = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const md = (d: Date) => dateWords(d, 'en-US', { month: 'short', day: 'numeric' })
   if (start === end) return `${md(a)}, ${a.getFullYear()}`
   const sameYear = a.getFullYear() === b.getFullYear()
   return `${md(a)}${sameYear ? '' : `, ${a.getFullYear()}`} – ${md(b)}, ${b.getFullYear()}`
@@ -87,7 +91,7 @@ export function weekWord(w: Week, today: string): string {
 }
 
 function plural(n: number, one: string, many = `${one}s`): string {
-  return `${new Intl.NumberFormat('en-US').format(n)} ${n === 1 ? one : many}`
+  return `${whole.format(n)} ${n === 1 ? one : many}`
 }
 
 export interface Headline {
@@ -209,8 +213,8 @@ export function heroes(w: Week, plan: CardPlan | undefined): [Hero, Hero] {
   const h = headline(w, '')
   let work: Hero
   switch (h.led) {
-    case 'merged': work = { figure: new Intl.NumberFormat('en-US').format(w.prs_merged), label: w.prs_merged === 1 ? 'PR merged' : 'PRs merged' }; break
-    case 'opened': work = { figure: new Intl.NumberFormat('en-US').format(w.prs_opened), label: w.prs_opened === 1 ? 'PR opened' : 'PRs opened' }; break
+    case 'merged': work = { figure: whole.format(w.prs_merged), label: w.prs_merged === 1 ? 'PR merged' : 'PRs merged' }; break
+    case 'opened': work = { figure: whole.format(w.prs_opened), label: w.prs_opened === 1 ? 'PR opened' : 'PRs opened' }; break
     case 'commits': work = { figure: compact(w.commits), label: w.commits === 1 ? 'commit' : 'commits' }; break
     case 'lines': work = { figure: compact(w.lines_added), label: 'lines written', approx: true }; break
     case 'sessions': work = { figure: compact(w.sessions), label: w.sessions === 1 ? 'session' : 'sessions' }; break
@@ -412,9 +416,9 @@ export function dayBars(w: Week): BarStrip {
       else groups.push({ first: d.day, value: pick(d) })
     }
   }
-  const md = (day: string) => parseDay(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-  const mon = (day: string) => parseDay(day).toLocaleDateString('en-US', { month: 'short' })
-  const monY = (day: string) => parseDay(day).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+  const md = (day: string) => dateWords(parseDay(day), 'en-US', { month: 'short', day: 'numeric' })
+  const mon = (day: string) => dateWords(parseDay(day), 'en-US', { month: 'short' })
+  const monY = (day: string) => dateWords(parseDay(day), 'en-US', { month: 'short', year: 'numeric' })
   return {
     label,
     values: groups.map((g) => g.value),
@@ -426,6 +430,6 @@ export function dayBars(w: Week): BarStrip {
 
 /** "Sat → Fri". */
 export function weekdaySpan(w: Week): string {
-  const f = (d: string) => parseDay(d).toLocaleDateString('en-US', { weekday: 'short' })
+  const f = (d: string) => dateWords(parseDay(d), 'en-US', { weekday: 'short' })
   return `${f(w.start)} → ${f(w.end)}`
 }

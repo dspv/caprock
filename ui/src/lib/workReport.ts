@@ -10,6 +10,7 @@
 import { money, rangeLabel } from './week'
 import { cloudAgentName } from './cloudAgent'
 import { agentName } from '@/components/Characters'
+import { dateWords } from './dateformat'
 
 export interface WorkReportAgent { agent: string; cost_usd: number; no_pr_usd: number }
 export interface WorkReportPR { number: number; title?: string; merged_at: number; cost_usd: number; agents: Record<string, number>; /** A cloud agent opened it: its spend is not in cost_usd. */ cloud_agent?: string }
@@ -148,7 +149,7 @@ export const cost = (v: number | undefined) => (v ? money(v) : '–')
 /** A pull request's cost, saying when a cloud agent's part is missing from it. */
 export const prCost = (p: Pick<ReportPRRow, 'cost' | 'cloud'>) => (p.cloud ? `${cost(p.cost)} + cloud` : cost(p.cost))
 
-const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+const day = (ms: number) => dateWords(new Date(ms), 'en-US', { month: 'short', day: 'numeric' })
 export { day as reportDay }
 
 /** The same report as Markdown, for a message or a document. */

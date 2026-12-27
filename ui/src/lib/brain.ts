@@ -9,6 +9,7 @@ import { api, ApiError, errText, type BrainAutoStatus, type BrainDrop, type Brai
 import { fmtAgo, fmtWhen } from './format'
 import { live } from './live'
 import { everyWhileVisible } from './visible'
+import { dateWords } from './dateformat'
 
 /** Said on window to open the quick capture; `detail.text` prefills it. */
 export const BRAIN_CAPTURE_EVENT = 'caprock:brain-capture'
@@ -349,7 +350,7 @@ export function brainStage(auto: BrainAutoStatus | undefined): BrainStage {
 /** A clock time today ("14:02"), else the day and time ("12 Oct 14:02"). */
 export function clockOrDay(ms: number, now = Date.now()): string {
   const d = new Date(ms)
-  if (d.toDateString() === new Date(now).toDateString()) return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  if (d.toDateString() === new Date(now).toDateString()) return dateWords(d, 'en-GB', { hour: '2-digit', minute: '2-digit' })
   return fmtWhen(ms, now)
 }
 
@@ -361,10 +362,10 @@ export function clockOrDay(ms: number, now = Date.now()): string {
  */
 export function builtWhen(ms: number, now = Date.now()): string {
   const d = new Date(ms)
-  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  const time = dateWords(d, 'en-GB', { hour: '2-digit', minute: '2-digit' })
   if (d.toDateString() === new Date(now).toDateString()) return `built ${time}`
   const sameYear = d.getFullYear() === new Date(now).getFullYear()
-  const day = d.toLocaleDateString('en-GB', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
+  const day = dateWords(d, 'en-GB', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
   return `built ${day}, ${time}`
 }
 

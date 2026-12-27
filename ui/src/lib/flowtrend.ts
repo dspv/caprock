@@ -32,6 +32,7 @@ import { spanText } from './prstats'
 import { fmtRun } from './ci'
 import { median, NEAR } from './trend'
 import type { FlowPoint, SeriesKey } from './prboard'
+import { dateWords } from './dateformat'
 
 /** Previous days with data below which there is no comparison. */
 export const FLOW_MIN_DAYS = 3
@@ -126,7 +127,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** What one day is, on hover: "Tue 13 Oct · 30m, median of 3 merges". */
 export function flowPointTitle(key: SeriesKey, p: FlowPoint, isToday: boolean): string {
   const [y, mo, da] = p.day.split('-').map(Number)
-  const when = isToday ? 'Today' : new Date(y!, (mo ?? 1) - 1, da ?? 1).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+  const when = isToday ? 'Today' : dateWords(new Date(y!, (mo ?? 1) - 1, da ?? 1), 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
   const v = p.value
   switch (key) {
     case 'flight': return `${when} · ${v ?? 0} open ${isToday ? 'now' : 'at the day’s end'}`

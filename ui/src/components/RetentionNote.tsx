@@ -14,6 +14,7 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError, isPairedDevice } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
+import { dateWords } from '../lib/dateformat'
 
 /** How long "Kept from now on" stays before the line goes. */
 export const KEPT_SHOWN_MS = 6000
@@ -24,7 +25,7 @@ export function shortDay(day: string | undefined, now = new Date()): string | un
   const [y, m, d] = day.split('-').map(Number) as [number, number, number]
   const date = new Date(y, m - 1, d)
   const opts: Intl.DateTimeFormatOptions = y === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' }
-  return date.toLocaleDateString('en-GB', opts)
+  return dateWords(date, 'en-GB', opts)
 }
 
 /** The sentence, without the button. */

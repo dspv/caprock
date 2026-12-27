@@ -32,6 +32,7 @@ import { extProps } from '@/lib/externalLinks'
 import { planShare, planShareTitle, type SpendPart } from '@/lib/planShare'
 import { usePlanRates } from '@/lib/planRates'
 import { PlanShare } from './PlanShare'
+import { dateWords } from '../lib/dateformat'
 
 // ---------------------------------------------------------------- the flow
 
@@ -207,7 +208,7 @@ export function FlowTrend({ k, pts, label }: { k: SeriesKey; pts: readonly FlowP
 function relDay(ms: number, now: number): string {
   const d = new Date(ms)
   const same = d.getFullYear() === new Date(now).getFullYear()
-  return d.toLocaleDateString('en-GB', same ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
+  return dateWords(d, 'en-GB', same ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 const sessionsText = (n: number) => `${n} session${n === 1 ? '' : 's'}`

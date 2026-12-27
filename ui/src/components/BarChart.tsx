@@ -12,6 +12,7 @@
  * mouse answers half the people.
  */
 import { fmtTokens, fmtUSD } from '@/lib/format'
+import { dateWords } from '../lib/dateformat'
 
 /**
  * Gridline values for a chart whose tallest bar is `max`.
@@ -59,7 +60,7 @@ export interface Bar {
 export function dayName(day: string): string {
   const d = new Date(`${day}T12:00:00`)
   if (Number.isNaN(d.getTime())) return day
-  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+  return dateWords(d, 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
 /** "today", "yesterday", "12 days ago" for an ISO day against `now`. */
@@ -155,7 +156,7 @@ function AxisMark({ day, on, month }: { day: string; on: boolean; month: boolean
   return (
     <span aria-hidden className="pointer-events-none relative h-0 w-full">
       {(first || monday) && <span className={`absolute left-1/2 top-0.5 h-[4px] w-px ${first ? 'bg-fg-muted' : 'bg-border-strong'}`} />}
-      {first && <span className="num absolute left-1/2 top-[7px] -translate-x-1/2 whitespace-nowrap text-[9.5px] text-fg-muted">{d.toLocaleDateString('en-GB', { month: 'short' })}</span>}
+      {first && <span className="num absolute left-1/2 top-[7px] -translate-x-1/2 whitespace-nowrap text-[9.5px] text-fg-muted">{dateWords(d, 'en-GB', { month: 'short' })}</span>}
     </span>
   )
 }

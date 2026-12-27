@@ -43,6 +43,7 @@ import { EyeOffIcon } from './AppIcons'
 import { Bars, Trend } from './DayBars'
 import { GitHubAvatar, GitHubPerson } from './GitHubAvatar'
 import { extTitle, extProps } from '@/lib/externalLinks'
+import { dateWords } from '../lib/dateformat'
 
 /** How often the open section asks the daemon (its GitHub reads are kept 2 to 30 minutes). */
 const CICD_POLL_MS = 120_000
@@ -312,7 +313,7 @@ function RepoBlock({ r, now, usage, calm, onHide }: { r: RepoCIRow; now: number;
   const errCls = r.slow || r.error?.kind === 'network' || r.error?.kind === 'rate_limit' ? 'text-fg-muted' : 'text-warn'
   const ci = r.ci
   const wf = ci?.workflows[0]
-  const labels = (r.days ?? []).map((d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))
+  const labels = (r.days ?? []).map((d) => dateWords(new Date(`${d}T12:00:00`), undefined, { month: 'short', day: 'numeric' }))
   const u = usageLine(usage)
   const red = redPct(ci)
   return (

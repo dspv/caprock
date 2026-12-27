@@ -24,6 +24,7 @@ import type { RateSpan, RepoAgents, TeamDay } from './api'
 import { FLOW_MIN_DAYS } from './flowtrend'
 import { NEAR } from './trend'
 import { fmtTokens, fmtUSD } from './format'
+import { dateWords } from './dateformat'
 
 /** $/h over a span's active agent-hours; undefined with none. */
 export function perHour(s: RateSpan | undefined): number | undefined {
@@ -146,5 +147,5 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 function dayName(day: string, isToday: boolean): string {
   if (isToday) return 'Today'
   const [y, mo, da] = day.split('-').map(Number)
-  return new Date(y!, (mo ?? 1) - 1, da ?? 1).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+  return dateWords(new Date(y!, (mo ?? 1) - 1, da ?? 1), 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }

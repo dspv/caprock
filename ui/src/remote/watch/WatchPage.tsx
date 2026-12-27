@@ -13,6 +13,7 @@ import { extTitle } from '@/lib/externalLinks'
 import { fmtUSD } from '@/lib/format'
 import { parseWatchLink, passName } from './link'
 import { Watcher, type EndWhy, type InputError, type JoinError, type WatchMessage, type WatchState, type WatchView } from './watcher'
+import { dateWords } from '../../lib/dateformat'
 
 const link = parseWatchLink(window.location.hash)
 const watcher = link ? new Watcher(link) : null
@@ -179,8 +180,8 @@ export function waitingLine(s?: WatchState): string {
 
 function when(iso: string): string {
   const d = new Date(iso)
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`
+  const time = dateWords(d, [], { hour: '2-digit', minute: '2-digit' })
+  return d.toDateString() === new Date().toDateString() ? time : `${dateWords(d, [], { day: 'numeric', month: 'short' })}, ${time}`
 }
 
 function Live({ w, v, onEarlier, onRetry }: { w: Watcher; v: WatchView; onEarlier: () => void; onRetry: () => void }) {

@@ -24,6 +24,7 @@ import type { Week } from '@/lib/api'
 import type { SharePeriod } from '@/components/ShareCard'
 import type { PromptKind } from '@/lib/prompts'
 import { YEAR, YEAR_PERIOD, yearCardOpen } from '@/lib/yearcard'
+import { dateWords } from './dateformat'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -181,13 +182,13 @@ export function monthEndDue(now: number): boolean {
  */
 export function monthEnd(now: number, mergedThisMonth: number | undefined): Moment | null {
   if (!monthEndDue(now) || !(mergedThisMonth !== undefined && mergedThisMonth > 0)) return null
-  const month = new Date(now).toLocaleString('en-US', { month: 'long' })
+  const month = dateWords(new Date(now), 'en-US', { month: 'long' })
   return {
     kind: 'month-end',
     mark: MONTH_END_MARK,
     title: `${month} is done: ${fmt(mergedThisMonth)} ${prs(mergedThisMonth)} merged`,
     figure: mergedThisMonth,
-    label: `PRs in ${new Date(now).toLocaleString('en-US', { month: 'short' })}`,
+    label: `PRs in ${dateWords(new Date(now), 'en-US', { month: 'short' })}`,
     period: '30d',
   }
 }

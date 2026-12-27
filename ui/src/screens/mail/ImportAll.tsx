@@ -8,6 +8,7 @@ import { extTitle } from '@/lib/externalLinks'
 import { ICloudSteps } from './ICloudSteps'
 import { AddAccount } from './Setup'
 import { PROVIDERS } from './Onboarding'
+import { dateWords } from '../../lib/dateformat'
 
 // "Import everything" (owner, 2026-10-14, translated): Caprock finds every
 // mail account on the computer, the user ticks them and presses Import, and
@@ -29,7 +30,7 @@ export function fresh(lastUsed: number | undefined, now = Date.now()): boolean {
 
 /** 12 Mar 2025. */
 export function day(ms: number): string {
-  return new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  return dateWords(new Date(ms), 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 const usedLabel = (kind: string) => (kind === 'apple_mail' ? 'account list last changed' : 'profile last used')

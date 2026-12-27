@@ -58,6 +58,7 @@ import { hideKeyboard, isTypingField } from '@/lib/keyboard'
 import { agentDisplayName, donePhrase, fmtElapsed, openTurn, promptParts, STALL_MS, type TurnState } from '@/lib/chatActivity'
 import { useNow } from '@/lib/useNow'
 import { openTerminal, PermissionPrompt, usePermission } from './PermissionPrompt'
+import { dateWords } from '../lib/dateformat'
 
 /** Events fetched when the view opens, and per page back (lib/chatLoad). */
 export { CHAT_PAGE_EVENTS }
@@ -1273,8 +1274,8 @@ function ChatWorking({ sessionId, turn, agent, waiting, onSendAgain, onOpenTermi
 /** "22:20" today, else "20 Nov 22:20". */
 function clockOrDate(ms: number, now: number): string {
   const d = new Date(ms)
-  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-  return d.toDateString() === new Date(now).toDateString() ? time : `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${time}`
+  const time = dateWords(d, 'en-GB', { hour: '2-digit', minute: '2-digit' })
+  return d.toDateString() === new Date(now).toDateString() ? time : `${dateWords(d, 'en-GB', { day: 'numeric', month: 'short' })} ${time}`
 }
 
 /** How long it has been quiet, in the largest whole unit: "20 minutes", "3 hours", "2 days". */

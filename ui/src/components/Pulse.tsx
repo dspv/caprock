@@ -46,6 +46,7 @@ import { OverlapLine } from '@/components/OverlapLine'
 import { PipelineHostContext } from '@/lib/pipelineHost'
 import { endable, sessionJump, type SessionJump } from '@/lib/sessionJump'
 import { extTitle } from '@/lib/externalLinks'
+import { dateWords } from '../lib/dateformat'
 
 /** How many tracks to show. More than this and no single one is readable. */
 const MAX_TRACKS = 6
@@ -927,7 +928,7 @@ export function PulseCanvas({ pulse, now, sessionID, fill = false }: { pulse: Pu
       {bar && (
         <div className="absolute -top-1 left-0 right-0 pointer-events-none flex justify-center">
           <span className="num text-[10px] bg-panel-2 border border-border-strong rounded-sm px-1.5 py-0.5 text-fg-muted whitespace-nowrap">
-            {new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            {dateWords(new Date(at), [], { hour: '2-digit', minute: '2-digit' })}
             {bar.n === 0 ? (
               ' · nothing happened'
             ) : (

@@ -12,6 +12,9 @@ and pull request cost, estimated at API list prices.
 Answer from the app or your phone, use your other computers from the same window, and hand work from one session to
 another. Sessions you start in your own terminal show up too. No Caprock account and no telemetry.
 
+For a team, [Caprock Teams](#for-teams) adds up every developer's usage and cost by repository and pull request, on a
+server you run.
+
 [![release](https://img.shields.io/github/v/release/dspv/caprock?color=6ea8fe)](https://github.com/dspv/caprock/releases)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![CI](https://github.com/dspv/caprock/actions/workflows/ci.yml/badge.svg)](https://github.com/dspv/caprock/actions/workflows/ci.yml)
@@ -192,7 +195,8 @@ per repository and per merged pull request, on a server your team runs. Free for
 
 It adds up Claude Code, Codex, OpenCode and the other agents Caprock reads, on every computer that joins, however the
 company pays: API keys, seats, Bedrock or Vertex. Prompts and code stay on the laptops.
-Costs are estimates at API list prices, not a bill.
+Costs are estimates at API list prices, not a bill. The server is a commercial product, not open source; the app that
+reads the sessions is Apache-2.0.
 
 If you have a question about your team's agents, write to me, Caprock's developer, at
 [hi@caprock.dev](mailto:hi@caprock.dev?subject=Caprock%20readme%20question)

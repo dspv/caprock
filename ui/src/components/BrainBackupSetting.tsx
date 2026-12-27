@@ -25,6 +25,7 @@ import { BRAIN_BACKUP } from '@/components/Pairing'
 import { BrainCloudDialog, BRAIN_CLOUD_PRICE } from '@/components/BrainCloudOffer'
 import { extProps } from '@/lib/externalLinks'
 import type { BrainCloudStatus } from '@/lib/api'
+import { dateWords } from '../lib/dateformat'
 
 /** What turning it on sends, and where (rule 4). */
 export function backupDisclosure(server: string, gapHours: number): string {
@@ -34,7 +35,7 @@ export function backupDisclosure(server: string, gapHours: number): string {
 
 /** 1827878400 as "30 Nov 2027", the same on every screen. */
 export function cloudDate(unixSeconds: number): string {
-  return new Date(unixSeconds * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  return dateWords(new Date(unixSeconds * 1000), 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
 
 /** "2nd Brain Cloud · yearly · renews 30 Nov 2027", or how it ends. */
@@ -98,7 +99,7 @@ export function backupWhen(id: string): string {
   if (!m) return id
   const [y, mo, da, h, mi, se] = m.slice(1).map(Number) as [number, number, number, number, number, number]
   const d = new Date(Date.UTC(y, mo - 1, da, h, mi, se))
-  return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  return dateWords(d, undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 const btn = 'inline-flex h-8 items-center rounded-[7px] border border-border px-3 text-[13.5px] text-fg hover:border-border-strong disabled:opacity-50'

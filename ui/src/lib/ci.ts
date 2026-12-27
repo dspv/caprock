@@ -8,6 +8,7 @@
  */
 import type { CIBaseline, CIJob, CIRun, CIState, CIStep, ReleaseCI, SessionCIStats, SessionPRLive } from './api'
 import type { AutoRerun, PRCheck } from './github'
+import { dateWords } from './dateformat'
 
 /** norunner: a job GitHub never gave a machine (no step, no runner) — not tested, not failed; a re-run is the fix. */
 export type CITone = 'running' | 'queued' | 'pass' | 'fail' | 'norunner' | 'skipped'
@@ -21,7 +22,7 @@ export const AUTO_RERUN_HINT = 'Caprock reruns a job GitHub never gave a machine
 /** The short words and the hover of Caprock's own re-run, when it did one. */
 export function autoRerunWords(a: AutoRerun | undefined): { text: string; title: string; tone: 'muted' | 'norunner' | 'danger' } | undefined {
   if (!a) return undefined
-  const at = new Date(a.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const at = dateWords(new Date(a.at), [], { hour: '2-digit', minute: '2-digit' })
   const jobs = `${a.jobs} job${a.jobs === 1 ? '' : 's'}`
   if (a.error) return { text: 'Caprock could not re-run', tone: 'danger', title: `Caprock asked GitHub to rerun ${jobs} GitHub never gave a machine at ${at}; GitHub refused: ${a.error}\nIt does not ask again. Rerun it yourself.` }
   if (a.again) return { text: 're-run by Caprock once', tone: 'norunner', title: `Caprock reran ${jobs} GitHub never gave a machine at ${at}, and GitHub gave the rerun no machine either.\nCaprock reruns a run only once. Rerun it yourself.` }
