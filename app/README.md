@@ -279,7 +279,7 @@ Commands are granted per origin (`src-tauri/capabilities/`):
 A page on any other origin gets nothing; `cargo test` checks each refusal.
 The `dictation_*` commands are voice input in the chat (ADR-102 on macOS,
 ADR-104 on Windows and Linux, `src-tauri/src/dictate.rs`); the
-`voice_model_*` ones are Settings → Voice input on Windows and Linux
+`voice_model_*` ones are Settings → Look & input → Voice input on Windows and Linux
 (`src-tauri/src/voicemodel.rs`): the model's state, its download from
 huggingface.co on a click (SHA-256 checked against hashes compiled in),
 cancel, delete, and show in the file manager. On a Mac every

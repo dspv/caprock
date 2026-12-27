@@ -89,9 +89,12 @@ server. Setup for Claude Code, Codex, Claude Desktop and the plugin is in
   server was started in, unless given `repo`. A program that is not in a
   project should pass `repo` (a path) or `all_repos: true`, and `project`
   for 2nd Brain.
-- **Read-only.** No tool can type into a session, start or stop one, write a
-  memory or change a setting. The server sends only `GET` requests to the
-  local daemon on `127.0.0.1`.
+- **Read-only, with four exceptions.** `tell_session` leaves another session
+  a message, and types it in when Caprock started that session and it is
+  idle; `inbox` marks messages read; `hand_over` asks the user to approve a
+  task; `start_teammate` starts an agent on the Team the user set up. No tool
+  can stop a session, write a memory or change a setting. The server talks
+  only to the local daemon on `127.0.0.1`: `GET`, and `POST` for those four.
 
 A minimal session, one JSON object per line:
 
