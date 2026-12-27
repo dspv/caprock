@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-27 — 0.250.2: a failed agent install says so
+
+A patch the owner asked for, after a first run of 0.250.1 on a clean Linux. An agent install that fails says it did not install, with the installer's last line and its terminal one click away; a newcomer without a project keeps the task box after a restart; two settings saved at once are both kept; the install commands in `docs/install-agent.md` are whole again, and `scripts/align-tables.py` refuses the rows it used to cut (#1563). Checked in an Ubuntu container; Windows by CI only.
+
 ### 2026-12-26 — 0.250.1: a new user's totals are right at once
 
 A patch the owner asked for the same day. The totals counted as the daemon starts, before any session is stored, were served for a minute and once more after it; each importer's first read now drops them when it ends (#1561). Cost's plan-limits hint links to the setting, which can now turn the status line on. Checked on made-up homes on a Mac; Windows and Linux by CI only.
