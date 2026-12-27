@@ -590,7 +590,8 @@ describe('ChatView', () => {
     }
     expect(store.inputs).toEqual([])
     // No choice is asked: a plain outgoing bubble with a muted status line.
-    expect(screen.getByText('Queued — goes in after the current turn · 1 of 2')).toBeInTheDocument()
+    // Waited for: the count is there only once the daemon answered for both.
+    expect(await screen.findByText('Queued — goes in after the current turn · 1 of 2')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit the queued message: first' }))
     fireEvent.change(screen.getByLabelText('Edit the queued message'), { target: { value: 'first, better' } })
