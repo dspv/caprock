@@ -130,3 +130,24 @@ describe('force layout', () => {
     expect(Math.hypot(nodes[2]!.x, nodes[2]!.y)).toBeLessThan(100)
   })
 })
+
+describe('the quadtree over many ticks', () => {
+  it('is reused: a tick after the first one lays out as a fresh simulation would', () => {
+    const make = () => new Simulation(seed([...Array(300).keys()], () => 3, [{ s: 0, t: 1 }, { s: 1, t: 2 }], new Map()), [{ s: 0, t: 1 }, { s: 1, t: 2 }])
+    const a = make()
+    for (let i = 0; i < 20; i++) a.tick()
+    // The same state in a new simulation, whose tree has never been used.
+    const b = new Simulation(a.nodes.map((n) => ({ ...n })), a.links)
+    b.alpha = a.alpha
+    a.tick()
+    b.tick()
+    expect(a.nodes).toEqual(b.nodes)
+  })
+
+  it('parts nodes that start on the same point', () => {
+    const at = { x: 5, y: 5 }
+    const s = new Simulation(seed([1, 2, 3, 4], () => 3, [], new Map([[1, at], [2, at], [3, at], [4, at]])), [])
+    for (let i = 0; i < 50; i++) s.tick()
+    expect(new Set(s.nodes.map((n) => `${n.x.toFixed(2)},${n.y.toFixed(2)}`)).size).toBe(4)
+  })
+})
