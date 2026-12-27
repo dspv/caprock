@@ -183,7 +183,7 @@ The iPhone app carries the phone's page inside it (`webDir`, no server URL in
 browser, never the app. That is why any change to the page is a new app
 version.
 
-By hand, the inputs decide instead. The build runs on `macos-latest` in the
+By hand, the inputs decide instead. The build runs on `xcode-27` in the
 `ios-release` environment: it builds the phone's page in remote mode, syncs it
 in, and runs `scripts/app-store.sh`:
 
