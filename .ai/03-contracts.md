@@ -6560,9 +6560,14 @@ read.
   `GET …/actions/runs?event=release&per_page=5` whose event is `release`, or
   is `push` with a `head_branch` that reads as a tag (`v1.2.3`, `1.2`,
   `v1.2.3-rc.1`, `app/v1.2.0`, `release-1.4`; never the default branch;
-  `github.IsReleaseRun`). `tag` is its `head_branch`; `run` is a `CIRun`
-  with its jobs and steps; `state` is `running | fail | pass | none`
-  (`none`: no release run among those). While it runs, `estimate`
+  `github.IsReleaseRun`). `tag` is its `head_branch`; `state` is `running |
+  fail | pass | none` (`none`: no release run among those) over **every
+  workflow that tag started**, each one's newest run: `running` while any of
+  them runs (2026-12-28: the newest run alone was a seconds-long phone check
+  started by the same tag, and 0.250.9 read as out while its Mac app was
+  building). `run` is the `CIRun` the state is about, with its jobs and
+  steps: one unfinished, else one failed, else one that succeeded; of
+  several, the one with the most jobs not skipped. While it runs, `estimate`
   `{median_ms, runs}` is the median of `updated_at - run_started_at` over
   the newest successful release runs of the same workflow
   (`GET …/actions/workflows/{workflow_id}/runs?status=success&per_page=30`),

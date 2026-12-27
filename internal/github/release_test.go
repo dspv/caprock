@@ -148,6 +148,66 @@ func TestReleaseByRepo(t *testing.T) {
 	}
 }
 
+// One tag, two workflows: the release is under way until both are done,
+// however quickly the newer one finished, and the run shown is the one that
+// says so.
+func TestReleaseWaitsForEveryWorkflowOfTheTag(t *testing.T) {
+	x := newFixture(t)
+	x.connect(t)
+	repo := Repo{Owner: "ada", Name: "caprock"}
+	status, conclusion := "in_progress", ""
+	x.f.failWith("GET /repos/ada/caprock/actions/runs", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("event") == "release" {
+			answer(w, r, 200, map[string]any{"workflow_runs": []any{}})
+			return
+		}
+		answer(w, r, 200, map[string]any{"workflow_runs": []any{
+			wfRun(41, 5, "phone", "push", "v1.2.0", "completed", "success", "2026-10-06T11:55:01Z", "2026-10-06T11:55:20Z"),
+			wfRun(40, 9, "Release", "push", "v1.2.0", status, conclusion, "2026-10-06T11:55:00Z", "2026-10-06T11:58:00Z"),
+			// The tag before: another release's, never this one's.
+			wfRun(20, 9, "Release", "push", "v1.1.0", "completed", "failure", "2026-10-05T10:00:00Z", "2026-10-05T10:10:00Z"),
+		}})
+	})
+	x.f.failWith("GET /repos/ada/caprock/actions/runs/40/jobs", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, r, 200, map[string]any{"jobs": []any{
+			map[string]any{"id": 401, "run_id": 40, "name": "goreleaser", "status": "completed", "conclusion": "success", "labels": []any{"ubuntu-latest"}},
+			map[string]any{"id": 402, "run_id": 40, "name": "app (macos-latest)", "status": status, "conclusion": conclusion, "labels": []any{"macos-latest"},
+				"steps": []any{step(1, "Build", status, conclusion, "2026-10-06T11:55:10Z", "")}},
+		}})
+	})
+	x.f.failWith("GET /repos/ada/caprock/actions/runs/41/jobs", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, r, 200, map[string]any{"jobs": []any{
+			map[string]any{"id": 411, "run_id": 41, "name": "anything new?", "status": "completed", "conclusion": "success", "labels": []any{"ubuntu-latest"}},
+			map[string]any{"id": 412, "run_id": 41, "name": "upload", "status": "completed", "conclusion": "skipped", "labels": []any{}},
+			map[string]any{"id": 413, "run_id": 41, "name": "review", "status": "completed", "conclusion": "skipped", "labels": []any{}},
+		}})
+	})
+	x.f.failWith("GET /repos/ada/caprock/actions/workflows/9/runs", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, r, 200, map[string]any{"workflow_runs": []any{}})
+	})
+	x.f.failWith("GET /repos/ada/caprock/releases/tags/v1.2.0", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, r, 200, map[string]any{"html_url": "https://github.com/ada/caprock/releases/tag/v1.2.0", "published_at": "2026-10-06T12:06:30Z"})
+	})
+	for _, tc := range []struct {
+		status, conclusion, want string
+		out                      bool
+	}{
+		{"in_progress", "", "running", false},
+		{"completed", "failure", "fail", false},
+		{"completed", "success", "pass", true},
+	} {
+		status, conclusion = tc.status, tc.conclusion
+		x.advance(ciSettled + time.Second)
+		rel, e := x.s.ReleaseByRepo(context.Background(), repo, "main")
+		if e != nil {
+			t.Fatal(e)
+		}
+		if rel.State != tc.want || rel.Tag != "v1.2.0" || rel.Run == nil || rel.Run.ID != 40 || (rel.Release != nil) != tc.out {
+			t.Errorf("%s %s: state %s, run %+v, release %+v; want %s, run 40, out %v", tc.status, tc.conclusion, rel.State, rel.Run, rel.Release, tc.want, tc.out)
+		}
+	}
+}
+
 // A repository with no tag push or release among its recent runs has no
 // release run; a 404 for a tag's release is "none", not an error.
 func TestReleaseNoRuns(t *testing.T) {

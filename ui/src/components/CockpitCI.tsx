@@ -108,7 +108,7 @@
  * once the read lands (useKeptCopy, lib/usePoll).
  */
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { api, isPairedDevice, type SessionCI, type SessionCIStats, type SessionPRLive, type SessionPRs, type SessionSummary, type WorkRepo } from '@/lib/api'
+import { api, isPairedDevice, type ReleaseCI, type SessionCI, type SessionCIStats, type SessionPRLive, type SessionPRs, type SessionRepoCI, type SessionSummary, type WorkRepo } from '@/lib/api'
 import { githubApi, githubErrorText, useGitHubStatus, type AutoRerun, type PRCheck, type PullRequest } from '@/lib/github'
 import { AUTO_RERUN_HINT, NO_RUNNER_TITLE, autoRerunWords, checkCounts, ciActive, type CheckCounts, type ChecksSummary, foreignRepo, keepStats, orderPRs, osName, osRollup, prChecks, repoShort, runVsMedian, fmtRun, type CockpitCIView } from '@/lib/ci'
 import { freshText, isReading, keptAt, KEPT_FAINT_MS, onDeckAnswer, readDeck, workRepoKey } from '@/lib/deckCache'
@@ -299,6 +299,8 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
   // entries on the default branch — from the repository's entry of the Work
   // answer the Release section keeps (`work:<root>`), so nothing more is asked.
   const keptRepo = useDeckAnswer<WorkRepo>(repoScope ? workRepoKey(repoScope) : '')
+  // The release run as the Release section above keeps it; not asked here.
+  const keptRelease = useDeckAnswer<SessionRepoCI>(repoScope ? `release:${repoScope}` : '')
   const next = useMemo(() => board?.ships_by === 'release' ? nextVersion(keptRepo.d?.tags?.last?.name ?? board.releases?.[0]?.tag, onMaster(keptRepo.d?.unreleased))?.version : undefined, [board, keptRepo.d])
   const ships = useMemo(() => shipsOf(board, next), [board, next])
   const hasStats = !!stats?.connected && (stats.prs?.length ?? 0) > 0
@@ -488,7 +490,7 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
   // The time beside the line is the time of what it shows.
   const at = folded ? foldAt : view === 'dots' ? (stats?.read_at || stats?.fetched_at || statsAt) : leadAt
   const refused = !hasStats && stats?.error ? stats.error.message : undefined
-  const quiet = hasRepo && flight.rows.length === 0 && elsewhere.length === 0 ? <Quiet f={flight} now={now} refused={refused} /> : null
+  const quiet = hasRepo && flight.rows.length === 0 && elsewhere.length === 0 ? <Quiet f={flight} now={now} refused={refused} run={keptRelease.d?.release} /> : null
   const listed = [...elsewhere, ...(flight.rows.length > 0 ? flight.rows : elsewhere.length > 0 ? [] : flight.recent)]
   // A row is one repository's number: another repository's #12 is not this one's.
   const isLead = (r: PipelineRow) => !!lead && lead.number === r.number && foreignRepo(lead.live, own) === r.foreign
@@ -550,7 +552,7 @@ export function CockpitCI({ sessionId, repoScope, onOpen, s }: { sessionId: stri
         after={folded && !foldLead && hasRepo && flight.rows.length === 0 ? (
           // Nothing in flight, folded: one quiet line, never a section gone
           // (owner, 2026-11-23: *Nothing in flight · last: #1041 merged 2h ago*).
-          <span data-fold-only data-cockpit-ci-fold-quiet className="flex min-w-0 flex-1"><Quiet f={flight} now={now} refused={refused} short /></span>
+          <span data-fold-only data-cockpit-ci-fold-quiet className="flex min-w-0 flex-1"><Quiet f={flight} now={now} refused={refused} run={keptRelease.d?.release} short /></span>
         ) : foldLead ? (
           <span data-fold-only data-cockpit-ci-fold-pr={foldLead.number} className="flex min-w-0 flex-1 items-baseline gap-1.5 text-[11.5px]"
             title={`${foldIsRepo ? (ownOpen ? `#${foldLead.number}: the repository’s open pull request ${foldConflict ? 'that conflicts with its base' : 'whose checks failed'} — this session’s own needs no fix` : `#${foldLead.number}: the repository’s open pull request — this session’s own is not open`) : foldElse ? `${foldElse} #${foldLead.number}: this session’s pull request in another repository` : `#${foldLead.number}: this session’s newest pull request`}\n${foldLead.live.title}`}>
@@ -963,8 +965,11 @@ export function NotConnected({ repo, onConnected }: { repo: string; onConnected?
   )
 }
 
-function Quiet({ f, now, refused, short = false }: { f: Flight; now: number; refused?: string; short?: boolean }) {
+function Quiet({ f, now, refused, short = false, run }: { f: Flight; now: number; refused?: string; short?: boolean; run?: ReleaseCI }) {
   const rel = f.release
+  // Public on GitHub, its builds not done: not the last release yet, as the
+  // Release section above says it (lib/releasestatus).
+  const building = !!rel && run?.tag === rel.tag && run.state === 'running'
   // Unfolded it wraps onto a second line rather than lose its end at the
   // panel's edge (owner, 2026-12-01); folded it is one line, kept short.
   const fit = short ? 'truncate text-[11.5px] text-fg-faint' : 'text-[11.5px] text-fg-faint [overflow-wrap:anywhere]'
@@ -992,7 +997,7 @@ function Quiet({ f, now, refused, short = false }: { f: Flight; now: number; ref
   }
   return (
     <span data-cockpit-ci-quiet className={fit} title={rel ? new Date(rel.published_at).toLocaleString() : 'GitHub lists no published release for this repository'}>
-      Nothing in flight · {rel ? `last release ${rel.tag}, ${spanText(Math.max(0, now - rel.published_at))} ago` : 'no release published'}
+      Nothing in flight · {building ? `${rel.tag} is still building` : rel ? `last release ${rel.tag}, ${spanText(Math.max(0, now - rel.published_at))} ago` : 'no release published'}
     </span>
   )
 }
