@@ -47,7 +47,7 @@ jobs:
   simulator:
     if: ${{ !github.event.pull_request.draft }}
     name: builds for the iOS Simulator
-    runs-on: macos-latest
+    runs-on: xcode-27 # as ios-release.yml: what is checked is what ships
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,12 +58,15 @@ jobs:
           cache-dependency-path: |
             ui/package-lock.json
             ios-app/package-lock.json
-      # Capacitor 8 needs Xcode 26; use the newest one the image has.
+      # From April 2027 App Store Connect takes only builds made with the iOS 27
+      # SDK (its ITMS-90725 warning, 2026-12-27). The newest released Xcode 27:
+      # App Store Connect does not take a beta's builds.
       - name: pick Xcode
         run: |
           ls -d /Applications/Xcode*.app
-          x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$x" ]; then sudo xcode-select -s "$x"; fi
+          x=$(find /Applications -maxdepth 1 -name "Xcode_27*.app" | grep -viE "beta|candidate" | sort -V | tail -1)
+          [ -n "$x" ] || { echo "::error::no released Xcode 27 on this runner"; exit 1; }
+          sudo xcode-select -s "$x"
           xcodebuild -version
       - run: npm ci
         working-directory: ui
@@ -93,6 +96,18 @@ jobs:
             -onlyUsePackageVersionsFromResolvedFile \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             build | tail -n 200
+      # A newer SDK can change what an app must do to start at all, which a
+      # build alone does not show.
+      - name: the app opens and stays open
+        run: bash ios-app/scripts/sim-launch.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/sim"
+      - name: keep its picture
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+        with:
+          name: ios-sim-${{ github.run_number }}
+          retention-days: 7
+          if-no-files-found: ignore
+          path: ${{ runner.temp }}/sim
       # The Swift packages are pinned by the committed Package.resolved; a
       # plugin update that needs others fails above, and this prints them.
       - name: resolved Swift packages
