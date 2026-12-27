@@ -12,6 +12,36 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.250.6] - 2026-12-27
+
+### Added
+
+- **cli:** `caprock cost --by pr` prints what your agents spent on each pull
+  request, the dearest first, with its state and a line for the work linked to
+  none. The figures are the Pipeline's.
+- **docs:** a page on [what each pull request
+  cost](docs/cost-per-pull-request.md): where to see it, how a session is linked
+  to a pull request, and what is not counted.
+
+### Changed
+
+- **pricing:** new model prices reach Caprock sooner: the daily check of the
+  vendors' price pages now prepares the change itself, and a person checks it
+  against the page before it ships.
+
+### Fixed
+
+- **fix(ui):** Settings says what a new Claude Code subscription takes from your
+  own: language, theme and voice settings come along; model, permissions,
+  plugins and servers do not. The security page now lists Omi, Pocket and
+  Caprock Mail among what leaves the machine.
+- **codex:** tokens Codex writes to the prompt cache are counted once. They
+  were also in the input, so on models with a cache-write price a turn cost too
+  much. Stored turns are recounted once, with their session and day.
+- **pipeline:** a session that worked in two repositories is counted once.
+  Part of its cost was in the pull requests of both, so some pull requests now
+  show a little less.
+
 ## [0.250.5] - 2026-12-27
 
 ### Fixed
