@@ -11,6 +11,7 @@ DOCS := $(shell find . -name '*.md' \
           -not -path './ui/dist/*' -not -path './.claude/*' \
           -not -path './app/node_modules/*' -not -path './app/src-tauri/target/*' \
           -not -path './relay/node_modules/*' -not -path './relay/.wrangler/*' \
+          -not -path './editor/vscode/node_modules/*' -not -path './editor/vscode/.vscode-test/*' \
           -not -path './ios-app/node_modules/*' -not -path './ios-app/ios/App/App/public/*' | sort)
 
 # Every recipe below is POSIX shell: pipelines, `[ -d ]`, single-quoted

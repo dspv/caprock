@@ -2791,6 +2791,7 @@ GET  /v1/search?q=…&agent=…&project=…&since=…&limit=20 → SearchHit[] �
 GET  /v1/usage?by=project&since=30d&project=… → UsageResponse — tokens and cost by project, session, agent, model or day (§ Cost and search in a terminal)
 GET  /v1/stats/summary?range=today     → totals: tokens, cost, sessions, models; &machines=all adds machines[] and all (§ Other computers)
 GET  /v1/stats/limits                  → {rate_limits?, codex_rate_limits?} — the plan windows alone, as the summary carries them
+GET  /v1/status-bar                    → StatusBarAnswer {waiting, claude?, codex?, today_usd, version} (§ The status bar's answer)
 GET  /v1/plan-share                    → PlanShare — per sign-in, plan dollars and share of a week per API dollar (§ Plan figures)
 GET  /v1/settings                      → user-stated settings (plan, update checks)
 PUT  /v1/settings                      → store them
@@ -15032,6 +15033,16 @@ Measured on a sandbox daemon over a 1.9 GB copy of the owner's database
 and 22,116 bytes, `/v1/stats/limits` 1.6 ms and 242 bytes. The time is small
 either way; the size is what a phone on mobile data, through the relay, pays
 for.
+
+**The status bar's answer** (`GET /v1/status-bar`, 2026-12-27) — what the
+VS Code extension (`editor/vscode`) shows, in one small read: `{waiting:
+[{session_id, project, title?, reason?}], claude?, codex?, today_usd,
+version}`. `waiting` is Home's *Needs you*, newest first, `reason` its
+`Need.reason`; it quotes no prompt and no reply. `claude` and `codex` are
+`/v1/stats/limits`' two objects, `today_usd` the day's estimated cost at API
+list prices as `/v1/stats/summary?range=today` has it. This computer's owner
+only: a paired device is refused (not in `pairedDeviceRoutes`). A Caprock
+without the route answers 404, and the extension asks for an update.
 
 **Plan figures** (`GET /v1/plan-share`, 2026-10-25, [ADR-084](08-decisions.md))
 — the rates that put a cost at API list price into subscription terms: *$50

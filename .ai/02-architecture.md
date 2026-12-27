@@ -235,6 +235,17 @@ The tool list and protocol belong to
 [03-contracts.md § MCP server](03-contracts.md#mcp-server); rationale is in
 [ADR-078](08-decisions.md), setup in [docs/mcp.md](../docs/mcp.md).
 
+### The VS Code extension
+
+`editor/vscode` is plain JavaScript with no runtime dependency: one status bar
+item that asks this computer's daemon `GET /v1/status-bar` every 10 seconds
+while its window is in front and once a minute otherwise. It finds the address
+in `runtime.json`, else `config.json` (never the token), accepts a loopback
+address only, and always runs beside the window (`extensionKind: ui`), so over
+Remote-SSH, WSL or a container it shows the window's computer. It keeps the
+last answer and reads no transcript. Its click may start an installed Caprock
+with `caprock up --no-open --no-hooks`.
+
 ### Other computers
 
 **A daemon speaks for the user's other computers; the dashboard only ever

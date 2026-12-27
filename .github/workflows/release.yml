@@ -597,8 +597,10 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: npm
+      - name: npm and the VS Code extension
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh workflow run npm.yml --ref master
+        run: |
+          gh workflow run npm.yml --ref master
+          gh workflow run vscode.yml --ref master

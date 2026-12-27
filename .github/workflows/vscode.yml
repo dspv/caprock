@@ -1,0 +1,108 @@
+name: vscode
+
+# The VS Code extension (editor/vscode; docs/RELEASING.md § VS Code). On a pull
+# request that touches it: its tests, in a clean VS Code on three systems, and
+# the package. Started by release.yml's last job, or by hand: the same, then
+# the Marketplace, when package.json's version is not there yet. So a release
+# that did not change the extension publishes nothing.
+#
+# Trusted Publishing: the Marketplace knows this repository, this file's name
+# and the environment `vscode`; renaming any of the three breaks it. No token.
+on:
+  pull_request:
+    paths: ["editor/vscode/**", ".github/workflows/vscode.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vscode-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: editor/vscode
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, VS Code ${{ matrix.vscode }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, vscode: stable }
+          - { os: ubuntu-latest, vscode: 1.90.0 } # engines.vscode, the oldest promised
+          - { os: windows-latest, vscode: stable }
+          - { os: macos-latest, vscode: stable }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: in a clean VS Code
+        shell: bash
+        env:
+          VSCODE: ${{ matrix.vscode }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node test/editor/run.js "$VSCODE"; else node test/editor/run.js "$VSCODE"; fi
+
+  package:
+    name: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      new: ${{ steps.there.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npx vsce package --no-dependencies -o caprock.vsix
+      - name: is this version on the Marketplace already
+        id: there
+        run: |
+          v=$(node -p "require('./package.json').version")
+          # An extension not published yet answers an empty list, not an error.
+          curl -fsS --retry 3 -X POST 'https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery' \
+            -H 'Content-Type: application/json' -H 'Accept: application/json;api-version=7.2-preview.1' \
+            -d '{"filters":[{"criteria":[{"filterType":7,"value":"caprock.caprock"}]}],"flags":1}' -o answer.json
+          new=$(V="$v" node -p "const r=JSON.parse(require('fs').readFileSync('answer.json','utf8')).results; if(!Array.isArray(r)) throw new Error('unexpected answer'); !r.flatMap(x=>x.extensions).flatMap(e=>e.versions).some(x=>x.version===process.env.V)")
+          echo "version $v, to publish: $new"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+        with:
+          name: vsix
+          path: editor/vscode/caprock.vsix
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    needs: [test, package]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && needs.package.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: vscode
+      url: https://marketplace.visualstudio.com/items?itemName=caprock.caprock
+    permissions:
+      contents: read
+      id-token: write # Trusted Publishing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
+        with:
+          name: vsix
+          path: editor/vscode
+      # Last: the credential lives 15 minutes and is exchanged once.
+      - run: npx vsce publish --oidc --packagePath caprock.vsix
