@@ -318,8 +318,8 @@ type brainInjectionToJudge struct {
 // JudgeBrainInjections judges up to limit injections whose turn ended at
 // least brainUseSettle before now (or began brainUseMaxWait before it),
 // oldest first, and returns how many it judged. A prompt's turn ends at the
-// session's next prompt or Stop; a handoff's at its first Stop, so it
-// spans the first prompt and its answer.
+// session's next prompt or Stop; a handoff's, and what a compaction gave
+// back, at the first Stop, so it spans the next prompt and its answer.
 func JudgeBrainInjections(ctx context.Context, q Querier, now int64, limit int) (int, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, session_id, ts, kind, node_ids, terms FROM brain_injections
 		WHERE used IS NULL AND ts <= ? ORDER BY ts LIMIT ?`, now-brainUseSettle, limit)
@@ -405,9 +405,9 @@ func judgeBrainInjection(ctx context.Context, q Querier, in brainInjectionToJudg
 // has not. Read from the turn bounds (idx_events_turn_bounds).
 func brainUseTurnEnd(ctx context.Context, q Querier, in brainInjectionToJudge) (int64, error) {
 	// The index's own condition in full, which SQLite needs to use it; a
-	// handoff's turn does not end at its first prompt.
+	// handoff's turn, and a compaction's, does not end at the next prompt.
 	notFirst := ""
-	if in.kind == BrainInjectionHandoff {
+	if in.kind != BrainInjectionPrompt {
 		notFirst = ` AND e.kind != 'turn.user'`
 	}
 	var end int64
@@ -473,28 +473,30 @@ type BrainUseKind struct {
 }
 
 // BrainUseSince counts the injections since a moment, by kind.
-func BrainUseSince(ctx context.Context, q Querier, since int64) (prompt, handoff BrainUseKind, err error) {
+func BrainUseSince(ctx context.Context, q Querier, since int64) (prompt, handoff, compact BrainUseKind, err error) {
 	rows, err := q.QueryContext(ctx, `SELECT kind, COUNT(*), COUNT(used), COALESCE(SUM(used), 0),
 		       COALESCE(SUM(json_array_length(node_ids)), 0), COALESCE(SUM(json_array_length(used_ids)), 0)
 		FROM brain_injections WHERE ts >= ? GROUP BY kind`, since)
 	if err != nil {
-		return prompt, handoff, err
+		return prompt, handoff, compact, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var kind string
 		var k BrainUseKind
 		if err := rows.Scan(&kind, &k.Injections, &k.Judged, &k.Used, &k.Memories, &k.MemoriesUsed); err != nil {
-			return prompt, handoff, err
+			return prompt, handoff, compact, err
 		}
 		switch kind {
 		case BrainInjectionPrompt:
 			prompt = k
 		case BrainInjectionHandoff:
 			handoff = k
+		case BrainInjectionCompact:
+			compact = k
 		}
 	}
-	return prompt, handoff, rows.Err()
+	return prompt, handoff, compact, rows.Err()
 }
 
 // BrainMCPAgent is one agent kind's sessions that called a Caprock tool.

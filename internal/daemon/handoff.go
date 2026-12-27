@@ -88,12 +88,13 @@ func (d *Daemon) brainHandoff(ctx context.Context, p hookd.Payload) string {
 	if !on {
 		return ""
 	}
-	// Only a genuinely new session gets the passage and the memories.
-	// SessionStart also fires on resume, on /clear and after compaction: a
-	// resume already has the conversation, and re-injecting the same passage
-	// after every compaction would turn a useful note into noise that grows
-	// with the session. /clear and compaction did lose the preamble, though,
-	// so they get it again, alone (ADR-063, amended 2026-11-28).
+	// Only a genuinely new session gets the passage. SessionStart also fires
+	// on resume, on /clear and after compaction: a resume already has the
+	// conversation, and where the previous session left the repository says
+	// nothing to one hours into its own work. /clear and compaction did lose
+	// the preamble, though, so they get it again (ADR-063, amended
+	// 2026-11-28); after compaction the memories come back with it
+	// (memoriesAfterCompaction).
 	preambleOnly := false
 	switch p.Source {
 	case "startup":
@@ -118,6 +119,9 @@ func (d *Daemon) brainHandoff(ctx context.Context, p hookd.Payload) string {
 		d.log.Warn("handoff automation lookup failed", "component", "daemon", "err", err)
 	} else if auto {
 		return ""
+	}
+	if p.Source == "compact" {
+		return joinContext(store.BrainPreamble, d.memoriesAfterCompaction(ctx, p, project))
 	}
 	if preambleOnly {
 		return store.BrainPreamble
@@ -217,6 +221,59 @@ func (d *Daemon) brainHandoff(ctx context.Context, p hookd.Payload) string {
 		}
 	}
 	return body
+}
+
+// memoriesAfterCompaction is what 2nd Brain gives back to a session whose
+// context was just compacted (ADR-111, amended 2026-12-27): the repository's
+// current decisions and the memories its prompts had brought, which went with
+// the rest of the context while recall, keeping each to once per session,
+// would never bring them again. From here recall counts anew. "" for a
+// session the handoff experiment holds back, a folder excluded from 2nd
+// Brain, or when there is nothing to give.
+func (d *Daemon) memoriesAfterCompaction(ctx context.Context, p hookd.Payload, project string) string {
+	if p.SessionID == "" || d.brainExcludedFolder(p.Cwd) {
+		return ""
+	}
+	db := d.store.DB()
+	warn := func(err error) string {
+		d.log.Warn("memories after compaction failed", "component", "daemon", "project", project, "err", err)
+		return ""
+	}
+	if state, err := store.SessionHandoffState(ctx, db, p.SessionID); err != nil {
+		return warn(err)
+	} else if state == store.HandoffWithheld {
+		return ""
+	}
+	var given []store.BrainInjection
+	if d.recallOn() {
+		var err error
+		if given, err = store.BrainInjectionsOf(ctx, db, p.SessionID); err != nil {
+			return warn(err)
+		}
+	}
+	pick, terms, err := store.BrainAfterCompaction(ctx, db, project, given)
+	if err != nil {
+		return warn(err)
+	}
+	if pick.Text == "" {
+		return ""
+	}
+	back := append(slices.Clone(pick.Decisions), pick.Memories...)
+	ids := make([]int64, len(back))
+	for i, n := range back {
+		ids[i] = n.ID
+	}
+	if d.brain != nil {
+		d.brain.MemoriesUsed(back)
+	}
+	if err := store.InsertBrainInjection(ctx, db, store.BrainInjection{
+		SessionID: p.SessionID, Ts: d.rec.Now().UnixMilli(), Kind: store.BrainInjectionCompact,
+		NodeIDs: ids, Terms: terms, Runes: utf8.RuneCountInString(pick.Text),
+	}); err != nil {
+		d.log.Warn("could not record the memories after compaction", "component", "daemon", "err", err)
+	}
+	d.recall.forget(p.SessionID)
+	return pick.Text
 }
 
 // recordHandoffRunes records how long a new session's handoff was, so

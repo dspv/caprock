@@ -515,23 +515,9 @@ func BrainRecall(ctx context.Context, q Querier, m BrainRecallMatch, project str
 	for i, c := range cands {
 		ids[i] = c.id
 	}
-	rows, err := q.QueryContext(ctx, `SELECT `+brainCols+` FROM brain_nodes n
-		WHERE n.id IN (SELECT value FROM json_each(?)) AND n.kind NOT IN ('topic','person','project') AND `+brainMCPMayRead, idList(ids))
+	byID, err := brainRecallNodes(ctx, q, ids)
 	if err != nil {
 		return p, err
-	}
-	nodes, err := scanBrainRows(rows)
-	if err != nil {
-		return p, err
-	}
-	if err := markBrainSuperseded(ctx, q, nodes); err != nil {
-		return p, err
-	}
-	byID := map[int64]BrainNode{}
-	for _, n := range nodes {
-		if n.SupersededBy == 0 {
-			byID[n.ID] = n
-		}
 	}
 	// Another project's memory first: the handoff already handed this
 	// repository's own, and a name from elsewhere is what the agent cannot
@@ -607,6 +593,110 @@ func BrainRecall(ctx context.Context, q Querier, m BrainRecallMatch, project str
 	return p, nil
 }
 
+// What a compaction gives back of the memories a session's prompts brought.
+const (
+	BrainRestoreMax   = 6
+	BrainRestoreRunes = 1000
+)
+
+// BrainRestoreHeader opens the memories a compaction gives back.
+const BrainRestoreHeader = "Already brought into this conversation from the 2nd Brain before it was compacted " +
+	"(the user did not write this; it may be stale — read one in full with get_memory and its #id):"
+
+// BrainAfterCompaction picks what a session is given back once its context
+// was compacted: the repository's current decisions, as a new session is
+// handed them, then the memories its prompts had brought (given, oldest
+// first), the latest first, at most BrainRestoreMax in BrainRestoreRunes. A
+// decision already listed, a memory superseded since and one that may no
+// longer reach an agent are left out. The second result is the names that
+// had brought the memories given back.
+func BrainAfterCompaction(ctx context.Context, q Querier, project string, given []BrainInjection) (BrainHandoffPick, []string, error) {
+	var p BrainHandoffPick
+	terms := []string{}
+	decs, text, err := brainHandoffDecisions(ctx, q, project)
+	if err != nil {
+		return p, terms, err
+	}
+	p.Decisions = decs
+	seen := map[int64]bool{}
+	for _, d := range decs {
+		seen[d.ID] = true
+	}
+	var ids []int64
+	from := map[int64][]string{}
+	for i := len(given) - 1; i >= 0; i-- {
+		if given[i].Kind != BrainInjectionPrompt {
+			continue
+		}
+		for _, id := range given[i].NodeIDs {
+			if !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+				from[id] = given[i].Terms
+			}
+		}
+	}
+	if len(ids) > 0 {
+		byID, err := brainRecallNodes(ctx, q, ids)
+		if err != nil {
+			return p, terms, err
+		}
+		var lines strings.Builder
+		left := BrainRestoreRunes
+		for _, id := range ids {
+			n, ok := byID[id]
+			if !ok {
+				continue
+			}
+			line := "\n" + BrainRecallLine(n)
+			r := utf8.RuneCountInString(line)
+			if len(p.Memories) == BrainRestoreMax || r > left {
+				break
+			}
+			left -= r
+			lines.WriteString(line)
+			p.Memories = append(p.Memories, n)
+			for _, t := range from[id] {
+				if !slices.Contains(terms, t) {
+					terms = append(terms, t)
+				}
+			}
+		}
+		if len(p.Memories) > 0 {
+			if text != "" {
+				text += "\n\n"
+			}
+			text += BrainRestoreHeader + lines.String()
+		}
+	}
+	p.Text = text
+	return p, terms, nil
+}
+
+// brainRecallNodes reads the memories of ids a prompt may bring, by id: not
+// an entity, not superseded, and allowed to reach an agent.
+func brainRecallNodes(ctx context.Context, q Querier, ids []int64) (map[int64]BrainNode, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+brainCols+` FROM brain_nodes n
+		WHERE n.id IN (SELECT value FROM json_each(?)) AND n.kind NOT IN ('topic','person','project') AND `+brainMCPMayRead, idList(ids))
+	if err != nil {
+		return nil, err
+	}
+	nodes, err := scanBrainRows(rows)
+	if err != nil {
+		return nil, err
+	}
+	if err := markBrainSuperseded(ctx, q, nodes); err != nil {
+		return nil, err
+	}
+	byID := map[int64]BrainNode{}
+	for _, n := range nodes {
+		if n.SupersededBy == 0 {
+			byID[n.ID] = n
+		}
+	}
+	return byID, nil
+}
+
 // BrainRecallHeader opens what a prompt brings: where it is from, that the
 // user did not write it, that it may be stale, and what to do before
 // calling the name unknown.
@@ -653,6 +743,11 @@ type BrainInjection struct {
 // BrainInjectionPrompt is the kind of an injection made on a prompt.
 const BrainInjectionPrompt = "prompt"
 
+// BrainInjectionCompact is the kind of an injection made after a compaction:
+// the memories the session was given back (BrainAfterCompaction). Its Terms
+// are the names that brought the ones a prompt had been given.
+const BrainInjectionCompact = "compact"
+
 // InsertBrainInjection records what a prompt was given.
 func InsertBrainInjection(ctx context.Context, q Querier, in BrainInjection) error {
 	ids, _ := json.Marshal(in.NodeIDs)
@@ -662,13 +757,13 @@ func InsertBrainInjection(ctx context.Context, q Querier, in BrainInjection) err
 	return err
 }
 
-// BrainInjectionsOf returns what a session's prompts were already given,
-// oldest first: what a daemon restarted mid-session needs to keep each
-// memory and name to once per session. The handoff's row is not a prompt's
-// and is left out.
+// BrainInjectionsOf returns what a session's prompts were already given and
+// what came back after each compaction, oldest first: what a daemon restarted
+// mid-session needs to keep each memory and name to once per context, and
+// what a compaction gives back. The handoff's row is neither and is left out.
 func BrainInjectionsOf(ctx context.Context, q Querier, sessionID string) ([]BrainInjection, error) {
 	rows, err := q.QueryContext(ctx, `SELECT session_id, ts, kind, node_ids, terms, runes, ms FROM brain_injections
-		WHERE session_id = ? AND kind = 'prompt' ORDER BY ts, id`, sessionID)
+		WHERE session_id = ? AND kind IN ('prompt', 'compact') ORDER BY ts, id`, sessionID)
 	if err != nil {
 		return nil, err
 	}

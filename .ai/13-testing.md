@@ -131,6 +131,14 @@ metadata refresh, forced rereads, renamed/deleted/missing files, cancellation,
 agent handoff/topic consent and rooted reads refusing symlink escapes. The
 extraction test verifies that a model cannot create the reserved imported-note
 kind from a session.
+`internal/store/brainquality_test.go` (2026-12-27) asks 2nd Brain's search 47
+questions whose answers are known, over 40 memories written by hand
+(`internal/store/testdata/brain-search/`): titles, keywords, synonyms, typos,
+Greek, Japanese and French, replaced decisions, whole questions. Every answer
+must be among the first five, and 44 of them first; two known gaps are marked
+`misses` and the test says when one closes. Five prompts say what recall must
+and must not bring. It catches a change that makes the search worse; it does
+not say how good the search is on somebody's own memories.
 `internal/store/brainvault_test.go` checks migration 0062 keeps existing nodes,
 edges and weights, accepts the new kind, and retains foreign-key cascades.
 

@@ -32,7 +32,10 @@ type Use struct {
 	Since   int64              `json:"since"`
 	Prompt  store.BrainUseKind `json:"prompt"`
 	Handoff store.BrainUseKind `json:"handoff"`
-	// Brought and Used are the memories, both kinds together.
+	// Compact is what came back after a compaction: memories a session had
+	// been brought before, so Brought and Used leave it out.
+	Compact store.BrainUseKind `json:"compact"`
+	// Brought and Used are the prompts' and the handoffs' memories together.
 	Brought int `json:"brought"`
 	Used    int `json:"used"`
 	// MCPSessions is [{agent, sessions}], most sessions first.
@@ -58,7 +61,7 @@ func (e *Engine) useStatus(ctx context.Context) Use {
 	since := now.Add(-UseWindow).UnixMilli()
 	u := Use{Since: since, MCPSessions: []store.BrainMCPAgent{}}
 	db := e.Store.DB()
-	u.Prompt, u.Handoff, _ = store.BrainUseSince(ctx, db, since)
+	u.Prompt, u.Handoff, u.Compact, _ = store.BrainUseSince(ctx, db, since)
 	u.Brought = u.Prompt.Memories + u.Handoff.Memories
 	u.Used = u.Prompt.MemoriesUsed + u.Handoff.MemoriesUsed
 	e.mu.Lock()
