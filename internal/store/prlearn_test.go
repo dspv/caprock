@@ -75,7 +75,7 @@ func (f *learnFixture) pr(n int, head string, created, merged int64) string {
 
 func (f *learnFixture) charge(prs ...PRRef) map[string]PRSpend {
 	f.t.Helper()
-	got, err := SpendByPR(f.ctx, f.st.DB(), "/r", prs)
+	got, err := SpendByPR(f.ctx, f.st.DB(), "/r", prs, nil)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -237,5 +237,58 @@ func TestLearnedPRSettles(t *testing.T) {
 	}
 	if got := prRepo("https://gitlab.com/o/r/-/merge_requests/7"); got != "" {
 		t.Fatalf("prRepo of another host = %q", got)
+	}
+}
+
+// A session that worked in two repositories is cut the same way whichever is
+// asked, so what it cost is in their pull requests once.
+func TestTwoRepositoriesShareASession(t *testing.T) {
+	const web = "https://github.com/o/web/pull/1"
+	repoOf := func(_ context.Context, root string) string {
+		return map[string]string{"/r": "o/r", "/web": "O/Web"}[root]
+	}
+	for _, tc := range []struct {
+		name            string
+		set             func(f *learnFixture) []PRRef // the pull requests of o/r
+		wantR, wantWeb  float64
+		withoutRepoOfIs float64 // what o/web's read before
+	}{
+		{"cut at what is learned in its own", func(f *learnFixture) []PRRef {
+			f.session("s", "/r", "master", 10)
+			f.spend("s", 1000, 4)
+			f.bash("s", 4000, 6500) // a script opens o/r#1
+			f.spend("s", 9000, 6)
+			return []PRRef{{URL: f.pr(1, "feat/x", 5000, 0), Branch: "feat/x"}}
+		}, 4, 6, 10},
+		{"whole on its branch there", func(f *learnFixture) []PRRef {
+			f.session("s", "/r", "feat/x", 10)
+			f.spend("s", 1000, 10)
+			return []PRRef{{URL: f.pr(1, "feat/x", 5000, 0), Branch: "feat/x"}}
+		}, 10, 0, 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newLearnFixture(t)
+			refs := tc.set(f)
+			f.exec(`INSERT INTO session_prs(session_id, url, number, opened_at, last_at) VALUES('s', ?, 1, 9000, 9000)`, web)
+			ask := func(root string, repoOf RepoOf, prs ...PRRef) float64 {
+				t.Helper()
+				got, err := SpendByPR(f.ctx, f.st.DB(), root, prs, repoOf)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return got[prs[0].URL].CostUSD
+			}
+			if got := ask("/r", repoOf, refs...); !near(got, tc.wantR) {
+				t.Errorf("o/r's pull request %v, want %v", got, tc.wantR)
+			}
+			for _, root := range []string{"/web", ""} {
+				if got := ask(root, repoOf, PRRef{URL: web}); !near(got, tc.wantWeb) {
+					t.Errorf("o/web's asked through %q: %v, want %v", root, got, tc.wantWeb)
+				}
+			}
+			if got := ask("/web", nil, PRRef{URL: web}); !near(got, tc.withoutRepoOfIs) {
+				t.Errorf("with no repository known: %v, want %v as before", got, tc.withoutRepoOfIs)
+			}
+		})
 	}
 }

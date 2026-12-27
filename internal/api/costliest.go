@@ -189,7 +189,7 @@ func (s *Server) composeCostliest(ctx context.Context, id string, days int) (dec
 		y, m, d := now.Date()
 		out.Since = time.Date(y, m, d-(days-1), 0, 0, 0, 0, now.Location()).UnixMilli()
 	}
-	known, err := store.KnownPRs(ctx, s.d.Store.DB(), root, repo.FullName())
+	known, err := store.KnownPRs(ctx, s.d.Store.DB(), root, repo.FullName(), s.slugOf)
 	if err != nil {
 		return nil, err
 	}

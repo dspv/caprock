@@ -62,7 +62,7 @@ func TestSpendByPR(t *testing.T) {
 	// A session on no listed pull request is not counted.
 	sess("other", "feat/z", "ended", "claude", 99)
 
-	got, err := SpendByPR(ctx, q, "/r", []PRRef{{URL: a, Branch: "feat/a"}, {URL: b, Branch: "feat/b"}, {URL: c, Branch: "feat/c"}})
+	got, err := SpendByPR(ctx, q, "/r", []PRRef{{URL: a, Branch: "feat/a"}, {URL: b, Branch: "feat/b"}, {URL: c, Branch: "feat/c"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestSpendByPR(t *testing.T) {
 	if !near(total, 3+1+2+10+4) {
 		t.Fatalf("charged %v, the sessions cost %v", total, 3+1+2+10+4)
 	}
-	if none, err := SpendByPR(ctx, q, "/r", nil); err != nil || len(none) != 0 {
+	if none, err := SpendByPR(ctx, q, "/r", nil, nil); err != nil || len(none) != 0 {
 		t.Fatalf("no pull requests: %+v %v", none, err)
 	}
 }
@@ -117,7 +117,7 @@ func TestSpendByPRDriverEndsOnABranch(t *testing.T) {
 	exec(`INSERT INTO session_stats(session_id, cost_usd, tokens_in, tokens_out, cache_read, cache_write) VALUES('wrk', 2, 20, 2, 200, 10)`)
 	exec(`INSERT INTO session_prs(session_id, url, number, opened_at, last_at) VALUES('wrk',?,6,190,190)`, rel)
 
-	got, err := SpendByPR(ctx, q, "/r", []PRRef{{URL: feat, Branch: "feat/x"}, {URL: rel, Branch: "release/1"}})
+	got, err := SpendByPR(ctx, q, "/r", []PRRef{{URL: feat, Branch: "feat/x"}, {URL: rel, Branch: "release/1"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

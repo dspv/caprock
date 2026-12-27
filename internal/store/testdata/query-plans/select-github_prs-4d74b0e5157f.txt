@@ -1,0 +1,5 @@
+-- callers: store.notOnOwnBranch
+SELECT EXISTS(SELECT 1 FROM github_prs WHERE repo = ? AND head = ?)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH github_prs USING PRIMARY KEY (repo=?)

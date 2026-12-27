@@ -3024,11 +3024,13 @@ request cost, by the Pipeline's own figures and no second method.
 - **`total`** is every turn in the range, as in every other grouping; **`no_pr`**
   the part of it by sessions tied to no pull request (`store.SessionsOnPRs`).
   The two bound the range; the rows do not add up to their difference.
-- **Known gap.** `SpendByPR` learns script-made pull requests of the root it is
-  asked through alone, so a session that worked in two repositories is cut
-  differently from each side and part of it can be in both. On a copy of the
-  owner's database (2026-12-27) the rows came to $856 for $820 of linked
-  spend. The Pipeline has the same figures.
+- **A session that worked in two repositories** is cut the same way whichever
+  is asked: `SpendByPR` takes `store.RepoOf`, which names the repository of
+  each root, and charges such a session by its branch and its learned pull
+  requests in its own. Without that both sides counted part of it (rows of
+  $856 for $820 of linked spend on a copy of the owner's database,
+  2026-12-27; $820.40 for $820.40 with it). A root whose repository has no
+  GitHub remote is charged as before.
 - **`github_connected`** and **`reading`** are the work report's: asking starts
   the background read of what `github_prs` lacks of the range, 90 days back at
   most, for the next ask to hold.

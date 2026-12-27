@@ -748,7 +748,7 @@ func (s *Server) composeBoard(ctx, gh context.Context, repo github.Repo, repoRoo
 		}(p)
 	}
 	wg.Wait()
-	spend, err := store.SpendByPR(ctx, s.d.Store.DB(), repoRoot, prRefs(prs))
+	spend, err := store.SpendByPR(ctx, s.d.Store.DB(), repoRoot, prRefs(prs), s.slugOf)
 	if err != nil {
 		return nil, err
 	}

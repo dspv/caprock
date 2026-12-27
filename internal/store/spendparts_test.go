@@ -93,7 +93,7 @@ func TestSpendByPRParts(t *testing.T) {
 		}
 	}
 	const u = "https://github.com/o/r/pull/1"
-	got, err := SpendByPR(ctx, q, "/r", []PRRef{{URL: u, Branch: "feat/a"}})
+	got, err := SpendByPR(ctx, q, "/r", []PRRef{{URL: u, Branch: "feat/a"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

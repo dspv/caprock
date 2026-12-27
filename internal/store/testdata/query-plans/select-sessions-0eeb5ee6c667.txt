@@ -1,0 +1,6 @@
+-- callers: store.otherRepos
+SELECT DISTINCT s.repo_root FROM sessions s WHERE s.session_id IN (SELECT session_id FROM session_prs WHERE url IN (?,?,?,?,?,?,?,?,?,?,?,?,?,?)) AND s.repo_root <> '' AND s.repo_root <> ?
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    LIST SUBQUERY 1
+        SCAN session_prs USING COVERING INDEX sqlite_autoindex_session_prs_1
+    USE TEMP B-TREE FOR DISTINCT
