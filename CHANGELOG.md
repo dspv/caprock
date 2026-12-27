@@ -12,6 +12,17 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.250.4] - 2026-12-27
+
+### Changed
+
+- **perf(ui):** the window makes far less garbage while agents work. Every date
+  and time on screen built its own formatter each time it was drawn, some 185 a
+  second in a busy window; each shape is now built once and kept.
+- **perf(api):** the list of sessions answers about six times sooner. Naming
+  a session that has no title read its first messages through again on every
+  request; the name is now worked out once and kept until the session changes.
+
 ## [0.250.3] - 2026-12-27
 
 ### Added
