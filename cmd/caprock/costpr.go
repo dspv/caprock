@@ -62,9 +62,9 @@ type prCostReport struct {
 
 const prCostNote = costNote + " A pull request's cost is all the agent work recorded for it, from before the range too."
 
-func costByPR(out io.Writer, port int, q url.Values, reading, asJSON bool) error {
+func costByPR(out io.Writer, ask asker, q url.Values, reading, asJSON bool) error {
 	var u prCostUsage
-	if err := askDaemon(port, "/v1/usage?"+q.Encode(), &u); err != nil {
+	if err := ask("/v1/usage?"+q.Encode(), &u); err != nil {
 		if strings.HasPrefix(err.Error(), `by "pr"`) { // a daemon from before pull requests
 			return errDaemonOlder
 		}

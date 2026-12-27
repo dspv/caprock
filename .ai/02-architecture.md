@@ -503,6 +503,7 @@ internal/tcc/         # macOS: a daemon with a temporary HOME stays out of the a
 internal/disclaim/    # macOS: sessions and shells start responsible for themselves, so privacy prompts name them, not caprock (ADR-044); with the app, terminals run in Caprock Terminal.app, which answers for them (ADR-101)
 internal/logcap/      # rotates the daemon's log (caprock.log or service.log) at 64MB; trims the one no longer written
 internal/version/     # the version string (stamped via -ldflags at build)
+internal/onceread/    # `caprock cost` with no daemon: every agent's files read once into a temporary database, answered by the API in-process, deleted
 internal/export/      # `caprock export`: the record out as TSV/CSV/jsonl, read-only, fixed columns (docs/schema.md)
 internal/config/      # data dir, config.json, runtime.json, atomic writes
 internal/event/       # the normalized Event type

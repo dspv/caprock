@@ -156,6 +156,9 @@ func TestCostAndSearchSayWhatIsWrong(t *testing.T) {
 	for _, args := range [][]string{{"cost"}, {"search", "x"}} {
 		path := map[string]string{"cost": "/v1/usage", "search": "/v1/search"}[args[0]]
 		t.Run(args[0]+" with no daemon", func(t *testing.T) {
+			if args[0] == "cost" {
+				t.Skip("answers by itself: TestCostWithNoDaemon")
+			}
 			t.Setenv(config.EnvDataDir, t.TempDir())
 			if _, err := runCLI(t, args...); err == nil || !strings.Contains(err.Error(), "caprock up") {
 				t.Errorf("does not say how to start it: %v", err)

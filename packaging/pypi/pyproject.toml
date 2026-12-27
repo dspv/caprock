@@ -1,0 +1,30 @@
+# Read by scripts/pypi-wheels.py, which builds the wheels from a release's
+# archives; no build tool runs on this.
+[project]
+name = "caprock"
+dynamic = ["version"]  # the release's, given by scripts/pypi-wheels.py
+description = "Run Claude Code, Codex, OpenCode, Gemini CLI and Cursor side by side, and see token usage, plan limits and estimated cost per project and pull request. Free and open source."
+readme = "PYPI.md"
+requires-python = ">=3.8"
+license = "Apache-2.0"
+authors = [{name = "Cybrix LLC"}]
+keywords = ["claude-code", "codex", "opencode", "gemini-cli", "cursor", "coding-agents", "ai-agents", "claude-code-usage", "token-usage", "cost-tracking", "usage-tracker", "git-worktree", "mcp", "dashboard", "cli"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: Console",
+  "Environment :: Web Environment",
+  "Intended Audience :: Developers",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Go",
+  "Topic :: Software Development",
+  "Topic :: Utilities",
+]
+[project.urls]
+Homepage = "https://caprock.dev"
+Source = "https://github.com/dspv/caprock"
+Documentation = "https://caprock.dev/docs/"
+Changelog = "https://caprock.dev/changelog/"
+Issues = "https://github.com/dspv/caprock/issues"
+Download = "https://caprock.dev/install/"
