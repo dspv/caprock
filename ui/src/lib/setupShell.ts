@@ -17,3 +17,14 @@ export const SetupShellContext = createContext<SetupShell | null>(null)
 export function useSetupShell(): SetupShell | null {
   return useContext(SetupShellContext)
 }
+
+/**
+ * Brings a shell that already runs here to the front in a tab: *Show output*
+ * of an agent's install (lib/installhere.ts), which starts with no tab of its
+ * own. Null in a browser, as above: the last line it printed is all there is.
+ */
+export const ShowShellContext = createContext<((shell: string, title: string) => void) | null>(null)
+
+export function useShowShell(): ((shell: string, title: string) => void) | null {
+  return useContext(ShowShellContext)
+}

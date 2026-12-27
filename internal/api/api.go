@@ -765,6 +765,9 @@ type Server struct {
 	replaced map[string]string
 	// omiIssueMu makes one GitHub issue of an Omi to-do clicked twice.
 	omiIssueMu sync.Mutex
+	// settingsMu is held from reading the settings to storing the patched
+	// ones: of two saves at once, the later otherwise undid the first.
+	settingsMu sync.Mutex
 	// setupRuns are the setup steps a linked laptop started here, by step
 	// (setuprun.go, issue #1088).
 	setupMu   sync.Mutex
@@ -2658,6 +2661,8 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		s.failCode(w, http.StatusBadRequest, fmt.Errorf("parse body: %w", err))
 		return
 	}
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	in := s.d.Settings.Get()
 	if patch.QuickReplies != nil {
 		q, err := config.NormalizeQuickReplies(*patch.QuickReplies)

@@ -1890,9 +1890,12 @@ GET /v1/join/progress → the same, as last posted ({"steps": []} before any)
   or `agent:<id>`). `shell` is the shell tab it runs in (a laptop opens it
   with *Show output*). `state` is `running` while a program is in front of
   that shell's prompt, `finished` once it is idle again, the shell is gone,
-  or nothing showed in front of it for 20 s; finished says nothing of
-  success — the next `GET /v1/setup` does. `line` is the last line it
-  printed (once finished, the one above the prompt), at most 200 characters;
+  the prompt the command was typed at is back under it (a command that failed
+  at once, before any program was seen), or nothing showed in front of it for
+  20 s; finished says nothing of success — the next `GET /v1/setup` does.
+  `line` is the last line it printed (once finished, the one above the
+  prompt), at most 200 characters, absent until it has printed one: never the
+  bare prompt or the command itself;
   a client quotes it only stripped and never as a step's status (04-ui §
   Set up this computer). Since 2026-12-17, optional: `stage`, an agent's
   row step when its run started (`install`, `path`, `signin`), so a client
@@ -15570,7 +15573,7 @@ The holder starts the child, listens on `127.0.0.1:0`, writes its registry entry
 | `E`   | holder → daemon | a refusal as text, then close                                            |
 | `I`   | daemon → holder | typed bytes                                                              |
 | `R`   | daemon → holder | `{"cols":N,"rows":N}`                                                    |
-| `G`   | daemon → holder | `{"signal":"pause"\                                                      |
+| `G`   | daemon → holder | `{"signal":"pause"\|"resume"\|"kill"\|"term"\|"hangup"}`                 |
 | `J`   | daemon → holder | client id length (1 byte), client id, 8-byte big-endian sequence, bytes  |
 | `K`   | holder → daemon | `{"client":"…","req":N,"seq":N,"error":"…"}`, the answer to one `J`      |
 

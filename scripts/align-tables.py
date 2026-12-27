@@ -9,6 +9,9 @@ Per AGENTS.md § Markdown table alignment:
 - Stray "spacer" rows (cells containing only dashes / colons / whitespace)
   that appear between the separator and the first data row are removed.
 - Tables inside fenced code blocks are left alone.
+- A bar inside a cell is written `\\|`. A row with more cells than its header is
+  an error and the file is left as it was: the extra cells used to be dropped,
+  which cut `curl … \\| sh` in docs/install-agent.md to `curl …`.
 
 Usage:
   python3 scripts/align-tables.py <file> [<file> ...]   # rewrite in place
@@ -25,6 +28,13 @@ from pathlib import Path
 
 SPACER_CELL = re.compile(r"^[-: ]+$")
 
+# A bar that ends a cell. `\|` is a bar inside one, in a code span too.
+CELL_END = re.compile(r"(?<!\\)\|")
+
+
+class TooManyCells(ValueError):
+    """A row with more cells than its header: aligning it would drop text."""
+
 
 def is_table_line(line: str) -> bool:
     stripped = line.strip()
@@ -33,7 +43,7 @@ def is_table_line(line: str) -> bool:
 
 def parse_row(line: str) -> list[str]:
     inner = line.strip()[1:-1]
-    return [cell.strip() for cell in inner.split("|")]
+    return [cell.strip() for cell in CELL_END.split(inner)]
 
 
 def is_separator_row(cells: list[str]) -> bool:
@@ -56,6 +66,8 @@ def align_table(rows: list[list[str]]) -> list[str]:
     for r in rows[2:]:
         if is_separator_row(r) or is_blank_row(r):
             continue
+        if any(r[ncols:]):
+            raise TooManyCells(" | ".join(r))
         padded = list(r) + [""] * (ncols - len(r)) if len(r) < ncols else r[:ncols]
         data.append(padded)
 
@@ -127,15 +139,24 @@ def main() -> int:
         return 2
 
     touched = 0
+    broken = 0
     for arg in args:
         p = Path(arg)
         if not p.exists():
             print(f"skip (missing): {p}", file=sys.stderr)
             continue
-        if process_file(p, check_only=check_only):
+        try:
+            changed = process_file(p, check_only=check_only)
+        except TooManyCells as e:
+            broken += 1
+            print(f"{p}: more cells than the header (write a bar inside a cell as \\|): {e}", file=sys.stderr)
+            continue
+        if changed:
             touched += 1
             print(f"{'UNALIGNED' if check_only else 'aligned'}: {p}")
 
+    if broken:
+        return 1
     if check_only:
         if touched:
             print(

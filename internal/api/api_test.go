@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1267,6 +1269,35 @@ func TestNotifySwitchesRoundTrip(t *testing.T) {
 	}
 	if code := e.get(t, "/v1/settings", &got); code != 200 || got.NotifyApproval || !got.NotifyFinished {
 		t.Errorf("notify approval=%v finished=%v, want false/true", got.NotifyApproval, got.NotifyFinished)
+	}
+}
+
+// slowSettings gives another save the time to start between a save's read and
+// its write.
+type slowSettings struct{ fakeSettings }
+
+func (f *slowSettings) Get() Settings {
+	out := f.fakeSettings.Get()
+	time.Sleep(2 * time.Millisecond)
+	return out
+}
+
+// Saves at the same moment all hold: a newcomer's first chat notes two marks
+// at once, and one of them was lost to the other's save (2026-12-27).
+func TestSettingsSavedTogetherAllHold(t *testing.T) {
+	s := New(Deps{Settings: &slowSettings{}, Log: slog.New(slog.DiscardHandler)})
+	var wg sync.WaitGroup
+	for i := range 12 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r := httptest.NewRequest(http.MethodPut, "/v1/settings", strings.NewReader(fmt.Sprintf(`{"prompts":{"mark-%d":1}}`, i)))
+			s.handlePutSettings(httptest.NewRecorder(), r)
+		}()
+	}
+	wg.Wait()
+	if got := s.d.Settings.Get().Prompts; len(got) != 12 {
+		t.Fatalf("%d of 12 marks kept: %v", len(got), got)
 	}
 }
 

@@ -67,6 +67,8 @@ export interface StartHere {
   home: boolean
   /** The checklist is up: after the first agent, until every step is done or Hide. */
   checklist: boolean
+  /** A newcomer's computer, in a window that shows Start here: for good, whatever is ticked or hidden. */
+  newcomer: boolean
   done: Record<StepKey, boolean>
 }
 
@@ -92,7 +94,7 @@ export function useStartHere(): StartHere {
     for (const k of fresh.split(',') as StepKey[]) notePrompt(stepMark(k), now)
   }, [looking, fresh])
   const done = Object.fromEntries(STEPS.map((s) => [s.key, kept[s.key] || seen[s.key]])) as Record<StepKey, boolean>
-  return { ...startHereState({ marked, here, hidden, done }), done }
+  return { ...startHereState({ marked, here, hidden, done }), newcomer: marked && here, done }
 }
 
 /** A chat started from the one box: an agent, and its first message sent. */

@@ -12,12 +12,13 @@
  * Claude and Codex through a terminal … and I didn't understand why") an
  * agent that is not installed also says why in one plain line (WHY_INSTALL),
  * and, in the browser on this computer, offers **Install**: this computer's
- * own checklist command for it, run in a terminal tab here on that click
- * (lib/installhere.ts, `POST /v1/setup/run`). The copy button and the
+ * own checklist command for it, run here on that click (lib/installhere.ts,
+ * `POST /v1/setup/run`), and how it went (InstallStatus.tsx). The copy button and the
  * typed-not-run tab stay beside it for whoever wants to read it first.
  */
 import type { CatalogEntry } from '@/lib/api'
-import { canInstallHere, useInstallHere, WHY_INSTALL } from '@/lib/installhere'
+import { canInstallHere, installBusy, useInstallHere, WHY_INSTALL } from '@/lib/installhere'
+import { InstallStatus } from './InstallStatus'
 import { Copyable } from './ui'
 import { extTitle } from '@/lib/externalLinks'
 
@@ -37,7 +38,7 @@ export function AgentSetupNote({
   const inst = useInstallHere(entry.id)
   if (!s) return null
   const blocking = s.reason === 'not_installed'
-  const busy = inst.state.phase === 'starting' || inst.state.phase === 'running'
+  const busy = installBusy(inst.state)
   const typeIt = s.command && onSetup ? () => onSetup(s.command!) : undefined
   return (
     <div role="note" aria-label={`${entry.label} setup`} className={`grid min-w-0 gap-2 rounded-[8px] border px-3 py-2.5 ${blocking ? 'border-[var(--app-hairline-strong,var(--color-border-strong))] bg-[var(--app-row-hover,var(--color-panel))]' : 'border-[var(--app-hairline,var(--color-border))]'}`}>
@@ -51,10 +52,10 @@ export function AgentSetupNote({
             data-install-here={entry.id}
             disabled={busy}
             onClick={inst.install}
-            title={`Install ${entry.label} on this computer: its official command runs in a terminal tab here`}
+            title={`Install ${entry.label} on this computer: its official command runs here`}
             className={PRIMARY}
           >
-            {busy ? 'Installing…' : inst.state.phase === 'finished' ? 'Install again' : 'Install'}
+            {busy ? 'Installing…' : inst.state.phase === 'missing' ? 'Try again' : 'Install'}
           </button>
         ) : typeIt && (
           <button type="button" onClick={typeIt} className={PRIMARY}>
@@ -72,13 +73,7 @@ export function AgentSetupNote({
           </a>
         )}
       </div>
-      {here && inst.state.phase !== 'idle' && (
-        <p data-install-state={inst.state.phase} role="status" className={`text-[11.5px] leading-snug ${inst.state.phase === 'failed' ? 'text-danger' : 'text-fg-faint'}`}>
-          {inst.state.phase === 'failed' ? inst.state.error
-            : inst.state.phase === 'finished' ? `Finished. Once ${entry.label} is found it can be picked here; if not, the terminal tab it ran in says why.`
-            : `Installing ${entry.label} in a terminal tab…${inst.state.line ? ` ${inst.state.line}` : ''}`}
-        </p>
-      )}
+      {here && <InstallStatus label={entry.label} state={inst.state} />}
       {!here && typeIt && (
         <p className="text-[11.5px] leading-snug text-fg-faint">
           The command is typed into a new terminal tab, not run: read it, then press Enter.{blocking ? ' Come back here once it is installed.' : ''}
