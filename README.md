@@ -468,10 +468,10 @@ On Windows the command is `irm https://caprock.dev/win.ps1 | iex`, on Linux
 <details>
 <summary><b>Coming from the old Python <code>caprock</code>?</b> Remove it first.</summary>
 
-There was an earlier, unrelated Caprock on PyPI — a command-line stats tool that
-read Claude Code usage from a proxy. This one is a Go binary with a dashboard and
-shares nothing with it: different data, different install, same name. Remove the
-old one so the two `caprock` commands don't shadow each other:
+Versions up to 0.3.0 of `caprock` on PyPI were an earlier Python tool that read
+Claude Code usage from a proxy: a different program with different data and the
+same name. From 0.250.7 on, the package there is this Caprock. If `caprock`
+still starts the old tool, remove it so the two don't shadow each other:
 
 ```bash
 pipx uninstall caprock || pip uninstall -y caprock   # whichever you used
@@ -485,6 +485,10 @@ to retain the old tool's `savings.jsonl` and other data.
 On first run `caprock up` asks before adding its hook and status-line entries to
 `~/.claude/settings.json` (it backs the file up and never touches your other
 settings). Say no and it still reads your history from transcripts.
+
+The same program is also on [PyPI](https://pypi.org/project/caprock/) and
+[npm](https://www.npmjs.com/package/@caprock/cli), and its status bar for VS Code
+is in the [Marketplace](https://marketplace.visualstudio.com/items?itemName=caprock.caprock).
 
 Run [OpenCode](https://github.com/anomalyco/opencode),
 [Codex](https://developers.openai.com/codex),

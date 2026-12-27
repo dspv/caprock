@@ -12,6 +12,15 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.250.9] - 2026-12-28
+
+### Fixed
+
+- **Free up memory no longer offers a server your agent is still using.** A web
+  server an agent had started in the background was listed as left by a
+  finished session while that session was still at work. It is listed only once
+  the session is over.
+
 ## [0.250.8] - 2026-12-28
 
 ### Added

@@ -45,7 +45,7 @@ Percentages are deliberately coarse — they answer "is this track started, half
 ## What is true right now
 
 - **All three phases are built and green.** The Go module + `ui/` exist and are exercised by `make check` (Go tests, `go vet`, `golangci-lint`, docs gates, and the UI typecheck/vitest/build) on the 3-OS CI matrix. Phase 2's orchestration loop has been driven end to end by a real `claude` orchestrator (see the Phase 2 log entry). **every phase is tagged and published** (Homebrew formula in `dspv/homebrew-tap`).
-- The Python measurer (`~/dev/caprock-legacy`, PyPI `caprock` 0.3.0) is frozen ([ADR-007](08-decisions.md#adr-007--the-harness-is-caprock-new-go-codebase-in-dspvcaprock-python-measurer-frozen)); the Go binary shipped its first release as **v0.1.0** on 2026-08-19.
+- The Python measurer (`~/dev/caprock-legacy`, PyPI `caprock` up to 0.3.0; later versions there are this Caprock, [RELEASING.md](../docs/RELEASING.md)) is frozen ([ADR-007](08-decisions.md#adr-007--the-harness-is-caprock-new-go-codebase-in-dspvcaprock-python-measurer-frozen)); the Go binary shipped its first release as **v0.1.0** on 2026-08-19.
 - **Six agent sources share the observation screens.** Claude Code remains the
   full Observe → Control → Orchestrate path. Caprock can also start, type into,
   continue and stop Codex and OpenCode TUIs, linked to the record their own
@@ -78,6 +78,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 - Toolchain versions in [10-infrastructure.md](10-infrastructure.md) were checked on 2026-08-18 and are now exercised in CI.
 
 ## Log
+
+### 2026-12-28 — 0.250.9: Free up memory leaves a working agent's server alone
+
+The owner's screenshot showed *Free up memory* offering to stop a web server that a live session had started. Helpers and MCP servers were judged by their parent alone; they are now asked whether the agent named in their environment still runs (#1591, [ADR-059](08-decisions.md) amended). Tried on a Mac with a detached server of a running session: the released app lists it, this one does not. The README and the install page now name PyPI, npm and the Marketplace, all three live since 0.250.8. The first release npm takes by Trusted Publishing instead of a token, once the seven packages are linked; not confirmed when this was written.
 
 ### 2026-12-28 — 0.250.8: the year card without the wait, npm and VS Code
 
