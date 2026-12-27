@@ -42,7 +42,8 @@ listed below.
   report you wrote ([ADR-073](.ai/08-decisions.md)), and a share card — the
   picture alone — when you press X, Threads or LinkedIn in a share sheet, so
   the post's link shows it ([ADR-086](.ai/08-decisions.md)). A shared
-  picture can be removed from caprock.dev under Settings → Privacy; the
+  picture can be removed from caprock.dev under Settings → Updates &
+  privacy → Privacy; the
   social site may keep the preview it already fetched.
 - **A ready server** (Settings → Servers → Get a ready server). When you
   press **Continue to payment**, `caprock.dev` receives the order's number,
@@ -87,11 +88,31 @@ listed below.
   every copy at any time ([ADR-119](.ai/08-decisions.md)).
 - **The voice model** (the desktop app on Windows and Linux) is downloaded
   from `huggingface.co` only when you press **Download voice model** in
-  Settings → Voice input: one public file, from the whisper.cpp project's
+  Settings → Look & input → Voice input: one public file, from the whisper.cpp project's
   repositories pinned to a commit, its SHA-256 checked against hashes built
   into the app before it is used. The request carries nothing about you,
   and your voice is recognised on the computer and never sent
   ([ADR-104](.ai/08-decisions.md)).
+- **Omi**, once you connect it in Settings: `api.omi.me` only, every 30
+  minutes, on **Read now** and right after connecting. It gets your sign-in
+  or key and what to read: which page of memories, conversations and to-dos,
+  since when, and which transcript when you or your agent opens one. Nothing
+  is written to Omi, and what comes back stays on this computer
+  ([docs/omi.md](docs/omi.md), [ADR-128](.ai/08-decisions.md)).
+- **Pocket**, once you paste its API key in Settings:
+  `public.heypocketai.com` only, on the same schedule. It gets the key,
+  which page of recordings to list and which recording's summary to open,
+  never a request for the transcript. Nothing is written to Pocket, and what
+  comes back stays on this computer ([docs/pocket.md](docs/pocket.md),
+  [ADR-128](.ai/08-decisions.md)).
+- **Caprock Mail**, once you add an account: the mail servers of that
+  account, with its password or sign-in, to read, send and file your mail.
+  Pictures in a message load from their own addresses only when you press
+  *Load images* or switch that on. With Mail's AI on, sorting sends the
+  sender, subject and start of each conversation to the AI provider you
+  chose, and a summary or a draft reply sends that conversation's text when
+  you ask for one. None of it goes to Caprock
+  ([docs/app.md](docs/app.md)).
 - **Tools for a new computer**: when a join key you made asks for one, or
   you press Install for it — Node.js or the GitHub CLI on Windows, Codex on
   Linux or on a Mac without npm — Caprock on that computer downloads it from

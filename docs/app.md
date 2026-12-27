@@ -382,7 +382,8 @@ others. Installing it: [install-app.md](install-app.md).
   one is at 90% of a window or more, a note says so and names one with room
   — a click picks it for that session only; a running session never moves,
   and Caprock never switches on its own. A new subscription starts with the
-  agent's defaults: your settings, plugins and servers are not copied.
+  agent's defaults: your model, permissions, plugins and servers are not
+  copied. For Claude Code, your language, theme and voice settings are.
   Add as many as you use, free. *Remove* deletes the folder after asking.
 - **Claude Code on DeepSeek.** Under Claude Code in Settings →
   *Subscriptions*, paste your DeepSeek API key and *Save key*. *New agent*

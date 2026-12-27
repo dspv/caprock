@@ -73,7 +73,7 @@ function SubscriptionsBody({ data, refresh }: { data: SubscriptionsResponse; ref
       {toRun && <CommandToRun what={toRun.what} command={toRun.command} onClose={() => setToRun(null)} />}
       <AddSubscription data={data} onAdded={(s) => { refresh(); signIn(s) }} />
       <p className="text-[11.5px] leading-snug text-fg-faint">
-        Add as many as you use, free. A new subscription starts with the agent’s own defaults: your settings, plugins and servers in <span className="mono">~/.claude</span> or <span className="mono">~/.codex</span> are not copied. You choose which subscription each session uses; Caprock never switches one for you.
+        Add as many as you use, free. A new subscription starts with the agent’s own defaults: your model, permissions, plugins and servers in <span className="mono">~/.claude</span> or <span className="mono">~/.codex</span> are not copied. For Claude Code, your language, theme and voice settings are. You choose which subscription each session uses; Caprock never switches one for you.
       </p>
       {/* Claude Code's docs: a Console sign-in without an API key is stored
           outside the configuration directory, so folders do not separate two. */}
