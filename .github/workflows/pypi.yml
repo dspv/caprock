@@ -109,15 +109,24 @@ jobs:
   publish:
     name: publish
     needs: [build, try]
-    if: needs.build.outputs.new == 'true'
+    # Runs after a failed `try` too: packages-tried.sh tells a failure from a
+    # Mac job that got no machine.
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build.outputs.new == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
       name: pypi
       url: https://pypi.org/project/caprock/
     permissions:
+      actions: read # the `try` jobs' results
+      contents: read
       id-token: write # Trusted Publishing, and the attestations
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: every system passed, or a Mac got no machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/packages-tried.sh "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
         with:
           name: wheels

@@ -140,6 +140,8 @@ and six wheels are about 110 MB.
   are in `packaging/pypi/`.
 - **`scripts/pypi-try.sh`** installs the wheels with pip on five runners and on
   musl before anything is published. An Intel Mac is not among them.
+  A Mac job GitHub gives no machine is a warning, not a stop
+  (`scripts/packages-tried.sh`, npm's too); one that ran and failed stops it.
 - **No token.** PyPI trusts this repository, the file name `pypi.yml` and the
   environment `pypi` (deployments from master only): renaming one breaks it.
 - **A version cannot be replaced** on PyPI: a bad one is followed by the next
