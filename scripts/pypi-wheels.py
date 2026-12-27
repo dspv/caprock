@@ -16,18 +16,17 @@ archives give the same bytes (fixed dates, sorted names). Used by
 """
 import base64
 import hashlib
-import io
 import os
 import re
 import struct
 import sys
-import tarfile
 import tomllib
 import zipfile
 
+import release_archives
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(ROOT, "packaging", "pypi")
-PROGRAMS = ["caprock", "caprock-hook", "caprock-pty-host"]
 # The Linux builds are static (CGO_ENABLED=0), so they run on glibc and on musl.
 PLATFORMS = {
     "darwin_arm64": ["macosx_{mac}_arm64"],
@@ -41,26 +40,6 @@ PLATFORMS = {
 
 def die(msg):
     sys.exit(f"pypi-wheels: {msg}")
-
-
-def checked(archives, name):
-    """The archive's bytes, once its SHA-256 is the one checksums.txt lists."""
-    with open(os.path.join(archives, "checksums.txt"), encoding="utf-8") as f:
-        want = {n.lstrip("*"): h for h, n in (line.split() for line in f if line.strip())}
-    with open(os.path.join(archives, name), "rb") as f:
-        data = f.read()
-    if want.get(name) != hashlib.sha256(data).hexdigest():
-        die(f"{name} is not the file checksums.txt lists")
-    return data
-
-
-def contents(name, data):
-    """The files of an archive by base name."""
-    if name.endswith(".zip"):
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            return {os.path.basename(n): z.read(n) for n in z.namelist() if not n.endswith("/")}
-    with tarfile.open(fileobj=io.BytesIO(data)) as t:
-        return {os.path.basename(m.name): t.extractfile(m).read() for m in t if m.isfile()}
 
 
 def min_macos(program):
@@ -104,13 +83,11 @@ def metadata(version):
 
 
 def build(version, platform, archives, out):
-    windows = platform.startswith("windows")
-    name = f"caprock_{version}_{platform}" + (".zip" if windows else ".tar.gz")
-    files = contents(name, checked(archives, name))
-    programs = [p + (".exe" if windows else "") for p in PROGRAMS]
-    for p in programs + ["LICENSE"]:
-        if p not in files:
-            die(f"{name} has no {p}")
+    try:
+        files = release_archives.files(archives, version, platform)
+    except release_archives.Bad as e:
+        die(e)
+    programs = release_archives.programs(platform)
     tags = PLATFORMS[platform]
     if platform.startswith("darwin"):
         # The three are built by one Go; the newest need decides.
@@ -119,7 +96,7 @@ def build(version, platform, archives, out):
     elif platform.startswith("linux"):
         for p in programs:
             if not is_static(files[p]):
-                die(f"{name}: {p} is not static, so it needs other tags than these")
+                die(f"{platform}: {p} is not static, so it needs other tags than these")
     info = f"caprock-{version}.dist-info"
     wheel = "".join(["Wheel-Version: 1.0\nGenerator: caprock pypi-wheels\nRoot-Is-Purelib: false\n"] + [f"Tag: py3-none-{t}\n" for t in tags])
     entries = {f"caprock-{version}.data/scripts/{p}": files[p] for p in programs}

@@ -582,3 +582,23 @@ jobs:
         run: |
           "${RUNNER_TEMP}/mcp-publisher" login github-oidc
           "${RUNNER_TEMP}/mcp-publisher" publish
+
+  # The packages that follow a release by themselves. Started, not waited for,
+  # and never fatal: each workflow takes the release marked Latest, checks what
+  # is published already, and can be run again by hand. PyPI is not among them:
+  # at three releases a day its 10 GB per project would be full in a month, so
+  # pypi.yml goes by the week.
+  start-packages:
+    needs: app-latest
+    if: ${{ !cancelled() && needs.app-latest.result == 'success' && !contains(github.ref_name, '-') }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: npm
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run npm.yml --ref master
