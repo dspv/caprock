@@ -34,6 +34,10 @@ type env struct {
 	// reads; nil answers every pair unrelated.
 	conflicts func(r Request) (Result, error)
 	checks    []Request
+	// questions answers the check of open questions (questions.go), counted
+	// in questionChecks, likewise.
+	questions      func(r Request) (Result, error)
+	questionChecks []Request
 }
 
 func on() *bool { v := true; return &v }
@@ -50,6 +54,13 @@ func newEnv(t *testing.T, run func(r Request) (Result, error)) *env {
 		Store: st, Bus: bus.New(), Now: func() time.Time { return e.now },
 		Config: func() config.BrainConfig { return e.cfg },
 		Runner: RunnerFunc(func(_ context.Context, r Request) (Result, error) {
+			if r.System == QuestionSystem {
+				e.questionChecks = append(e.questionChecks, r)
+				if e.questions != nil {
+					return e.questions(r)
+				}
+				return Result{JSON: []byte(`{"pairs":[]}`), UsageReported: true}, nil
+			}
 			if r.System == ConflictSystem {
 				e.checks = append(e.checks, r)
 				if e.conflicts != nil {

@@ -64,4 +64,17 @@ func TestBrainCurrentDecisionsAndUndoingASupersede(t *testing.T) {
 	if code, _ := brainDo(t, e, "POST", "/v1/brain/links", map[string]any{"from": cur.ID, "to": f.ID, "kind": "supersedes"}); code != 400 {
 		t.Errorf("superseding a finding: %d", code)
 	}
+	// A question is, by a decision or finding that answers it, never by an
+	// idea.
+	q := add("question", "What do we charge?", 6)
+	idea := add("idea", "Maybe charge more", 7)
+	if code, _ := brainDo(t, e, "POST", "/v1/brain/links", map[string]any{"from": idea.ID, "to": q.ID, "kind": "supersedes"}); code != 400 {
+		t.Errorf("an idea answering a question: %d", code)
+	}
+	if code, _ := brainDo(t, e, "POST", "/v1/brain/links", map[string]any{"from": f.ID, "to": q.ID, "kind": "supersedes"}); code >= 300 {
+		t.Errorf("a finding answering a question: %d", code)
+	}
+	if n, err := store.GetBrainNode(ctx, db, q.ID); err != nil || n.SupersededBy != f.ID {
+		t.Errorf("answered by %d, %v; want %d", n.SupersededBy, err, f.ID)
+	}
 }

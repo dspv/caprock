@@ -42,6 +42,9 @@ type Memory struct {
 	Supersedes     []int64 `json:"supersedes,omitempty"`
 	RelatedIDs     []int64 `json:"related_ids,omitempty"`
 	ContradictsIDs []int64 `json:"contradicts_ids,omitempty"`
+	// Answers are ids of shown open questions this decision or finding
+	// settles.
+	Answers []int64 `json:"answers,omitempty"`
 }
 
 // Entity is one person, product, company, project or service a read names

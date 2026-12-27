@@ -27,11 +27,12 @@ Related: indexes (0-based) of other memories in your answer this one builds on; 
 The project's current decisions and the memories already kept are listed with their ids. Never repeat one: leave out a memory that says what a listed one already says.
 Supersedes: for a decision, the ids of listed current decisions it replaces, reverses or updates; only when the session clearly changed that decision, else none.
 Related_ids and contradicts_ids: ids of listed memories this one builds on, or contradicts; memories listed from other projects count.
+Answers: for a decision or finding, the ids of listed open questions it settles, so that whoever asks one needs nothing more; none for a question it only touches or answers in part.
 Entities: the people, products, companies, projects and services the passages name that someone may later ask about by name, even when no memory is worth keeping; never a programming language, library, framework or common developer tool (React, Go, git, SQLite, Docker, npm), and never the user or the agent themselves. At most 12. Name: as most often written. Type: person, product, company, project or service. Aliases: its other spellings, the original script and Latin letters both when they differ, short forms. What: one line saying what it is. Memories: indexes (0-based) of memories in your answer that mention it. When a known name is listed, use its spelling.
 Write titles and summaries in the language the session was written in, and keywords in English, a proper name also as written. Answer only with the JSON asked for.`
 
 // Schema is the shape of the answer, for --json-schema.
-const Schema = `{"type":"object","properties":{"entities":{"type":"array","maxItems":12,"items":{"type":"object","properties":{"name":{"type":"string"},"type":{"type":"string","enum":["person","product","company","project","service"]},"aliases":{"type":"array","items":{"type":"string"},"maxItems":6},"what":{"type":"string"},"memories":{"type":"array","items":{"type":"integer"}}},"required":["name","type"]}},"memories":{"type":"array","maxItems":15,"items":{"type":"object","properties":{"kind":{"type":"string","enum":["idea","decision","finding","question"]},"title":{"type":"string"},"summary":{"type":"string"},"topics":{"type":"array","items":{"type":"string"},"maxItems":3},"keywords":{"type":"array","items":{"type":"string"},"maxItems":8},"passage":{"type":"integer"},"related":{"type":"array","items":{"type":"integer"}},"contradicts":{"type":"array","items":{"type":"integer"}},"supersedes":{"type":"array","items":{"type":"integer"}},"related_ids":{"type":"array","items":{"type":"integer"}},"contradicts_ids":{"type":"array","items":{"type":"integer"}}},"required":["kind","title","summary","topics","keywords"]}}},"required":["memories"]}`
+const Schema = `{"type":"object","properties":{"entities":{"type":"array","maxItems":12,"items":{"type":"object","properties":{"name":{"type":"string"},"type":{"type":"string","enum":["person","product","company","project","service"]},"aliases":{"type":"array","items":{"type":"string"},"maxItems":6},"what":{"type":"string"},"memories":{"type":"array","items":{"type":"integer"}}},"required":["name","type"]}},"memories":{"type":"array","maxItems":15,"items":{"type":"object","properties":{"kind":{"type":"string","enum":["idea","decision","finding","question"]},"title":{"type":"string"},"summary":{"type":"string"},"topics":{"type":"array","items":{"type":"string"},"maxItems":3},"keywords":{"type":"array","items":{"type":"string"},"maxItems":8},"passage":{"type":"integer"},"related":{"type":"array","items":{"type":"integer"}},"contradicts":{"type":"array","items":{"type":"integer"}},"supersedes":{"type":"array","items":{"type":"integer"}},"related_ids":{"type":"array","items":{"type":"integer"}},"contradicts_ids":{"type":"array","items":{"type":"integer"}},"answers":{"type":"array","items":{"type":"integer"}}},"required":["kind","title","summary","topics","keywords"]}}},"required":["memories"]}`
 
 // Known is what a read is shown of the project's brain: its current
 // decisions and the memories already kept, each with its id, so the answer
@@ -39,6 +40,10 @@ const Schema = `{"type":"object","properties":{"entities":{"type":"array","maxIt
 type Known struct {
 	Decisions []store.BrainNode
 	Recent    []store.BrainNode
+	// Questions are the project's open questions the chunk is about, which
+	// an answer may settle; found per chunk when AskQuestions is set.
+	Questions    []store.BrainNode
+	AskQuestions bool
 	// Cross is what other projects keep about the names the chunk holds
 	// (ADR-112): the entities, and memories the answer may link to by id.
 	Cross store.BrainCross
@@ -97,8 +102,10 @@ type Input struct {
 	Cut     bool
 	// Shown are the existing memories the prompt lists, by id; Decisions
 	// the current decisions among them, which an answer may supersede.
+	// Questions are the open questions among them, which it may answer.
 	Shown     map[int64]bool
 	Decisions map[int64]bool
+	Questions map[int64]bool
 }
 
 // entityLine is how a known entity is listed in a read: its name, type,
@@ -174,7 +181,7 @@ func BuildInput(project string, topics []string, passages []store.BrainPassage) 
 // BuildInputKnown is BuildInput with the project's current decisions and
 // recent memories listed before the passages (Known).
 func BuildInputKnown(project string, topics []string, known Known, passages []store.BrainPassage) Input {
-	in := Input{Shown: map[int64]bool{}, Decisions: map[int64]bool{}}
+	in := Input{Shown: map[int64]bool{}, Decisions: map[int64]bool{}, Questions: map[int64]bool{}}
 	type line struct {
 		p    store.BrainPassage
 		text string
@@ -221,6 +228,13 @@ func BuildInputKnown(project string, topics []string, known Known, passages []st
 		for _, d := range known.Decisions {
 			fmt.Fprintf(&b, "%s\n", store.BrainDecisionLine(d))
 			in.Shown[d.ID], in.Decisions[d.ID] = true, true
+		}
+	}
+	if len(known.Questions) > 0 {
+		b.WriteString("\nOpen questions in this project this session may settle (id and title; name one under answers only when a memory of yours settles it):\n")
+		for _, m := range known.Questions {
+			fmt.Fprintf(&b, "%s\n", store.BrainDecisionLine(m))
+			in.Shown[m.ID], in.Questions[m.ID] = true, true
 		}
 	}
 	var recent []string

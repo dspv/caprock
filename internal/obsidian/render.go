@@ -185,7 +185,11 @@ func Render(d store.BrainExportData, o RenderOptions) (map[string]string, int) {
 			if _, ok := in[m.SupersededBy]; ok {
 				by = memLink(m.SupersededBy)
 			}
-			b.WriteString("> [!warning] Superseded\n> No longer current: replaced by " + by + ".\n\n")
+			if m.Kind == store.BrainQuestion {
+				b.WriteString("> [!success] Answered\n> By " + by + ".\n\n")
+			} else {
+				b.WriteString("> [!warning] Superseded\n> No longer current: replaced by " + by + ".\n\n")
+			}
 		}
 		if s := strings.TrimSpace(m.Summary); s != "" {
 			b.WriteString(s + "\n\n")
@@ -212,7 +216,11 @@ func Render(d store.BrainExportData, o RenderOptions) (map[string]string, int) {
 			})
 			b.WriteString("\n## Related\n\n")
 			for _, l := range rel {
-				b.WriteString("- " + relation(l.kind, l.out) + " " + memLink(l.to) + "\n")
+				older := m.Kind
+				if l.out {
+					older = mems[in[l.to]].Kind
+				}
+				b.WriteString("- " + relation(l.kind, l.out, older) + " " + memLink(l.to) + "\n")
 			}
 		}
 		b.WriteString("\n" + footer)
@@ -240,10 +248,17 @@ func Render(d store.BrainExportData, o RenderOptions) (map[string]string, int) {
 
 const footer = "*Written by Caprock from 2nd Brain. Caprock keeps this file up to date until you edit it; an edited file is left as you made it.*\n"
 
-// relation names an edge from one memory's side.
-func relation(kind string, out bool) string {
+// relation names an edge from one memory's side; older is the kind of the
+// one the edge goes to. What supersedes a question answers it.
+func relation(kind string, out bool, older string) string {
 	switch kind {
 	case store.EdgeSupersedes:
+		if older == store.BrainQuestion {
+			if out {
+				return "Answers"
+			}
+			return "Answered by"
+		}
 		if out {
 			return "Replaces"
 		}

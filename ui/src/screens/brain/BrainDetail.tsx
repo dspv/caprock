@@ -20,6 +20,13 @@ const EDGE_WORD: Record<string, [string, string]> = {
   supersedes: ['replaces', 'replaced by'],
 }
 
+/** A link in words. What supersedes a question is its answer. */
+function edgeWord(l: BrainLink, node: BrainNode): string {
+  const older = l.out ? l.node : node
+  if (l.kind === 'supersedes' && older.kind === 'question') return l.out ? 'answers' : 'answered by'
+  return EDGE_WORD[l.kind]?.[l.out ? 0 : 1] ?? l.kind
+}
+
 export function BrainDetail({ id, onSelect, onClose, editable, className = 'grid w-[360px]' }: {
   id: number
   onSelect: (id: number) => void
@@ -144,7 +151,7 @@ function Body({ data, editable, onSelect, onChanged, onDeleted }: {
       </section>}
       <dl className="grid grid-cols-[72px_1fr] gap-x-2 gap-y-1 text-[12px]">
         <dt className="text-fg-faint">Kind</dt>
-        <dd className="text-fg-muted">{KIND_LABEL[node.kind]}{node.pinned ? ' · pinned' : ''}{node.superseded_by ? ' · no longer current' : ''}</dd>
+        <dd className="text-fg-muted">{KIND_LABEL[node.kind]}{node.pinned ? ' · pinned' : ''}{node.superseded_by ? (node.kind === 'question' ? ' · answered' : ' · no longer current') : ''}</dd>
         {node.keywords && node.keywords.length > 0 && (<><dt className="text-fg-faint">Keywords</dt><dd className="text-fg-muted [overflow-wrap:anywhere]">{node.keywords.join(', ')}</dd></>)}
         {src.project && (<><dt className="text-fg-faint">Project</dt><dd className="truncate text-fg-muted">{src.project}</dd></>)}
         {!isEntity(node.kind) && <><dt className="text-fg-faint">From</dt>
@@ -192,14 +199,14 @@ function Body({ data, editable, onSelect, onChanged, onDeleted }: {
             {links.map((l) => (
               <li key={`${l.node.id}-${l.kind}-${l.out}`} className="group flex min-w-0 items-center gap-2">
                 <span aria-hidden className="inline-block h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: KIND_COLOR[l.node.kind] }} />
-                <span className="w-[86px] shrink-0 text-[11px] text-fg-faint">{EDGE_WORD[l.kind]?.[l.out ? 0 : 1] ?? l.kind}</span>
+                <span className="w-[86px] shrink-0 text-[11px] text-fg-faint">{edgeWord(l, node)}</span>
                 <button type="button" onClick={() => onSelect(l.node.id)} className="min-w-0 flex-1 truncate text-left text-[12.5px] text-fg hover:text-accent" title={l.node.title}>
                   {l.node.title}
                 </button>
                 {editable && (l.kind === 'supersedes' ? (
                   // Undo a wrong supersedes: that one edge goes, the older
                   // decision is current again, any other link stays.
-                  <button type="button" aria-label={`Not replaced: ${l.node.title}`} title={l.out ? 'Undo: that decision is still current' : 'Undo: this decision is still current'}
+                  <button type="button" aria-label={`${(l.out ? l.node : node).kind === 'question' ? 'Not answered' : 'Not replaced'}: ${l.node.title}`} title={(l.out ? l.node : node).kind === 'question' ? 'Undo: the question is still open' : l.out ? 'Undo: that decision is still current' : 'Undo: this decision is still current'}
                     onClick={() => void act(() => l.out ? api.unlinkBrain(node.id, l.node.id, 'supersedes') : api.unlinkBrain(l.node.id, node.id, 'supersedes'))}
                     className="text-[11px] text-fg-faint opacity-0 hover:text-fg focus:opacity-100 group-hover:opacity-100" data-brain-unsupersede={l.node.id}>Undo</button>
                 ) : (

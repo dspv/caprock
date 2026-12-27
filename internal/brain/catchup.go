@@ -209,12 +209,13 @@ func (e *Engine) readGap(ctx context.Context, g store.BrainGap) (did bool, err e
 	}
 	// Shown the project's recent memories, so it does not repeat them, but
 	// not its current decisions: this prose is older than they are, and a
-	// decision read from it must never supersede a newer one.
+	// decision read from it must never supersede a newer one, nor settle a
+	// question asked since.
 	known, err := knownFor(ctx, db, c.Project)
 	if err != nil {
 		return false, err
 	}
-	known.Decisions = nil
+	known.Decisions, known.AskQuestions = nil, false
 	in, upTo, err := chunk(ctx, db, c, topics, known)
 	if err != nil {
 		return false, err

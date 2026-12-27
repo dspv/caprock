@@ -286,6 +286,13 @@ func (e *Engine) Wake(ctx context.Context) (int, error) {
 			if _, cerr := e.checkOnUse(ctx); cerr != nil && ctx.Err() == nil {
 				e.log().Warn("second brain: the conflict check on use failed", "component", "brain", "err", cerr)
 			}
+			// Old questions something kept later may have settled
+			// (questions.go), under the same terms.
+			if ctx.Err() == nil {
+				if _, cerr := e.checkQuestions(ctx); cerr != nil && ctx.Err() == nil {
+					e.log().Warn("second brain: the check of open questions failed", "component", "brain", "err", cerr)
+				}
+			}
 		}
 	}
 	return n, err
@@ -544,10 +551,24 @@ func chunk(ctx context.Context, q store.Querier, c store.BrainCandidate, topics 
 		return Input{}, 0, err
 	}
 	in := BuildInputKnown(c.Project, topics, known, passages)
+	text := passageText(in.Passages)
+	if known.AskQuestions {
+		// The open questions this chunk is about; not counted against
+		// MaxInputChars either. One asked after it is not its to settle: a
+		// backfill reads sessions older than what is kept.
+		var asked int64
+		for _, p := range in.Passages {
+			asked = max(asked, p.Ts)
+		}
+		if known.Questions, err = store.BrainOpenQuestionsIn(ctx, q, c.Project, text, asked, KnownQuestions); err != nil {
+			return Input{}, 0, err
+		}
+		in = BuildInputKnown(c.Project, topics, known, passages)
+	}
 	// What other projects keep about the names this chunk holds, so a read
 	// can link across projects (ADR-112). The chunk is the same either
 	// way: the listing is not counted against MaxInputChars.
-	cross, err := store.BrainCrossFor(ctx, q, passageText(in.Passages), c.Project)
+	cross, err := store.BrainCrossFor(ctx, q, text, c.Project)
 	if err != nil {
 		return Input{}, 0, err
 	}
@@ -742,7 +763,7 @@ func knownFor(ctx context.Context, q store.Querier, project string) (Known, erro
 		return Known{}, err
 	}
 	recent, err := store.BrainRecentMemories(ctx, q, project, KnownRecent)
-	return Known{Decisions: decs, Recent: recent}, err
+	return Known{Decisions: decs, Recent: recent, AskQuestions: true}, err
 }
 
 // dupScan is how many of a project's newest memories a new one's title is
@@ -874,6 +895,16 @@ func keep(ctx context.Context, q store.Querier, runID int64, c store.BrainCandid
 				if err := store.BrainSupersede(ctx, q, ids[i], old, now); err != nil && !errors.Is(err, store.ErrBrainInvalid) {
 					return nil, 0, err
 				}
+			}
+		}
+		// BrainSupersede refuses an answer that is not a decision or a
+		// finding.
+		for _, id := range m.Answers {
+			if !in.Questions[id] {
+				continue
+			}
+			if err := store.BrainSupersede(ctx, q, ids[i], id, now); err != nil && !errors.Is(err, store.ErrBrainInvalid) {
+				return nil, 0, err
 			}
 		}
 		for _, link := range []struct {

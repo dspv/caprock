@@ -39,6 +39,20 @@ describe('a memory, opened', () => {
     expect(m.unlink).toHaveBeenCalledTimes(1)
   })
 
+  it('says a settled question is answered and by what, and opens it again', async () => {
+    const answer = node({ id: 2, kind: 'finding', title: 'The relay keeps nothing' })
+    m.node.mockResolvedValue({
+      node: node({ kind: 'question', title: 'What does the relay keep?', superseded_by: 2 }),
+      links: [{ node: answer, kind: 'supersedes', out: false, weight: 1 }],
+    })
+    render(<BrainDetail id={1} onSelect={() => {}} onClose={() => {}} editable />)
+    await waitFor(() => expect(screen.getByText('answered by')).toBeTruthy())
+    expect(screen.getByText(/· answered/)).toBeTruthy()
+    expect(screen.queryByText(/no longer current/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Not answered: The relay keeps nothing' }))
+    await waitFor(() => expect(m.unlink).toHaveBeenCalledWith(2, 1, 'supersedes'))
+  })
+
   it('names the memory an open conflict is with, and its reason; the name opens it', async () => {
     m.node.mockResolvedValue({
       node: node({ conflicts: [{ id: 7, reason: 'monthly vs yearly billing', with: { id: 5, kind: 'decision', title: 'Bill yearly only', summary: '', created_at: 1 } }] }),
