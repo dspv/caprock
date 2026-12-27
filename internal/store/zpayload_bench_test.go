@@ -104,7 +104,7 @@ func BenchmarkToolReads(b *testing.B) {
 		})
 		b.Run("week-tools-90d/"+name, func(b *testing.B) {
 			for b.Loop() {
-				if _, err := scanToolPosts(ctx, st.DB(), now.AddDate(0, 0, -90).UnixMilli(), now.UnixMilli(), ""); err != nil {
+				if _, err := scanToolPosts(ctx, st.DB(), now.AddDate(0, 0, -90).UnixMilli(), now.UnixMilli(), "", nil); err != nil {
 					b.Fatal(err)
 				}
 			}

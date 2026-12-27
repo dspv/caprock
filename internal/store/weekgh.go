@@ -28,7 +28,10 @@ const ghScanWorkers = 4
 const ghCallLead = 24 * time.Hour
 
 // weekGhPRs fills w's pull requests, and nothing else of the tools.
-func weekGhPRs(ctx context.Context, q Querier, from, to int64, w *Week, dayOf func(int64) (int, bool), skipE string) error {
+func weekGhPRs(ctx context.Context, q Querier, from, to int64, w *Week, dayOf func(int64) (int, bool), skipE string, p *WeekProgress) error {
+	if err := p.plan(ctx, q, "tool.pre", `= 'Bash'`, from-ghCallLead.Milliseconds(), to); err != nil {
+		return err
+	}
 	spans, err := weekSpans(ctx, q, "tool.pre", from-ghCallLead.Milliseconds(), to, ghScanWorkers)
 	if err != nil {
 		return err
@@ -41,7 +44,7 @@ func weekGhPRs(ctx context.Context, q Querier, from, to int64, w *Week, dayOf fu
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			parts[i], errs[i] = scanGhCalls(ctx, q, sp[0], sp[1], from, to, skipE)
+			parts[i], errs[i] = scanGhCalls(ctx, q, sp[0], sp[1], from, to, skipE, p)
 		}()
 	}
 	wg.Add(1)
@@ -94,7 +97,7 @@ func opensOrMerges(cmd, cwd string) ([]shellStatement, bool) {
 
 // scanGhCalls reads the Bash calls started in [callFrom, callTo) and, for those
 // that open or merge a pull request, their results in [from, to).
-func scanGhCalls(ctx context.Context, q Querier, callFrom, callTo, from, to int64, skipE string) ([]ghPost, error) {
+func scanGhCalls(ctx context.Context, q Querier, callFrom, callTo, from, to int64, skipE string, p *WeekProgress) ([]ghPost, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT e.sid, e.key, `+ZPayloadE+`->> '$.tool_input.command'
 		FROM events e INDEXED BY idx_events_bash_pre
@@ -111,6 +114,7 @@ func scanGhCalls(ctx context.Context, q Querier, callFrom, callTo, from, to int6
 	}
 	var calls []call
 	for rows.Next() {
+		p.step()
 		var c call
 		var cmd *string
 		if err := rows.Scan(&c.sid, &c.key, &cmd); err != nil {

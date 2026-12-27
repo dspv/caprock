@@ -877,6 +877,8 @@ type Server struct {
 	// prsFill reads the older pull requests a period's card needs and
 	// github_prs lacks, once per repository (weekbackfill.go).
 	prsFill prsBackfill
+	// weekCounts are the Weeks being counted now (weekprogress.go).
+	weekCounts weekCounts
 	// sizes decides which attached terminal a session's PTY is sized for
 	// (termsize.go).
 	sizes *ptySizes
@@ -1188,6 +1190,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/events", s.handleEventsFeed)
 	m.HandleFunc("GET /v1/history", s.handleHistory)
 	m.HandleFunc("GET /v1/week", s.handleWeek)
+	m.HandleFunc("GET /v1/week/progress", s.handleWeekProgress)
 	m.HandleFunc("GET /v1/work-report", s.handleWorkReport)
 	m.HandleFunc("GET /v1/glance", s.handleGlance)
 	m.HandleFunc("GET /v1/activity", s.handleActivity)

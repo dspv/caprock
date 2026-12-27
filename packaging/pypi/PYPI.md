@@ -5,7 +5,7 @@ Claude Code, Codex, OpenCode, Gemini CLI, Cursor and other coding agents side by
 you, keeps your past sessions searchable, and shows token usage, plan limits and what each project and pull request
 cost, estimated at API list prices.
 
-![The Caprock app with three agents side by side: Claude Code asking whether it may push a branch, Codex at work, and OpenCode done](https://raw.githubusercontent.com/dspv/caprock/master/docs/readme/hero.webp)
+![Caprock: the panel beside an agent with its subagents, context and plan limits, and the dashboard's cost by kind of work, by project and by model](https://raw.githubusercontent.com/dspv/caprock/master/docs/readme/package.webp)
 
 *Demo sessions, example figures.*
 

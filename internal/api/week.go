@@ -110,15 +110,11 @@ func (s *Server) weekAnswer(ctx context.Context, period string, from, to time.Ti
 	// Keyed by the window alone: the Week screen's default (no start) and the
 	// share card's 7d are the same seven days, and were counted twice. The
 	// period is the one field that differs, set on the copy handed back.
-	key := "week:" + from.Format("2006-01-02") + ":" + to.Format("2006-01-02")
-	// The year card shows pull requests, sessions, days and agents: only
-	// those are counted for it, so its answer is no other window's.
-	brief := isYearPeriod(period)
-	if brief {
-		key = "year:" + key
-	}
+	key := weekKey(period, from, to)
 	v, err := cache.get(ctx, key, func() (any, error) {
-		return s.buildWeek(context.WithoutCancel(ctx), from, to, brief)
+		c := s.weekCounts.start(key)
+		defer s.weekCounts.end(key, c)
+		return s.buildWeek(context.WithoutCancel(ctx), from, to, isYearPeriod(period), &c.p)
 	})
 	resp, ok := v.(WeekResponse)
 	if !ok || err != nil {
@@ -130,6 +126,17 @@ func (s *Server) weekAnswer(ctx context.Context, period string, from, to time.Ti
 	s.fillWeekPRs(ctx, resp.prSlugs, resp.FromMs)
 	resp.Period = period
 	return resp, nil
+}
+
+// weekKey is a window's key in the caches. The year card shows pull requests,
+// sessions, days and agents: only those are counted for it, so its answer is
+// no other window's.
+func weekKey(period string, from, to time.Time) string {
+	key := "week:" + from.Format("2006-01-02") + ":" + to.Format("2006-01-02")
+	if isYearPeriod(period) {
+		return "year:" + key
+	}
+	return key
 }
 
 // weekPeriod is the window a named period covers, in whole local days ending
@@ -229,14 +236,14 @@ func (s *Server) weekStart(raw string) (time.Time, error) {
 
 // buildWeek counts one window; brief leaves out what the year card does not
 // show (store.WeekOptions.PRsOnly) and everything priced from it.
-func (s *Server) buildWeek(ctx context.Context, from, to time.Time, brief bool) (WeekResponse, error) {
+func (s *Server) buildWeek(ctx context.Context, from, to time.Time, brief bool, p *store.WeekProgress) (WeekResponse, error) {
 	loc := from.Location()
 	home, _ := os.UserHomeDir()
 	wk, err := store.WeekStats(ctx, s.d.Store.DB(), store.WeekOptions{
 		From: from, To: to, Loc: loc,
 		LoopK: s.d.LoopK, LoopWindow: s.d.LoopWindow,
 		Home: home, TempDirs: store.DefaultTempDirs(), Windows: runtime.GOOS == "windows",
-		PRsOnly: brief,
+		PRsOnly: brief, Progress: p,
 	})
 	if err != nil {
 		return WeekResponse{}, err

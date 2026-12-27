@@ -7,7 +7,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const plan = vi.hoisted(() => ({ kind: '' as string, label: '', usd: 0 }))
-const asked = vi.hoisted(() => ({ periods: [] as string[], hang: false, fail: 0 }))
+const asked = vi.hoisted(() => ({ periods: [] as string[], hang: false, fail: 0, progress: [] as string[] }))
+const progress = vi.hoisted(() => ({ at: { counting: true, done: 0, total: 0, elapsed_ms: 0 } }))
 // One week per period, so a card for the wrong period shows.
 const weekOf = vi.hoisted(() => (period: string) => period === '2026' ? ({
   // The year card's window: 1 January to 15 December, a day a week with PRs.
@@ -50,6 +51,7 @@ vi.mock('@/lib/api', async (orig) => {
         if (asked.fail > 0) { asked.fail--; throw new TypeError('Failed to fetch') }
         return weekOf(period)
       },
+      weekProgress: async (period: string) => { asked.progress.push(period); return progress.at },
       settings: async () => ({ plan_kind: plan.kind, plan_label: plan.label, plan_usd_per_month: plan.usd }),
       telegram: async () => ({ bot_set: false, chat_set: false, polling: false }),
       history: async () => ({ totals: { sessions: 10, cost_usd: 100, days: 3 } }),
@@ -66,7 +68,7 @@ const cards = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/cardimage', () => ({ renderCardPNG: vi.fn(async () => new Blob(['png'], { type: 'image/png' })) }))
 
-import { FIGURES_WAIT_MS, READ_AGAIN_MS, ShareCard, ShareDialog, xIntent } from './Share'
+import { FIGURES_WAIT_MS, PROGRESS_EVERY_MS, READ_AGAIN_MS, ShareCard, ShareDialog, xIntent } from './Share'
 import { ShareActions } from './ShareActions'
 import { DRAW_LIMIT_MS, DRAW_TIMEOUT_TEXT } from '@/lib/drawLimit'
 import { ApiError } from '@/lib/api'
@@ -79,6 +81,7 @@ beforeEach(() => {
   asked.periods = []
   asked.hang = false
   asked.fail = 0
+  asked.progress = []
   resetShareCache()
   localStorage.clear()
   URL.createObjectURL = vi.fn(() => 'blob:card')
@@ -362,6 +365,22 @@ describe('the year card', () => {
 // screen "from 08:56 · updating…"; Threads left Copy image on "Drawing…"
 // and every button off. The press waited on a month's count (28 s on his
 // database) with nothing said, and nothing bounded the wait.
+describe('a long count', () => {
+  it('shows what is read, how much of it and about how long is left', async () => {
+    asked.hang = true
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    render(<ShareDialog onClose={() => {}} initialPeriod="30d" />)
+    const bar = screen.getByRole('progressbar', { name: 'Counting this month' })
+    expect(bar).not.toHaveAttribute('aria-valuenow')
+    progress.at = { counting: true, done: 10_000, total: 40_000, elapsed_ms: 2000 }
+    await act(async () => { await vi.advanceTimersByTimeAsync(PROGRESS_EVERY_MS) })
+    expect(bar).toHaveAttribute('aria-valuenow', '25')
+    expect(screen.getByText('10,000 of 40,000 agent calls read')).toBeTruthy()
+    expect(screen.getByText('about 6 s left')).toBeTruthy()
+    expect(new Set(asked.progress)).toEqual(new Set(['30d']))
+  })
+})
+
 describe('a read that was cut off', () => {
   it('is asked again by itself, and the card comes', async () => {
     asked.fail = READ_AGAIN_MS.length
