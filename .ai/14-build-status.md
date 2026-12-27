@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-27 — 0.250.7: `caprock cost` without the daemon, and the way to PyPI
+
+A small patch the owner asked for, so that the page on PyPI can promise `uvx caprock cost`. The command reads the agents' own files once when nothing runs; on the owner's history it came to $2,075 against the running daemon's $2,074, in 46 s. A copy uv, pipx, pip or npm installed names its own update command, and one run from a cache refuses what lasts (#1581). Wheels of it were tried on clean Debian and Alpine (arm64) and on a Mac; Windows and x64 by `pypi.yml` before it publishes. The phone app is built with Xcode 27 (#1578).
+
 ### 2026-12-27 — 0.250.6: costs counted once, and per pull request in a terminal
 
 A patch the owner asked for. Tokens Codex writes to its cache were billed twice and are recounted once at start (#1577); no such turn was at hand, so only tests show it. A session that worked in two repositories was in the pull requests of both; on a copy of the owner's database the rows now equal the linked spend, $820.40, where they came to $856 (#1580). `caprock cost --by pr` and a page on what a pull request cost (#1579). The daily price check prepares the change itself (#1576). Windows and Linux by CI only.

@@ -12,6 +12,16 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.250.7] - 2026-12-27
+
+### Changed
+
+- **cli:** `caprock cost` answers when Caprock is not running: it reads your
+  agents' session files once and keeps nothing.
+- **cli:** a Caprock installed with uv, pipx, pip or npm names its own update
+  command, and one run with `uvx` or `npx` asks to be installed before it
+  starts the service or writes a setting.
+
 ## [0.250.6] - 2026-12-27
 
 ### Added
