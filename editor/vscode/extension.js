@@ -9,7 +9,7 @@ const words = require('./lib/words')
 
 const FOCUSED_MS = 10_000
 const AWAY_MS = 60_000
-const INSTALL_URL = 'https://caprock.dev/install/'
+const INSTALL_URL = 'https://caprock.dev/install/?ref=vscode'
 const UPDATE_URL = 'https://github.com/dspv/caprock/blob/master/docs/install.md'
 
 function activate(context) {

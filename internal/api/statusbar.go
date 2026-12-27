@@ -24,7 +24,9 @@ type StatusBarAnswer struct {
 type StatusBarSession struct {
 	SessionID string `json:"session_id"`
 	Project   string `json:"project"`
-	Title     string `json:"title,omitempty"`
+	// Title is the session's name or the agent's title; empty when it has
+	// neither, never the first prompt that stands in for one elsewhere.
+	Title string `json:"title,omitempty"`
 	// Reason is narrate's Need.Reason: permission, question, plan, error, asks.
 	Reason string `json:"reason,omitempty"`
 }
@@ -45,6 +47,9 @@ func (s *Server) handleStatusBar(w http.ResponseWriter, r *http.Request) {
 	out := StatusBarAnswer{Waiting: make([]StatusBarSession, 0, len(waiting)), Claude: s.rateLimits(ctx), Codex: s.codexRateLimits(ctx),
 		TodayUSD: sum.CostUSD, Version: s.d.Version}
 	for _, x := range waiting {
+		if x.TitleSource == DescriptionPrompt {
+			x.Title = "" // the project names it: no prompt goes to the editor
+		}
 		out.Waiting = append(out.Waiting, StatusBarSession{SessionID: x.ID, Project: x.Project, Title: x.Title, Reason: x.Reason})
 	}
 	writeJSON(w, http.StatusOK, out)

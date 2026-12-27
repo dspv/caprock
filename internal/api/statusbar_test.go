@@ -24,14 +24,26 @@ func TestStatusBarAnswer(t *testing.T) {
 	if err := store.UpsertSession(ctx, e.st.DB(), "asks", store.SessionPatch{Cwd: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
-	for _, ev := range []event.Event{
-		{Kind: event.KindTurnUser, Ts: e.now.Add(-3 * time.Minute)},
-		{Kind: event.KindAgentStop, Ts: e.now.Add(-2 * time.Minute), Payload: json.RawMessage(`{"last_assistant_message":"Should I push the secret branch?"}`)},
-	} {
-		ev.SessionID, ev.Source = "asks", event.SourceHook
-		if _, err := store.InsertEvent(ctx, e.st.DB(), &ev); err != nil {
-			t.Fatal(err)
+	// Titled, and known by its first prompt alone: only the title may show.
+	title := "Release notes"
+	if err := store.UpsertSession(ctx, e.st.DB(), "titled", store.SessionPatch{Cwd: t.TempDir(), Title: title}); err != nil {
+		t.Fatal(err)
+	}
+	for i, id := range []string{"asks", "titled"} {
+		for _, ev := range []event.Event{
+			{Kind: event.KindTurnUser, Key: "prompt:" + id, Ts: e.now.Add(-3 * time.Minute), Payload: json.RawMessage(`{"prompt":"Push the secret branch to the customer"}`)},
+			{Kind: event.KindAgentStop, Key: "stop:" + id, Ts: e.now.Add(time.Duration(i-2) * time.Minute), Payload: json.RawMessage(`{"last_assistant_message":"Should I push the secret branch?"}`)},
+		} {
+			ev.SessionID, ev.Source = id, event.SourceHook
+			if _, err := store.InsertEvent(ctx, e.st.DB(), &ev); err != nil {
+				t.Fatal(err)
+			}
 		}
+	}
+	// The prompt does name it elsewhere, so an empty title below is the rule.
+	var det SessionDetail
+	if code := e.get(t, "/v1/sessions/asks", &det); code != 200 || det.DescriptionSource != DescriptionPrompt {
+		t.Fatalf("detail: %d %q (%s)", code, det.Description, det.DescriptionSource)
 	}
 	err := e.st.WithTx(ctx, func(q store.Querier) error {
 		_, err := store.ReplaceRateLimits(ctx, q, store.CodexRateLimitPrefix, "codex-s", []store.RateLimitSnapshot{
@@ -47,7 +59,14 @@ func TestStatusBarAnswer(t *testing.T) {
 	if code := e.get(t, "/v1/status-bar", &got); code != 200 {
 		t.Fatalf("status %d", code)
 	}
-	if len(got.Waiting) != 1 || got.Waiting[0].SessionID != "asks" || got.Waiting[0].Reason != "asks" {
+	titles := map[string]string{}
+	for _, w := range got.Waiting {
+		if w.Reason != "asks" {
+			t.Fatalf("reason: %+v", w)
+		}
+		titles[w.SessionID] = w.Title
+	}
+	if len(titles) != 2 || titles["asks"] != "" || titles["titled"] != title {
 		t.Fatalf("waiting: %+v", got.Waiting)
 	}
 	if got.Claude != nil || got.Codex == nil || got.Codex.SevenDay == nil || got.Codex.SevenDay.UsedPercentage != 5 {

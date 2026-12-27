@@ -15038,7 +15038,8 @@ for.
 VS Code extension (`editor/vscode`) shows, in one small read: `{waiting:
 [{session_id, project, title?, reason?}], claude?, codex?, today_usd,
 version}`. `waiting` is Home's *Needs you*, newest first, `reason` its
-`Need.reason`; it quotes no prompt and no reply. `claude` and `codex` are
+`Need.reason`; it quotes no prompt and no reply, so a session with neither a
+name nor an agent's title has no `title` here. `claude` and `codex` are
 `/v1/stats/limits`' two objects, `today_usd` the day's estimated cost at API
 list prices as `/v1/stats/summary?range=today` has it. This computer's owner
 only: a paired device is refused (not in `pairedDeviceRoutes`). A Caprock

@@ -8,13 +8,13 @@ Claude Code usage, Codex limits and which agent waits for you, in the status bar
 
 - **Who waits for you.** The number of agent sessions that need an answer: a permission, a question, a plan to approve.
 - **Limits.** How much of Claude's and Codex's plan limits is used, the fuller window of the two. Point at the item for both windows and their resets.
-- **Today's cost.** An estimate at API list prices, also when you pay by subscription.
+- **Today's cost.** Every agent Caprock sees on this computer, not only Claude Code and Codex. An estimate at API list prices, also when you pay by subscription.
 
 Click it: one waiting session opens in the Caprock dashboard in your browser, several show a short list first, none opens the dashboard.
 
 ## What it needs
 
-[Caprock](https://caprock.dev/install/), free for one person and open source, running on your computer (macOS, Windows or Linux). It keeps the figures; this extension only shows them, and does not read your agents' files itself.
+[Caprock](https://caprock.dev/install/?ref=vscode), free for one person and open source, running on your computer (macOS, Windows or Linux). Caprock is a desktop app that shows your coding agents in one window: what each is doing, which one waits for you, and what they cost. It keeps the figures; this extension only shows them, and does not read your agents' files itself.
 
 When Caprock is not installed or not running, the item says so quietly, and a click takes you to the install page or starts it. Starting it from here does not change your agents' settings.
 

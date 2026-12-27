@@ -11,7 +11,7 @@
   "icon": "icon.png",
   "galleryBanner": { "color": "#111111", "theme": "dark" },
   "categories": ["Other"],
-  "keywords": ["claude code", "codex", "usage", "rate limits", "cost"],
+  "keywords": ["claude", "claude code", "claude usage", "claude code usage", "codex", "codex usage", "openai codex", "usage", "usage limits", "rate limits", "cost", "status bar", "ai agents", "coding agents"],
   "engines": { "vscode": "^1.90.0" },
   "main": "./extension.js",
   "extensionKind": ["ui"],
