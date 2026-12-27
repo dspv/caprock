@@ -12,6 +12,40 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.250.3] - 2026-12-27
+
+### Added
+
+- **brain:** a set of questions with known answers checks 2nd Brain's search on
+  every change, so a change that makes it find less is seen before a release.
+- **brain:** an open question in 2nd Brain closes by itself once a later
+  decision or finding answers it, and says what answered it. Older questions
+  are checked little by little, within the daily limit. If one was closed
+  wrongly, *Undo* on the memory opens it again.
+
+### Changed
+
+- **app:** the window reads far less. *Live pulse* on Home asks only for the
+  hour it draws and the fields it uses, where one busy session's answer was
+  9.8 MB; the activity feed's answers come with their long outputs cut. A call
+  repeated days ago no longer reads as *×12 same call* now.
+- **brain:** the 2nd Brain graph lays out without leaving garbage behind and
+  opens again as you left it: about a quarter of the processor time on the
+  second visit.
+
+### Fixed
+
+- **cost:** *Last 30 days* always shows all 30 days. On a computer with less
+  history it drew only the days since the first spend, so a new one had
+  eleven; it now also says from which day there is something recorded.
+- **week:** the buttons to share, save or copy the Week card stay on screen
+  while you scroll it, and **Share** there opens your share menu, Telegram, X,
+  Threads and LinkedIn, for whichever week is on screen.
+- **brain:** when Claude Code compacts a long conversation, 2nd Brain gives
+  the session its memories back: the project's current decisions and what its
+  prompts had brought. Until now they were lost with the rest of the
+  conversation and never came again.
+
 ## [0.250.2] - 2026-12-27
 
 ### Fixed
