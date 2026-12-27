@@ -53,9 +53,9 @@ func TestNpmInstallOf(t *testing.T) {
 		in     bool
 		update string
 	}{
-		{"/opt/homebrew/lib/node_modules/caprock/node_modules/@caprock/darwin-arm64/bin/caprock", NpmGlobal, true, "npm install -g caprock@latest"},
-		{"/home/a/.nvm/versions/node/v24.1.0/lib/node_modules/@caprock/linux-x64/bin/caprock", NpmGlobal, true, "npm install -g caprock@latest"},
-		{`C:\Users\a\AppData\Roaming\npm\node_modules\caprock\node_modules\@caprock\win32-x64\bin\caprock.exe`, NpmGlobal, true, "npm install -g caprock@latest"},
+		{"/opt/homebrew/lib/node_modules/@caprock/cli/node_modules/@caprock/darwin-arm64/bin/caprock", NpmGlobal, true, "npm install -g @caprock/cli@latest"},
+		{"/home/a/.nvm/versions/node/v24.1.0/lib/node_modules/@caprock/linux-x64/bin/caprock", NpmGlobal, true, "npm install -g @caprock/cli@latest"},
+		{`C:\Users\a\AppData\Roaming\npm\node_modules\@caprock\cli\node_modules\@caprock\win32-x64\bin\caprock.exe`, NpmGlobal, true, "npm install -g @caprock/cli@latest"},
 		{"/home/a/.npm/_npx/0a1b2c/node_modules/@caprock/linux-x64/bin/caprock", Npx, true, ""},
 		{`C:\Users\a\AppData\Local\npm-cache\_npx\0a1b2c\node_modules\@caprock\win32-x64\bin\caprock.exe`, Npx, true, ""},
 		{"/home/a/shop/node_modules/@caprock/linux-x64/bin/caprock", NotPkg, true, ""},

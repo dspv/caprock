@@ -8,7 +8,8 @@ import (
 )
 
 // PkgInstall is how Python's or Node's tools put this copy of Caprock here:
-// `caprock` on PyPI and on npm holds the same three programs.
+// `caprock` on PyPI and `@caprock/cli` on npm hold the same three programs
+// (npm refuses the bare name: too similar to another package's).
 type PkgInstall int
 
 const (
@@ -18,8 +19,8 @@ const (
 	Pip                  // pip install caprock, in an environment
 	UvCache              // uvx caprock: a cache `uv cache clean` empties
 	PipxRun              // pipx run caprock: a cache pipx empties after 14 days
-	NpmGlobal            // npm install -g caprock
-	Npx                  // npx caprock: npm's own cache
+	NpmGlobal            // npm install -g @caprock/cli
+	Npx                  // npx @caprock/cli: npm's own cache
 )
 
 // Cached reports whether the copy may be gone tomorrow. Nothing that lasts, a
@@ -33,7 +34,7 @@ func (p PkgInstall) InstallCommand() string {
 	case PipxRun:
 		return "pipx install caprock"
 	case Npx:
-		return "npm install -g caprock"
+		return "npm install -g @caprock/cli"
 	}
 	return "uv tool install caprock"
 }
@@ -106,7 +107,7 @@ func (p PkgInstall) UpdateCommand() string {
 	case Pip:
 		return "pip install -U caprock"
 	case NpmGlobal:
-		return "npm install -g caprock@latest"
+		return "npm install -g @caprock/cli@latest"
 	}
 	return ""
 }
