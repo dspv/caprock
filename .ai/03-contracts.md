@@ -2855,6 +2855,18 @@ scans as the startup's biggest reads on the owner's 2.2 GB database
 (2026-10-13) — a gigabyte-scale read on every start for a dialog most starts
 never open. The dialog pays for its period once, when it is opened.
 
+A calendar year answers only what the year card shows: `days[]` (`prs_opened`,
+`active` and the day's cost), `sessions`, `scheduled_sessions`,
+`active_days`, `turns`, `cost_usd`, `tokens`, `prs_opened`, `prs_merged`,
+`merges_unresolved`, `prs_source` and `agents[]`. `models` and `estimates` are
+empty, `tax`, `loop`, `biggest`, `cost_per_merged_pr`, `subagent_saving` and
+`pricing_version` absent, and commits, files, lines and tool time zero: not
+measured, not none. Those came from the payload of every tool call, and the
+first count took 9 s on a Windows PC (2026-12-27). The year reads the commands
+first and a result only for a `gh pr create` or `gh pr merge`
+(`store/weekgh.go`; a test holds its pull requests equal to the whole Week's):
+1.3 s to 0.4 s from a cold disk on a 305 MB copy, 179 MB read to 75.
+
 The Week screen's shareable card. `start` is a local date and the window is
 `[start 00:00, start+7 00:00)` in the daemon's time zone: the same days the
 Cost screen's `7d` range uses, so the two never disagree about which day a

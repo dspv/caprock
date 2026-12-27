@@ -1,0 +1,7 @@
+-- callers: store.readGhPosts
+SELECT e.id, e.sid, COALESCE(e.key,''), e.ts, (CASE WHEN typeof(e.payload) = 'blob' THEN zjson(e.payload) ELSE e.payload END) FROM events e WHERE e.id IN ( SELECT p.id FROM events p INDEXED BY idx_events_tool_post WHERE p.kind = 'tool.post' AND p.ts >= ? AND p.ts < ? AND NOT EXISTS (SELECT 1 FROM events c WHERE c.sid = p.sid AND c.key = 'pre:' || substr(p.key, 6))) AND e.kind = 'tool.post' AND e.tool = 'Bash' AND e.internal = 0
+    SEARCH e USING INDEX idx_events_kind_id (kind=? AND id=?)
+    LIST SUBQUERY 2
+        SCAN p USING COVERING INDEX idx_events_tool_post
+        CORRELATED SCALAR SUBQUERY 1
+            SEARCH c USING COVERING INDEX idx_events_sid_key (sid=? AND key=?)
