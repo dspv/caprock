@@ -125,6 +125,36 @@ func TestOrphanScanHoldsATestCopyWhoseAgentRuns(t *testing.T) {
 	}
 }
 
+// A helper is a leftover only once its agent is gone: the shell that started
+// it exits at once either way.
+func TestAHelperOfARunningAgentIsNotListed(t *testing.T) {
+	const session = "11111111-2222-3333-4444-555555555555"
+	for _, tc := range []struct {
+		name   string
+		env    []string
+		live   map[string]bool
+		listed bool
+	}{
+		{"its claude runs", []string{"CLAUDECODE=1", "CLAUDE_PID=600"}, nil, false},
+		{"its session is live", []string{"CLAUDECODE=1", "CLAUDE_PID=4444", "CLAUDE_CODE_SESSION_ID=" + session}, map[string]bool{session: true}, false},
+		{"both are gone", []string{"CLAUDECODE=1", "CLAUDE_PID=4444", "CLAUDE_CODE_SESSION_ID=" + session}, nil, true},
+	} {
+		// 701 is a server an agent started, 700 an MCP server.
+		for _, pid := range []int32{701, 700} {
+			f := newOrphanFixture()
+			f.in.liveSessions = tc.live
+			f.m.env[pidKey{pid, f.in.tab.Procs[pid].StartMs}] = tc.env
+			got := false
+			for _, o := range f.m.orphans(context.Background(), f.in) {
+				got = got || o.PID == pid
+			}
+			if got != tc.listed {
+				t.Errorf("%s: pid %d listed %v, want %v", tc.name, pid, got, tc.listed)
+			}
+		}
+	}
+}
+
 // What runs under an idle agent: its MCP servers (and what they start), the
 // keep-awake caffeinate and the agent re-executed below its launcher are
 // its own; a dev server, a watcher or a background shell is work.

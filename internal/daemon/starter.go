@@ -69,16 +69,7 @@ func (m *resourceMeter) daemonHold(ctx context.Context, in orphanInput, p procst
 		}
 		return holdStarterRunning
 	}
-	// The environment an agent's command passed on.
-	env := m.envOf(ctx, pidKey{p.PID, p.StartMs})
-	if v := envValue(env, "CLAUDE_PID"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 1 {
-			if c, ok := in.tab.Procs[int32(n)]; ok && (c.StartMs == 0 || p.StartMs == 0 || c.StartMs <= p.StartMs) {
-				return holdAgentRunning
-			}
-		}
-	}
-	if id := envValue(env, "CLAUDE_CODE_SESSION_ID"); id != "" && m.sessionRuns(ctx, in, id) {
+	if m.envAgentRuns(ctx, in, p) {
 		return holdAgentRunning
 	}
 	// The paths: a scratchpad names its session; a worktree its repository.
@@ -104,6 +95,23 @@ func (m *resourceMeter) daemonHold(ctx context.Context, in orphanInput, p procst
 		}
 	}
 	return ""
+}
+
+// envAgentRuns reports whether the agent whose command started p still runs,
+// by the environment that command passed on. The shell an agent starts a
+// server from exits at once, so a parent that is gone says nothing about the
+// agent.
+func (m *resourceMeter) envAgentRuns(ctx context.Context, in orphanInput, p procstat.Proc) bool {
+	env := m.envOf(ctx, pidKey{p.PID, p.StartMs})
+	if v := envValue(env, "CLAUDE_PID"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 1 {
+			if c, ok := in.tab.Procs[int32(n)]; ok && (c.StartMs == 0 || p.StartMs == 0 || c.StartMs <= p.StartMs) {
+				return true
+			}
+		}
+	}
+	id := envValue(env, "CLAUDE_CODE_SESSION_ID")
+	return id != "" && m.sessionRuns(ctx, in, id)
 }
 
 // sessionRuns reports a live session by id, or a running agent whose

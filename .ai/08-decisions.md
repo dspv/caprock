@@ -4514,6 +4514,15 @@ line with its own checkbox and size. Safety is tightened, not loosened:
   session started in the user's own terminal is never offered; row Stop and
   Force stop stay the expert's path.
 
+**Amended 2026-12-28 (owner, on a screenshot).** *Leftover helpers* listed a
+web server an agent had started six minutes earlier as left by a finished
+session, and Free up memory offered to stop it, while that session was at
+work. Helpers and MCP servers were judged by their parent alone, and the
+shell an agent starts a server from exits at once. They are now asked what a
+test copy is asked, whether the agent named in their environment still runs,
+and are not listed while it does. Cleaning up without a click was considered
+the same day and not done: the owner chose this fix only.
+
 ## ADR-060 — Phone access may stay on across restarts, when the owner ticks it
 
 **Date:** 2026-10-14 · **Status:** accepted

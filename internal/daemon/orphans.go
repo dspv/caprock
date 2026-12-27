@@ -293,7 +293,8 @@ func maybeAgent(name string) bool {
 
 // orphans classifies the table. Conservative on purpose: anything with a
 // controlling terminal, in a live session's tree, of another user, younger
-// than ptyhost.OrphanAge or inside an app bundle is never listed.
+// than ptyhost.OrphanAge or inside an app bundle is never listed, nor is a
+// helper whose agent still runs (envAgentRuns).
 func (m *resourceMeter) orphans(ctx context.Context, in orphanInput) []Orphan {
 	var out []Orphan
 	listed := map[int32]bool{}
@@ -420,12 +421,17 @@ func (m *resourceMeter) orphans(ctx context.Context, in orphanInput) []Orphan {
 			o.Kind, o.Label, o.Why = OrphanCodex, "codex", agentWhy("codex", hasEnded, in.now, e)
 		case !isParentGone:
 			continue // only claude is judged by its session
+		case m.envAgentRuns(ctx, in, p):
+			// Its agent still runs and may be using it: a server started with
+			// `&` outlives its shell, not its session (owner, 2026-12-28: one
+			// was offered to Free up memory as left by a finished session).
+			continue
 		case mcpName || mcpWord.MatchString(strings.ToLower(strings.Join(argv, " "))):
 			o.Kind, o.Label = OrphanMCP, procstat.Label(p.Name, argv)
 			o.Why = "An MCP server whose parent has exited (usually the claude that started it), with no terminal."
 		case hasEnv(m.envOf(ctx, k), "CLAUDECODE"):
 			o.Kind, o.Label = OrphanClaudeChild, procstat.Label(p.Name, argv)
-			o.Why = "Started from a Claude Code session (CLAUDECODE is in its environment); its parent has exited and it has no terminal. It may be a server left running on purpose."
+			o.Why = "Started from a Claude Code session (CLAUDECODE is in its environment); that session is not running and it has no terminal. It may be a server left running on purpose."
 		default:
 			continue
 		}
