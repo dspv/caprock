@@ -73,7 +73,8 @@ func costCmd() *cobra.Command {
 		Use:   "cost",
 		Short: "Print tokens and estimated cost per project, session, agent, model, day or pull request",
 		Long: "Counts the tokens of every coding agent Caprock reads on this computer and what they come to\n" +
-			"at API list prices. Read from the running Caprock; nothing leaves the machine.",
+			"at API list prices. Read from the running Caprock, or straight from the agents' session files\n" +
+			"when it is not running; nothing leaves the machine.",
 		Example: "  caprock cost                              # each project, the last 30 days\n" +
 			"  caprock cost --by day --since 7d\n" +
 			"  caprock cost --by model --since 2026-12-01\n" +
@@ -82,22 +83,20 @@ func costCmd() *cobra.Command {
 			"  caprock cost --by agent --since all --json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			rt, err := daemonToAsk()
+			ask, reading, done, err := costSource(cmd)
 			if err != nil {
 				return err
 			}
-			// Asked before the figures: a read that ends in between would leave
-			// short figures with nothing said about them.
-			reading := readingHistory(rt.Port)
+			defer done()
 			q := url.Values{"by": {by}, "since": {since}}
 			if project != "" {
 				q.Set("project", project)
 			}
 			if by == "pr" {
-				return costByPR(cmd.OutOrStdout(), rt.Port, q, reading, asJSON)
+				return costByPR(cmd.OutOrStdout(), ask, q, reading, asJSON)
 			}
 			var u costUsage
-			if err := askDaemon(rt.Port, "/v1/usage?"+q.Encode(), &u); err != nil {
+			if err := ask("/v1/usage?"+q.Encode(), &u); err != nil {
 				return err
 			}
 			rep := newCostReport(u, reading, time.Local)
@@ -310,8 +309,10 @@ func daemonToAsk() (config.Runtime, error) {
 
 // askDaemon is getJSON for an endpoint older daemons do not have, with the
 // daemon's own words for a refusal instead of the request it was made with.
-func askDaemon(port int, path string, v any) error {
-	err := getJSON(port, path, v)
+func askDaemon(port int, path string, v any) error { return plainRefusal(getJSON(port, path, v)) }
+
+// plainRefusal is an API error in the API's own words.
+func plainRefusal(err error) error {
 	if err == nil {
 		return nil
 	}

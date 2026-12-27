@@ -126,6 +126,28 @@ that cannot run everywhere is a gate people learn to skip.
   instead of *Sign in with Google / Microsoft*. Making the app registrations:
   [mail-oauth.md](mail-oauth.md).
 
+## PyPI (2026-12-27)
+
+`.github/workflows/pypi.yml` puts the release marked Latest on PyPI as
+[`caprock`](https://pypi.org/project/caprock/) once a week, or when run by hand
+(`gh workflow run pypi.yml`). A release needs nothing for it, and its failure
+touches no release. Weekly, because PyPI keeps 10 GB of a project by default
+and six wheels are about 110 MB.
+
+- **`scripts/pypi-wheels.py`** repacks the release's own archives, each checked
+  against `checksums.txt`; nothing is compiled again. The page's text and links
+  are in `packaging/pypi/`.
+- **`scripts/pypi-try.sh`** installs the wheels with pip on five runners and on
+  musl before anything is published. An Intel Mac is not among them.
+- **No token.** PyPI trusts this repository, the file name `pypi.yml` and the
+  environment `pypi` (deployments from master only): renaming one breaks it.
+- **A version cannot be replaced** on PyPI: a bad one is followed by the next
+  release, or yanked by the owner.
+
+`caprock` knows a copy uv, pipx or pip installed (`config.PkgInstallOf`): the
+update notice names their command, and a copy run from a cache (`uvx`, `pipx
+run`) refuses the commands that start the service or write settings.
+
 ## winget needs a fork and a token (2026-08-30)
 
 `winget install dspv.caprock` is the third packaging channel, after the

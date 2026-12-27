@@ -40,6 +40,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/dspv/caprock/internal/config"
 )
 
 // LatestURL is the release endpoint: caprock.dev, answering with GitHub's
@@ -427,6 +429,9 @@ func InstallCommand() string {
 	}
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
+	}
+	if cmd := config.PkgInstallOf(exe).UpdateCommand(); cmd != "" {
+		return cmd
 	}
 	return commandForPath(exe)
 }

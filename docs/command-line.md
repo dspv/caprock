@@ -61,6 +61,9 @@ An estimate at API list prices, not a bill. Counted from 2026-11-27; Caprock's r
   a day.
 - **`--project`** takes a name as the table prints it.
 - **`+` after a cost** means that some tokens have no known price and are left out of it.
+- **When Caprock is not running**, it reads your agents' own session files once, answers and keeps nothing. With months of
+  sessions that can take a minute. Sessions an agent has deleted since, and Gemini CLI's, are only in the figures of a
+  running Caprock.
 - The figures are the Cost screen's, for this computer only.
   [How the cost of each agent is worked out](agents.md#opencode-codex-and-deepseek-harness)
 

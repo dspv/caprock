@@ -1,0 +1,116 @@
+name: pypi
+
+# Once a week, put the release marked Latest on PyPI as `caprock`, unless it is
+# there already (scripts/pypi-wheels.py; docs/RELEASING.md § PyPI). Apart from
+# release.yml, so that a failure here never touches a release. Weekly, not per
+# release: PyPI keeps 10 GB of a project by default, and six wheels are about
+# 110 MB.
+#
+# Trusted Publishing: PyPI knows this repository, this file's name and the
+# environment `pypi`. There is no token; renaming any of the three breaks it.
+on:
+  schedule:
+    - cron: "23 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pypi
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: wheels of the Latest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.latest.outputs.version }}
+      new: ${{ steps.latest.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: is Latest on PyPI already
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          tag=$(gh release view -R "$REPO" --json tagName --jq .tagName)
+          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "https://pypi.org/pypi/caprock/${tag#v}/json")
+          case "$code" in
+            200) new=false; echo "$tag is on PyPI already." ;;
+            404) new=true ;;
+            *) echo "::error::PyPI answered $code"; exit 1 ;;
+          esac
+          { echo "tag=$tag"; echo "version=${tag#v}"; echo "new=$new"; } >> "$GITHUB_OUTPUT"
+      - name: build
+        if: steps.latest.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.latest.outputs.tag }}
+        run: |
+          mkdir archives
+          gh release download "$TAG" -R "$REPO" -D archives -p "caprock_${TAG#v}_*.tar.gz" -p "caprock_${TAG#v}_*.zip" -p checksums.txt
+          python3 scripts/pypi-wheels.py "$TAG" archives dist
+          pip install -q twine==6.2.0
+          twine check --strict dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+        if: steps.latest.outputs.new == 'true'
+        with:
+          name: wheels
+          path: dist
+          retention-days: 7
+          if-no-files-found: error
+
+  try:
+    name: installs and runs (${{ matrix.os }})
+    needs: build
+    if: needs.build.outputs.new == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest, windows-11-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
+        with:
+          name: wheels
+          path: dist
+      - name: pip picks its wheel, and the three programs run
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: bash scripts/pypi-try.sh dist "$VERSION"
+      - name: and on musl
+        if: runner.os == 'Linux'
+        run: docker run --rm -v "$PWD:/r:ro" -w /r python:3.13-alpine sh -c 'apk add -q bash && bash scripts/pypi-try.sh dist "$1"' _ "$VERSION"
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+
+  publish:
+    name: publish
+    needs: [build, try]
+    if: needs.build.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/project/caprock/
+    permissions:
+      id-token: write # Trusted Publishing, and the attestations
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
+        with:
+          name: wheels
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

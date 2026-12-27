@@ -2984,6 +2984,14 @@ names the accepted values, never an answer to another question: `since` is
 today and the N−1 days before it), a duration (`12h`) or a local day
 (`2026-12-01`).
 
+With no daemon running, `caprock cost` gets the same answer from
+`internal/onceread`: the importers' first pass over the agents' own files into
+a database in the temporary directory, `/v1/usage` served from it inside the
+command, the database deleted. Nothing in the data directory or an agent's
+folder is written, and a line on stderr says so. It lacks what only a running
+Caprock keeps: sessions whose files the agent has deleted, and Gemini CLI's.
+`caprock search` still needs the daemon.
+
 `GET /v1/usage` → `{by, from_ms, records_from_ms, pricing_version, rows, total}`.
 
 - **`by`** is `project` (default), `session`, `agent`, `model`, `day` or `pr`
