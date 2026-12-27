@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, api, type CatalogEntry } from '@/lib/api'
 import { projectsApi } from '@/lib/projects'
 import { NewChatScreen } from './NewChat'
+import { SONNET } from '@/test-models'
 
 // At phone width: where New chat on the phone home leads.
 vi.mock('@/lib/phone', async (orig) => ({ ...(await orig<typeof import('@/lib/phone')>()), useNarrowScreen: () => true }))
@@ -41,13 +42,13 @@ describe('NewChatScreen', () => {
   })
 
   it('starts the chat on the chosen model with the first message, and opens it', async () => {
-    localStorage.setItem('caprock.quickchat', JSON.stringify({ agent: 'claude', model: 'claude-sonnet-5-6' }))
+    localStorage.setItem('caprock.quickchat', JSON.stringify({ agent: 'claude', model: SONNET.id }))
     const spawn = vi.spyOn(api, 'spawn').mockResolvedValue({ session_id: 'c1', cwd: '/data/chats/2026-12-10-101010' })
     render(<NewChatScreen />)
     fireEvent.change(field(), { target: { value: 'what is a monad' } })
     send()
     await waitFor(() => expect(spawn).toHaveBeenCalled())
-    expect(spawn.mock.calls[0]![0]).toEqual({ chat: true, model: 'claude-sonnet-5-6', prompt: 'what is a monad' })
+    expect(spawn.mock.calls[0]![0]).toEqual({ chat: true, model: SONNET.id, prompt: 'what is a monad' })
     await waitFor(() => expect(location.hash).toBe('#/chats/c1'))
   })
 

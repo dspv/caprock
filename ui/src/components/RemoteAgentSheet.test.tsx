@@ -9,6 +9,7 @@ import { ApiError } from '@/lib/api'
 import { NewAgentSheet, machineToOpen } from './NewAgentSheet'
 import { machineStartable, needsRemoteConsent, remoteConsentError, remoteStartError } from './RemoteAgentSheet'
 import type { Machine } from '@/lib/machines'
+import { FABLE, HAIKU, OPUS, SONNET } from '@/test-models'
 
 const ID = 'f7kc4QaG4HRPYEjg19Pr-au-FeTljmKHkikFrAmRTzM'
 const mini: Machine = { id: ID, name: 'Mac mini', relay: 'wss://relay.example', added_at: 1, status: 'online', kind: 'machine', role: 'controller', streams: 0 }
@@ -335,7 +336,7 @@ describe('New agent on another computer: model and effort', () => {
   const claude = {
     id: 'claude', label: 'Claude Code', installed: true, ready: true, models: [], observed: true, prompt: true,
     efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-    model_efforts: { 'claude-opus-5-6': 'high', 'claude-sonnet-5-6': 'medium', 'claude-haiku-5-5': 'medium', 'claude-fable-5-2': 'medium' },
+    model_efforts: { [OPUS.id]: 'high', [SONNET.id]: 'medium', [HAIKU.id]: 'medium', [FABLE.id]: 'medium' },
   }
   const codex = { id: 'codex', label: 'Codex', installed: true, ready: true, models: [{ id: 'gpt-6-astra', label: 'GPT-6-Astra' }, { id: 'gpt-6-sol', label: 'GPT-6-Sol' }], default: 'gpt-6-astra', observed: true, prompt: true, efforts: ['low', 'medium', 'high', 'xhigh'], effort_default: 'xhigh' }
   const gemini = { id: 'gemini', label: 'Gemini CLI', installed: true, ready: true, models: [], observed: true, prompt: true }
@@ -361,12 +362,12 @@ describe('New agent on another computer: model and effort', () => {
     setup()
     await open()
     const model = await screen.findByRole('combobox', { name: 'Model' }) as HTMLSelectElement
-    await waitFor(() => expect(model.value).toBe('claude-opus-5-6'))
-    expect([...model.options].map((o) => o.value)).toEqual(['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'])
+    await waitFor(() => expect(model.value).toBe(OPUS.id))
+    expect([...model.options].map((o) => o.value)).toEqual([FABLE.id, OPUS.id, SONNET.id, HAIKU.id])
     await waitFor(() => expect(checked()).toBe('high'))
     expect(marked()).toEqual(['high'])
     // The default moves with the model.
-    fireEvent.change(model, { target: { value: 'claude-sonnet-5-6' } })
+    fireEvent.change(model, { target: { value: SONNET.id } })
     expect(checked()).toBe('medium')
     expect(marked()).toEqual(['medium'])
   })
@@ -377,7 +378,7 @@ describe('New agent on another computer: model and effort', () => {
     await waitFor(() => expect(checked()).toBe('high'))
     fireEvent.click(screen.getByRole('button', { name: /Start/ }))
     await waitFor(() => expect(s.sent().cwd).toBe('/home/me/api'))
-    expect(s.sent()).toMatchObject({ model: 'claude-opus-5-6' })
+    expect(s.sent()).toMatchObject({ model: OPUS.id })
     expect('effort' in s.sent()).toBe(false)
   })
 

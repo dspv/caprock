@@ -15428,7 +15428,7 @@ button: neither the daemon nor `caprock hooks install` writes it.
 - Cache-savings math (ported from Caprock-python `_savings.py`, `cost.SavingsFor`): `billed_with = in + Σ write_m·cache_write_m + Σ read_m·cache_read_m` in input-token equivalents, where `read_m` and `write_m` are model m's own `cache_read / input` and `cache_write_5m / input` from its current row (`cost.SavingsWeights`): 0.10 and 1.25 on most Claude rows, 0.05 on Opus 5.5, Opus 5.6, Sonnet 5.5 and Sonnet 5.6, 0.025 on Fable and Mythos 5.1 and later (#1113; until then every model was weighed at 0.10). A model with no row, a row with no input price, and any part of the totals no model is named for are weighed at the fallback 0.10 and 1.25; a row's cache-write price of 0 (the OpenAI and Google rows, no write surcharge) weighs writes at 1, so they are never counted as saved. `billed_without = in + cache_write + cache_read`; `saved = billed_without − billed_with`; hit-rate reported as `cache_read / (in + cache_read + cache_write)`, which no weight moves. The range figures (`/v1/stats/summary`, `/v1/history`) take the per-model split from the summary's model mix (`ModelShare` carries each model's cache writes outside the JSON); a session's figure (`/v1/sessions/…` `savings`) and the status line weigh the whole session at its own model, with no per-model read per listed session. The meter weighs every write at the 5-minute price: the summed columns carry no 1-hour split. `Price()` is separate: where the transcript reports the 1h-TTL split (`cache_creation.ephemeral_1h_input_tokens`), those tokens are priced at the 1h write price (2×), not 1.25×.
 - **Source of the numbers:** Anthropic first-party pricing page (`platform.claude.com/docs/en/about-claude/pricing`), fetched 2026-08-18. Bedrock/Vertex have separate partner pricing — first-party only across v0.1–v0.3; recorded as [OQ-02](12-risks.md#open-questions).
 - The parity target and its fixture story: [OQ-01](12-risks.md#open-questions).
-- **A daily watch reports drift; it never edits the table.** The
+- **A daily watch reports drift and prepares the change; a person merges it.** The
   `pricing-watch` workflow (`.github/workflows/pricing-watch.yml`, 06:17 UTC
   and on demand) runs `scripts/pricing-watch.py`, which reads the Anthropic,
   OpenAI, Gemini, DeepSeek, MiniMax and Kimi pricing pages (Kimi's table is
@@ -15482,11 +15482,34 @@ button: neither the daemon nor `caprock hooks install` writes it.
   row), and the listed items above — is reported under "For information"
   and never opens the issue. Models a source lists that no observed agent can
   bill are skipped by the per-source `ignore` lists in the script. The report
-  is a prompt, not a source: a number reaches `pricing.json` by hand, read
-  from the page, with the page and date in a note and a `version` bump (rule
-  6). Exit status 0 clean, 1 drift, 2 a page unreadable, 3 the script failed
+  is a prompt, not a source: a number reaches `pricing.json` with the page and
+  date in a note and a `version` bump, after a person compared it with the
+  page (rule 6). Exit status 0 clean, 1 drift, 2 a page unreadable, 3 the script failed
   (the run goes red, no issue). Tests: `scripts/test_pricing_watch.py`
   against saved excerpts in `testdata/pricing-watch/`, in `make test-scripts`.
+
+  On drift `scripts/pricing-propose.py` commits the change to the branch
+  `pricing/proposal`, and the issue starts with a link that opens it as a pull
+  request (one commit, whose message is the pull request's text):
+  - **What it enters.** A row for a missing model its vendor's own page
+    prices, with the context window and the long-prompt tier; for a changed
+    price, `until` on the old row, the new row and a `corrections` entry from
+    the first day the daily read showed it; the note, the `version`, the
+    changelog fragment, and the family's line in `ui/src/lib/claudeModels.ts`
+    when a newer Claude model appears.
+  - **What it leaves, listed in the commit message.** A price from a page that
+    is not the model's vendor's, figures that do not look like a price list or
+    moved more than five times, a tier it could not read, an announced dated
+    price, a differing context window, a model priced as another row.
+  - **What a person does.** Compares the figures with the pages; for a new
+    Claude model, runs `claude --model <id> -p hi` and then puts the id in
+    `REAL_CLAUDE_MODELS` (`ui/src/components/SpawnDialog.test.tsx`), which
+    fails until then.
+  - **The branch.** Replaced when the findings change, untouched while a pull
+    request from it is open or while it holds a person's commits. The job
+    opens no pull request itself: GitHub starts no CI on one opened with the
+    workflow's token. The job that reads the pages has no write access.
+    Tests: `scripts/test_pricing_propose.py`.
 - **Every model Caprock offers is priced.** `internal/cost`
   `TestEveryOfferedModelIsPriced` fails CI on every PR when a model id a
   launch menu offers has no row by the matching rule: the Claude and Gemini
