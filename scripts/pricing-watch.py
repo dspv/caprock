@@ -274,10 +274,47 @@ def parse_anthropic(text: str) -> list:
         tables = list(md_tables(text))
     for rows in tables:
         try:
-            return anthropic_rows(rows)
+            models = anthropic_rows(rows)
         except Unreadable:
             continue
+        anthropic_offers(text, models)
+        return models
     raise Unreadable("no model pricing table")
+
+
+_CLAUDE_NAME = re.compile(r"Claude (?:Fable|Mythos|Opus|Sonnet|Haiku) \d+(?:\.\d+)?")
+_MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august",
+           "september", "october", "november", "december")
+_DATE = re.compile(r"\b(" + "|".join(_MONTHS) + r")\s+(\d{1,2}),?\s+(\d{4})", re.I)
+
+
+def dates_in(text: str) -> list:
+    """Every "August 31, 2026" in text, as "2026-08-31"."""
+    return [f"{y}-{_MONTHS.index(m.lower()) + 1:02d}-{int(d):02d}" for m, d, y in _DATE.findall(text)]
+
+
+def anthropic_offers(text: str, models: list) -> None:
+    """Put a dated price note on the models it names.
+
+    Anthropic states an introductory price as a footnote under the table
+    ("introductory pricing through August 31, 2026"), while the table shows
+    only today's figure. Notes are read up to the next section heading;
+    compare drops the ones whose dates have passed.
+    """
+    by_id = {m.id: m for m in models}
+    in_section = False
+    for line in text.splitlines():
+        if line.startswith("|"):
+            in_section = in_section or line.lower().startswith("| model")
+            continue
+        if in_section and line.startswith("## "):
+            return
+        note = strip_markup(line).strip("* ")
+        if not in_section or not re.search(r"pric|discount", note, re.I) or not dates_in(note):
+            continue
+        for mid in dict.fromkeys(anthropic_id(n) for n in _CLAUDE_NAME.findall(note)):
+            if mid in by_id:
+                by_id[mid].announced.append(note)
 
 
 # ---------------------------------------------------------------- OpenAI
@@ -1250,6 +1287,13 @@ def changes_entered(table: dict, today: str | None = None) -> set:
     return {r["id"] for r in table["models"] if r.get("until") and r["until"] >= today}
 
 
+def still_ahead(announced: list, today: str | None = None) -> list:
+    """The announced lines whose last date has not passed; one with no date
+    that can be read is kept."""
+    today = today or dt.datetime.now(dt.timezone.utc).date().isoformat()
+    return [a for a in announced if not dates_in(a) or max(dates_in(a)) >= today]
+
+
 def normalize(model: str) -> str:
     """internal/cost normalizeModel, reimplemented."""
     m = model.strip().lower()
@@ -1322,7 +1366,7 @@ def context_finding(row: dict, pm: PageModel):
     return "drift", item
 
 
-DRIFT = ("missing", "collision", "changed", "context")
+DRIFT = ("missing", "collision", "changed", "dated", "context")
 INFO = ("gone", "tiers", "announced", "ignored", "unlisted", "unmapped", "context_unknown",
         "retiring", "detail")
 
@@ -1380,8 +1424,10 @@ def compare(table: dict, results: list, today: str | None = None, cursor_local=N
                 continue
             if pm.tiers and not (row and row.get("tiers") and row["id"] == pm.id):
                 f["tiers"].append({**base, "tiers": pm.tiers})
-            if pm.announced:
-                f["announced"].append({**base, "announced": pm.announced, "entered": pm.id in entered})
+            ahead = still_ahead(pm.announced, today)
+            if ahead:
+                f["announced" if pm.id in entered else "dated"].append(
+                    {**base, "announced": ahead, "entered": pm.id in entered})
             if row is None:
                 f["missing"].append(base)
             elif row["id"] != pm.id:
@@ -1480,6 +1526,9 @@ def report(f: dict, table: dict, results: list, today: str) -> str:
     section("Price changed", f["changed"], lambda i:
             f"- **`{i['model']}`** ({title[i['source']]}): " + "; ".join(
                 f"{k} table ${fmt(d['table'])} → page ${fmt(d['page'])}" for k, d in i["diff"].items()) + ".")
+    section("Dated price not in the table", f["dated"], lambda i:
+            f"- **`{i['model']}`** ({title[i['source']]}): " + "; ".join(i["announced"])
+            + ". Enter the end date as `until` on today's row and the later price as the next row.")
     section("Context window differs", f["context"], lambda i:
             f"- **`{i['model']}`** ({title[i['source']]}): table {i['table']:,} tokens, page "
             f"{i['page']:,}{'' if i['exact'] else ' (rounded on the page)'}. The context fill % uses the row.")

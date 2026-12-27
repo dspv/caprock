@@ -41,13 +41,13 @@ describe('NewChatScreen', () => {
   })
 
   it('starts the chat on the chosen model with the first message, and opens it', async () => {
-    localStorage.setItem('caprock.quickchat', JSON.stringify({ agent: 'claude', model: 'claude-sonnet-5-5' }))
+    localStorage.setItem('caprock.quickchat', JSON.stringify({ agent: 'claude', model: 'claude-sonnet-5-6' }))
     const spawn = vi.spyOn(api, 'spawn').mockResolvedValue({ session_id: 'c1', cwd: '/data/chats/2026-12-10-101010' })
     render(<NewChatScreen />)
     fireEvent.change(field(), { target: { value: 'what is a monad' } })
     send()
     await waitFor(() => expect(spawn).toHaveBeenCalled())
-    expect(spawn.mock.calls[0]![0]).toEqual({ chat: true, model: 'claude-sonnet-5-5', prompt: 'what is a monad' })
+    expect(spawn.mock.calls[0]![0]).toEqual({ chat: true, model: 'claude-sonnet-5-6', prompt: 'what is a monad' })
     await waitFor(() => expect(location.hash).toBe('#/chats/c1'))
   })
 

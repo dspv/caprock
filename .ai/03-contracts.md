@@ -15440,8 +15440,10 @@ button: neither the daemon nor `caprock hooks install` writes it.
   same exact-id rule). It reports a model with no row, a model the matching
   rule prices as a different row (Fable 5.2 as `claude-fable-5` was the case
   that prompted it), a price that differs — the row's highest `tiers` entry
-  included, against the page's highest prompt-size tier — and a page it could
-  not read. It reads more than prices:
+  included, against the page's highest prompt-size tier — a dated price the
+  table does not have (an introductory price's last day, a rise announced for
+  a date still ahead; Anthropic's are read from the notes under its table),
+  and a page it could not read. It reads more than prices:
   - **OpenCode Zen** (`opencode.ai/docs/zen`) is a gateway, so it is compared
     only on the rows whose figure is Zen's (`ZEN_PRICED`: `minimax-m2.7`,
     `gemini-3.7-flash`; a test holds each to a `pricing.json` note citing

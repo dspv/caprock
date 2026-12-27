@@ -1,4 +1,4 @@
-import { MODELS } from '@/lib/claudeModels'
+import { DEFAULT_CLAUDE_MODEL, MODELS } from '@/lib/claudeModels'
 import { useState, type ReactNode } from 'react'
 import { narrowScreen } from '@/lib/phone'
 import { CloseButton, DialogBackdrop } from './Dialog'
@@ -25,7 +25,6 @@ import { useEffortChoice } from '@/lib/effort'
 // not be one that never asks. Bypass is one pick away, and the pick is kept
 // (useInitialMode). A saved preference wins, and a bypass session started
 // from a paired phone is still confirmed.
-const DEFAULT_MODEL = 'claude-opus-5-6'
 export const DEFAULT_MODE = 'acceptEdits'
 
 // Labelled, because `bypassPermissions` is not a phrase anyone thinks in and
@@ -57,7 +56,7 @@ export { GEMINI_MAPPED, MODES, MODE_NOTE, OPENCODE2_MODE_NOTE, majorVersion, mod
  *  whatever the user's own config names, which Caprock does not try to
  *  restate; "" means exactly that. */
 export const DEFAULT_MODELS: Record<SpawnAgent, string> = {
-  claude: DEFAULT_MODEL,
+  claude: DEFAULT_CLAUDE_MODEL,
   gemini: GEMINI_MODELS[0]![0],
   codex: '',
   opencode: '',
