@@ -99,7 +99,7 @@ export function ActivityFeed({ sessions, now, emptyHint }: { sessions: SessionSu
       // from the start of a session, so on anything long-running this seeded
       // the feed with a fortnight-old history and called it live activity.
       const batches = await Promise.all(
-        recent.map((s) => api.recentEvents(s.session_id, SEED_PER_SESSION).catch(() => [] as Event[])),
+        recent.map((s) => api.feedEvents(s.session_id, SEED_PER_SESSION).catch(() => [] as Event[])),
       )
       // Subagents launched before the seeded window, by the task they were
       // given: a busy session's window is minutes long, and without this
