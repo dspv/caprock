@@ -183,9 +183,15 @@ The iPhone app carries the phone's page inside it (`webDir`, no server URL in
 browser, never the app. That is why any change to the page is a new app
 version.
 
-By hand, the inputs decide instead. The build runs on `macos-latest` in the
+By hand, the inputs decide instead. The build runs on `xcode-27` in the
 `ios-release` environment: it builds the phone's page in remote mode, syncs it
 in, and runs `scripts/app-store.sh`:
+
+Both iOS workflows run on GitHub's `xcode-27` image, with the newest released
+Xcode 27 there: from April 2027 App Store Connect takes only builds made with
+the iOS 27 SDK (its warning ITMS-90725, 2026-12-27), and it takes none made
+with a beta. `ios.yml` also opens the app on a simulator of the same iOS and
+fails when it does not stay open (`scripts/sim-launch.sh`).
 
 1. **Archive** a Release build for `generic/platform=iOS`, unsigned
    (`CODE_SIGNING_ALLOWED=NO`), with `MARKETING_VERSION` from the run's
