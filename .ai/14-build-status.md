@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-27 — 0.250.6: costs counted once, and per pull request in a terminal
+
+A patch the owner asked for. Tokens Codex writes to its cache were billed twice and are recounted once at start (#1577); no such turn was at hand, so only tests show it. A session that worked in two repositories was in the pull requests of both; on a copy of the owner's database the rows now equal the linked spend, $820.40, where they came to $856 (#1580). `caprock cost --by pr` and a page on what a pull request cost (#1579). The daily price check prepares the change itself (#1576). Windows and Linux by CI only.
+
 ### 2026-12-27 — 0.250.5: a new chat starts on the newest model
 
 A patch the owner asked for. A chat's model was saved by exact version, so a pick of Opus 5.5 outlived its place in the list; a saved model no longer offered now moves to the newest of its family (#1573). The daily price watch reports a dated price the table lacks, Anthropic's notes included; against the makers' pages of the day it was clean.
