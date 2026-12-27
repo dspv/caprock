@@ -41,16 +41,16 @@ func Describe(ctx context.Context, q store.Querier, sess store.Session) string {
 }
 
 func describe(ctx context.Context, q store.Querier, sess store.Session) (text, source string) {
-	return describeWith(sess, func() ([]string, error) {
-		return store.FirstPrompts(ctx, q, sess.SessionID, promptsScanned)
+	return describeWith(sess, func() (string, error) {
+		prompts, err := store.FirstPrompts(ctx, q, sess.SessionID, promptsScanned)
+		return promptLine(sess.Prompt, prompts), err
 	})
 }
 
-// describeWith is describe with the session's first prompts read by the
-// caller, and only when no name or title decides it: the sessions list reads
-// them through its per-session cache (recentcache.go). It never changes the
-// slice it is given.
-func describeWith(sess store.Session, firstPrompts func() ([]string, error)) (text, source string) {
+// describeWith is describe with the line its first prompts give (promptLine)
+// worked out by the caller, and only when no name or title decides it: the
+// sessions list keeps that line per session (recentcache.go).
+func describeWith(sess store.Session, fromPrompts func() (string, error)) (text, source string) {
 	// A name the user gave it outranks everything the agent said.
 	if n := clipLine(sess.Name); n != "" {
 		return n, DescriptionName
@@ -58,27 +58,40 @@ func describeWith(sess store.Session, firstPrompts func() ([]string, error)) (te
 	if t := clipLine(sess.Title); t != "" {
 		return t, DescriptionTitle
 	}
-	prompts, err := firstPrompts()
-	if err != nil {
-		return "", ""
+	if line, err := fromPrompts(); err == nil && line != "" {
+		return line, DescriptionPrompt
 	}
-	// An agent whose prompts are not events (Codex) has its first one stored
-	// on the session instead.
-	if sess.Prompt != "" {
-		prompts = append([]string{sess.Prompt}, prompts...)
-	}
-	for _, p := range prompts {
+	return "", ""
+}
+
+// promptLine is the first prompt that says something, as one line; "" when
+// none does. own is the prompt stored on the session itself: an agent whose
+// prompts are not events (Codex) has its first one there.
+//
+// It looks for file paths in whole prompts, which run to tens of kilobytes,
+// so a list of sessions must not work it out again on every request.
+func promptLine(own string, prompts []string) string {
+	line := func(p string) string {
 		// A dropped file's path is its name (filenames.go): before the
 		// clip, so the name and the words survive it. A prompt that is only
 		// dropped files names nothing, as a bare path never did.
 		if onlyFilePaths(p) {
-			continue
+			return ""
 		}
 		if q := pathsAsNames(p); substantivePrompt(q) {
-			return clipLine(q), DescriptionPrompt
+			return clipLine(q)
+		}
+		return ""
+	}
+	if l := line(own); l != "" {
+		return l
+	}
+	for _, p := range prompts {
+		if l := line(p); l != "" {
+			return l
 		}
 	}
-	return "", ""
+	return ""
 }
 
 // substantivePrompt rejects what Claude Code records as a prompt without the

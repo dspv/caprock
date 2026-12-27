@@ -45,8 +45,8 @@ func TestPathsAsNames(t *testing.T) {
 // Support/caprock/paste/drop-179", 2026-11-27).
 func TestDescribeCutsADroppedFileToItsName(t *testing.T) {
 	long := "/var/folders/7h/xtqjh6hj6q78cdlsbvltkvtw0000gn/T/caprock-e2e-NOYblB/Library/Application Support/caprock/paste/drop-1795599021771608000/Some_File_Name.pdf"
-	got, src := describeWith(store.Session{}, func() ([]string, error) {
-		return []string{`"` + long + `"`, `"` + long + `" how is my CV?`}, nil
+	got, src := describeWith(store.Session{}, func() (string, error) {
+		return promptLine("", []string{`"` + long + `"`, `"` + long + `" how is my CV?`}), nil
 	})
 	if got != "Some_File_Name.pdf how is my CV?" || src != DescriptionPrompt {
 		t.Fatalf("describe = %q (%s)", got, src)

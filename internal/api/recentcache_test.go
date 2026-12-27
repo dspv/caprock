@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"testing"
@@ -172,5 +173,48 @@ func TestSummaryCacheEntries(t *testing.T) {
 	}
 	if c.entry("a", g2) != b {
 		t.Fatal("the entry in use was evicted")
+	}
+}
+
+// TestPromptLineKept: the line a session's prompts give it is worked out once
+// while nothing it is made of has changed, and again when the prompt on the
+// session row has, which no event's generation shows.
+func TestPromptLineKept(t *testing.T) {
+	e := &recentEntry{}
+	reads := 0
+	line := func(own string) string {
+		t.Helper()
+		got, err := e.promptLine(own, func() ([]string, error) {
+			reads++
+			return []string{"so", "make the list of sessions quick\nand more"}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	for range 3 {
+		if got := line(""); got != "make the list of sessions quick" {
+			t.Fatalf("line = %q", got)
+		}
+	}
+	if reads != 1 {
+		t.Fatalf("read the prompts %d times, want once", reads)
+	}
+	for range 2 {
+		if got := line("what the session row says"); got != "what the session row says" {
+			t.Fatalf("line = %q after the row's prompt changed", got)
+		}
+	}
+	if reads != 2 {
+		t.Fatalf("read the prompts %d times, want twice", reads)
+	}
+	// A failed read is not kept.
+	e = &recentEntry{}
+	if _, err := e.promptLine("", func() ([]string, error) { return nil, errors.New("busy") }); err == nil {
+		t.Fatal("no error")
+	}
+	if e.named.have {
+		t.Fatal("kept a line from a failed read")
 	}
 }

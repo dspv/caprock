@@ -9,7 +9,7 @@ import (
 
 // recentCache keeps what a session summary reads from its session's events
 // (summarize): the newest events, the main thread's newest event and turn, and
-// the first prompts. The sessions list summarises every session it lists on
+// the line its first prompts give it. The sessions list summarises every session it lists on
 // every request, and the dashboard asks for it several times a second, so
 // these reads were the largest cost in the daemon after the all-time history
 // (F14, docs/resource-usage-audit-2026-10-18.md).
@@ -45,7 +45,7 @@ type recentEntry struct {
 	last     lazy[[]event.Event]
 	mainLast lazy[[]event.Event]
 	mainTurn lazy[foundEvent]
-	prompts  lazy[[]string]
+	named    lazy[promptName]
 	unpriced lazy[int64]
 	// reading is the newest context reading an agent recorded itself
 	// (store.LastContextReading), for agents that do (readsOwnContext).
@@ -66,6 +66,32 @@ type recentEntry struct {
 type lazy[T any] struct {
 	v    T
 	have bool
+}
+
+// promptName is the line a session's prompts give it (promptLine), and the
+// prompt on the session row it was worked out with: that one is not an event,
+// so the entry's generation does not move with it. The line alone is kept, not
+// the prompts, which run to tens of kilobytes each.
+type promptName struct{ own, line string }
+
+// promptLine is the kept line, worked out with load the first time and again
+// when the session row's own prompt has changed.
+func (e *recentEntry) promptLine(own string, load func() ([]string, error)) (string, error) {
+	e.mu.Lock()
+	kept := e.named
+	e.mu.Unlock()
+	if kept.have && kept.v.own == own {
+		return kept.v.line, nil
+	}
+	prompts, err := load()
+	if err != nil {
+		return "", err
+	}
+	line := promptLine(own, prompts)
+	e.mu.Lock()
+	e.named = lazy[promptName]{v: promptName{own: own, line: line}, have: true}
+	e.mu.Unlock()
+	return line, nil
 }
 
 // foundReading is store.LastContextReading's answer.
