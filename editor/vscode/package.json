@@ -1,0 +1,57 @@
+{
+  "name": "caprock",
+  "displayName": "Caprock: usage, limits and waiting agents for Claude Code and Codex",
+  "description": "Claude Code usage, Codex limits and which agent waits for you, in the status bar. Reads your local Caprock; sends nothing.",
+  "version": "0.1.0",
+  "publisher": "caprock",
+  "license": "Apache-2.0",
+  "homepage": "https://caprock.dev",
+  "repository": { "type": "git", "url": "https://github.com/dspv/caprock.git", "directory": "editor/vscode" },
+  "bugs": { "url": "https://github.com/dspv/caprock/issues" },
+  "icon": "icon.png",
+  "galleryBanner": { "color": "#111111", "theme": "dark" },
+  "categories": ["Other"],
+  "keywords": ["claude", "claude code", "claude usage", "claude code usage", "codex", "codex usage", "openai codex", "usage", "usage limits", "rate limits", "cost", "status bar", "ai agents", "coding agents"],
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.js",
+  "extensionKind": ["ui"],
+  "activationEvents": ["onStartupFinished"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "commands": [
+      { "command": "caprock.open", "title": "Open what waits for you", "category": "Caprock" },
+      { "command": "caprock.dashboard", "title": "Open the dashboard", "category": "Caprock" }
+    ],
+    "configuration": {
+      "title": "Caprock",
+      "properties": {
+        "caprock.show": {
+          "type": "array",
+          "scope": "application",
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["waiting", "limits", "cost"] },
+          "default": ["waiting", "limits", "cost"],
+          "description": "What the status bar shows: who waits for you, how much of the plan limits is used, today's estimated cost."
+        },
+        "caprock.address": {
+          "type": "string",
+          "scope": "application",
+          "default": "",
+          "description": "Where your local Caprock answers, such as http://127.0.0.1:22776. Empty: found by itself. Only this computer's own address is accepted."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/unit.test.js",
+    "test:editor": "node test/editor/run.js",
+    "package": "vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@vscode/test-electron": "4.0.0",
+    "@vscode/vsce": "4.1.1"
+  }
+}

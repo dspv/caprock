@@ -1004,6 +1004,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/stats/summary", s.handleSummary)
 	m.HandleFunc("GET /v1/usage", s.handleUsage)
 	m.HandleFunc("GET /v1/stats/limits", s.handleLimits)
+	m.HandleFunc("GET /v1/status-bar", s.handleStatusBar)
 	m.HandleFunc("GET /v1/plan-share", s.handlePlanShare)
 	m.HandleFunc("GET /v1/stats/trends", s.handleTrends)
 	// The offer survey: forwards one answer to caprock.dev on a click (offer.go, ADR-062).

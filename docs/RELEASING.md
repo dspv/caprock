@@ -167,6 +167,21 @@ with `gh workflow run npm.yml` (`-f tag=vX.Y.Z` as for PyPI). It also looks once
   made by the owner on npmjs.com and deleted once the trust is set. npm ends
   publishing by token in January 2027.
 
+## VS Code (2026-12-27)
+
+`editor/vscode` is the extension `caprock.caprock`, with its own version. The
+release's last job also starts `.github/workflows/vscode.yml`: it tests the
+extension in a clean VS Code, then publishes it only when `package.json`'s
+version is not on the Marketplace yet. So a change to the extension raises that
+version and adds a line to its `CHANGELOG.md` in the same pull request.
+
+- **No token.** The Marketplace trusts this repository, the file name
+  `vscode.yml` and the environment `vscode`.
+- **Order.** The extension reads `GET /v1/status-bar`. A change it needs in
+  Caprock is released first; the release starting the workflow keeps that order.
+- **Open VSX** (Cursor, VSCodium and others) is not published: it needs the
+  owner's account and its publisher agreement. The same `.vsix` fits.
+
 ## winget needs a fork and a token (2026-08-30)
 
 `winget install dspv.caprock` is the third packaging channel, after the

@@ -14,6 +14,9 @@ type WaitingSession struct {
 	// Title is what the card calls it: the agent's title, else the first
 	// prompt that says something.
 	Title string
+	// TitleSource is Title's DescriptionSource: DescriptionPrompt when it is
+	// the user's own words rather than a name.
+	TitleSource string
 	// Reason is narrate's Need.Reason (permission, question, plan, error,
 	// asks).
 	Reason string
@@ -44,7 +47,7 @@ func (s *Server) WaitingSessions(ctx context.Context) ([]WaitingSession, error) 
 		if act.Health != narrate.HealthWaiting {
 			continue
 		}
-		w := WaitingSession{ID: sess.SessionID, Project: sess.Project, Title: sum.Description}
+		w := WaitingSession{ID: sess.SessionID, Project: sess.Project, Title: sum.Description, TitleSource: sum.DescriptionSource}
 		if act.Need != nil {
 			w.Reason = act.Need.Reason
 		}
