@@ -5,6 +5,7 @@
  */
 import { ApiError, deviceToken } from './api'
 import type { KeyLike } from './appkeys'
+import { dateWords } from './dateformat'
 
 export interface FsEntry {
   name: string
@@ -191,7 +192,7 @@ export function fmtDate(ms: number, now = Date.now()): string {
   const n = new Date(now)
   const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
   if (d.toDateString() === n.toDateString()) return `Today, ${hm}`
-  const md = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const md = dateWords(d, 'en-US', { month: 'short', day: 'numeric' })
   return d.getFullYear() === n.getFullYear() ? `${md}, ${hm}` : `${md} ${d.getFullYear()}`
 }
 

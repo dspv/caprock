@@ -12,6 +12,8 @@
  * try/catch; a private window keeps the time for this page only.
  */
 
+import { dateWords } from '../lib/dateformat'
+
 const KEY = 'caprock.remote.lastSeen'
 /** At most one storage write per computer this often. */
 export const SEEN_WRITE_MS = 5_000
@@ -70,7 +72,7 @@ export function resetSeenMemory() {
 }
 
 function clock(t: number): string {
-  return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return dateWords(new Date(t), [], { hour: '2-digit', minute: '2-digit' })
 }
 
 /**
@@ -84,5 +86,5 @@ export function seenText(t: number, now = Date.now()): string {
   const y = new Date(now)
   y.setDate(y.getDate() - 1)
   if (d.toDateString() === y.toDateString()) return `yesterday ${clock(t)}`
-  return `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${clock(t)}`
+  return `${dateWords(d, [], { day: 'numeric', month: 'short' })} ${clock(t)}`
 }

@@ -29,6 +29,7 @@ import { useApi, type Loaded } from './useApi'
 import { live } from './live'
 import { needsYou } from './needs'
 import { machineBase } from './machinepage'
+import { dateWords } from './dateformat'
 
 /** One computer this machine reaches (`GET /v1/machines`). Never a token. */
 export interface Machine {
@@ -420,7 +421,7 @@ export function orderLine(o: ServerOrder): string {
 
 /** "December 3, 2026", local time, for a unix-seconds date. */
 export function stopsOn(unixSeconds: number): string {
-  return new Date(unixSeconds * 1000).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+  return dateWords(new Date(unixSeconds * 1000), 'en-US', { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
 /** The systems the setup script supports, as the screen says it (internal/serverscript). */

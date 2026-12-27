@@ -41,6 +41,7 @@ import { isNativeApp } from '@/native/platform'
 import { ScanButton } from '@/native/ScanButton'
 import { reloadAt } from '@/lib/reloadat'
 import { isWatchHash } from './watch/link'
+import { dateWords } from '../lib/dateformat'
 
 const App = lazy(() => import('../App'))
 
@@ -409,7 +410,7 @@ function ConnectionNotice({ link, cause, stale, onPair }: { link: Link; cause: C
 /** A clock time, or a dash. */
 function at(t: number | null | undefined): string {
   if (!t) return '—'
-  return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  return dateWords(new Date(t), [], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
 /** The page loaded at… — the start of everything Details reports. */

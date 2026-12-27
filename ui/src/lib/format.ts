@@ -2,6 +2,8 @@
 // price — on a subscription plan they are an API-price equivalent, not money
 // out of pocket; the UI labels them so.
 
+import { dateWords } from './dateformat'
+
 const usd2 = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const usd4 = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 4, maximumFractionDigits: 4 })
 // Built once: a NumberFormat costs far more to make than to use, and the
@@ -232,7 +234,7 @@ export function fmtSpan(from: number, to: number, now = Date.now()): string {
   const a = new Date(from)
   const b = new Date(to)
   if (a.toDateString() === b.toDateString()) {
-    const t = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+    const t = (d: Date) => dateWords(d, 'en-GB', { hour: '2-digit', minute: '2-digit' })
     return `${fmtWhen(from, now)}–${t(b)}`
   }
   return `${fmtWhen(from, now)} – ${fmtWhen(to, now)}`
@@ -242,7 +244,7 @@ export function fmtWhen(ms: number, now = Date.now()): string {
   if (!ms) return ''
   const d = new Date(ms)
   const sameYear = d.getFullYear() === new Date(now).getFullYear()
-  const date = d.toLocaleDateString('en-GB', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
-  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  const date = dateWords(d, 'en-GB', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
+  const time = dateWords(d, 'en-GB', { hour: '2-digit', minute: '2-digit' })
   return `${date} ${time}`
 }

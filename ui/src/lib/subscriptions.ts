@@ -7,6 +7,7 @@
  * nothing here ever picks another subscription on its own.
  */
 import type { Subscription, SubscriptionWindow } from './api'
+import { dateWords } from './dateformat'
 
 /** At or above this share of a window, the picker says so. */
 export const NEAR_PCT = 90
@@ -116,8 +117,8 @@ export function leftShort(sub: Subscription, nowSec = Date.now() / 1000): string
 /** HH:MM, or a weekday and HH:MM when the reset is not today. */
 export function resetText(resetsAt: number, now = new Date()): string {
   const d = new Date(resetsAt * 1000)
-  const hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  return d.toDateString() === now.toDateString() ? hm : `${d.toLocaleDateString([], { weekday: 'short' })} ${hm}`
+  const hm = dateWords(d, [], { hour: '2-digit', minute: '2-digit' })
+  return d.toDateString() === now.toDateString() ? hm : `${dateWords(d, [], { weekday: 'short' })} ${hm}`
 }
 
 // Remembered per viewer, per agent and per project: someone who works on a

@@ -33,9 +33,10 @@ import {
 } from '@/lib/handover'
 import { KeyChip } from './Sheet'
 import { HandOverStatus } from './HandOverStatus'
+import { dateWords } from '../lib/dateformat'
 
 function hhmm(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return dateWords(new Date(ms), [], { hour: '2-digit', minute: '2-digit' })
 }
 
 /** "anything in shop", or "anything from shop to api". */

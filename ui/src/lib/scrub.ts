@@ -11,6 +11,7 @@
 import type { Event, SessionCall, TokenDelta } from './api'
 import { mainThread, toolDetail } from './cockpit'
 import { fmtAgo, fmtTokens, fmtUSD } from './format'
+import { dateWords } from './dateformat'
 
 /** One priced model call, as the scrubber reads it. */
 export interface CallPoint {
@@ -337,7 +338,7 @@ export function barLabel(b: Pick<TimeBar, 'start' | 'end'>, step: number, now: n
     if (same(x, t)) return 'Today'
     const y = new Date(now - 86_400_000)
     if (same(x, y)) return 'Yesterday'
-    return x.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+    return dateWords(x, 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
   }
   if (step >= 86_400_000) return day(d)
   return d.toDateString() === e.toDateString() || (e.getHours() === 0 && e.getMinutes() === 0)
@@ -358,7 +359,7 @@ export function barLabelShort(b: Pick<TimeBar, 'start' | 'end'>, step: number, n
     const same = (a: Date, z: Date) => a.toDateString() === z.toDateString()
     if (same(x, new Date(now))) return 'Today'
     if (same(x, new Date(now - 86_400_000))) return 'Yesterday'
-    return x.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+    return dateWords(x, 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
   }
   if (step >= 86_400_000) return day(d)
   const midnight = e.getHours() === 0 && e.getMinutes() === 0 && e.getTime() > d.getTime()

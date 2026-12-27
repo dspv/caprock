@@ -21,6 +21,7 @@
  * "not enough history" rather than comparing with three days.
  */
 import type { TrendDay, Trends } from './api'
+import { dateWords } from './dateformat'
 
 export type TrendMetric = 'cost' | 'sessions' | 'turns' | 'burn' | 'cache'
 
@@ -134,7 +135,7 @@ export function compareTitle(c: Compare, m: TrendMetric, t: Trends, fmt: (n: num
 /** One point's tooltip: "Tue 13 Oct · $302.04 by 18:40". */
 export function pointTitle(d: TrendDay, v: number | undefined, m: TrendMetric, t: Trends, isToday: boolean, fmt: (n: number) => string): string {
   const [y, mo, da] = d.day.split('-').map(Number)
-  const when = isToday ? 'Today' : new Date(y!, (mo ?? 1) - 1, da ?? 1).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+  const when = isToday ? 'Today' : dateWords(new Date(y!, (mo ?? 1) - 1, da ?? 1), 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
   if (v === undefined) return `${when} · ${m === 'burn' ? 'nothing running' : 'no input'}`
   if (m === 'burn') return `${when} · ${fmt(v)}/h, the day's median 10-minute window`
   if (m === 'cache') return `${when} · ${v.toFixed(1)}%${isToday ? ' so far' : ` by ${cutClock(t.cut_min)}`}`

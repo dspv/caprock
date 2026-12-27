@@ -13,6 +13,9 @@
  * little high: use outside Caprock draws on the same plan and limit. Pure;
  * the rates are read once per page by lib/planRates.ts.
  */
+
+import { dateWords } from './dateformat'
+
 /** A cost on one sign-in: an agent and the subscription its sessions recorded ("" the own sign-in). */
 export interface SpendPart {
   agent: string
@@ -214,7 +217,7 @@ export function planShareItems(s: PlanShare): string[] {
 }
 
 const usd = (v: number) => `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })
+const day = (ms: number) => dateWords(new Date(ms), 'en-US', { day: 'numeric', month: 'short' })
 const signIn = (r: SignInRate) => `${r.agent === 'codex' ? 'Codex' : r.agent === 'claude' ? 'Claude Code' : r.agent}${r.label ? ` (${r.label})` : ''}`
 
 /** Why a sign-in priced nothing, in words. */

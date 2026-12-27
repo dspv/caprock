@@ -9,6 +9,7 @@ import { ApiError, deviceToken, errText } from './api'
 import { live } from './live'
 import type { GitHubItems } from './fromGitHub'
 import type { GitHubStatus as StatusPage } from './reposci'
+import { dateWords } from './dateformat'
 
 /** A GitHub failure, as the daemon says it: `error` is the whole sentence. */
 export interface GitHubError {
@@ -345,7 +346,7 @@ export function agoText(ms: number, now = Date.now()): string {
 
 /** The local time of day for a unix-ms time, "14:05". */
 export function clockText(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return dateWords(new Date(ms), [], { hour: '2-digit', minute: '2-digit' })
 }
 
 /** One line for the checks: "2 of 3 checks passed · lint failed". */

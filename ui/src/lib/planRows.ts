@@ -25,6 +25,7 @@
 import type { RateLimits, Subscription, SubscriptionWindow } from './api'
 import { resetClock } from './limitclock'
 import { leftPct, reopened, signIns } from './subscriptions'
+import { dateWords } from './dateformat'
 
 /** Calm, amber at 40% left or less, red under 15%: Plan limits' thresholds
  * when there is no pace to judge by (windowTone). */
@@ -228,7 +229,7 @@ export function paceLine(w: RowWindow | undefined, nowSec: number): string {
   const step = w.window === 'seven_day' ? 3600 : 300
   const out = Math.round((nowSec + (w.left! * elapsed) / used) / step) * step
   if (out <= nowSec) return ''
-  const time = new Date(out * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const time = dateWords(new Date(out * 1000), [], { hour: '2-digit', minute: '2-digit' })
   return `Runs out ${resetClock(out * 1000, nowSec * 1000).replace(time, `~${time}`)}`
 }
 

@@ -13,6 +13,7 @@
  * change rather than a rewrite.
  */
 import type { Spark } from './api'
+import { dateWords } from './dateformat'
 
 /** What the panel is measuring — the headline, the bar, and the sparkline. */
 export type Measure = 'cost' | 'tokens'
@@ -96,7 +97,7 @@ export function peak(sparks: (Spark | undefined)[], m: Measure): number {
 export function bucketLabel(at: number, widthMs: number): string {
   const d = new Date(at)
   if (widthMs < 24 * 3600_000) {
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return dateWords(d, [], { hour: '2-digit', minute: '2-digit' })
   }
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' })
+  return dateWords(d, [], { month: 'short', day: 'numeric' })
 }

@@ -246,9 +246,11 @@ export function cardsHere(ctx: SettingsContext): CardInfo[] {
   return CARDS.filter((c) => sectionsOf(c.id, ctx).length > 0)
 }
 
+const byTitle = new Intl.Collator('en', { sensitivity: 'base' })
+
 /** Every section drawn here, by title A to Z (#/settings/all). */
 export function allSorted(ctx: SettingsContext): SettingsEntry[] {
-  return SETTINGS.filter((e) => shownHere(e, ctx)).sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }))
+  return SETTINGS.filter((e) => shownHere(e, ctx)).sort((a, b) => byTitle.compare(a.title, b.title))
 }
 
 /** The address of the page a section is on: its card, or every section when it has none. */

@@ -1,4 +1,5 @@
 import type { Address, Message } from './mailApi'
+import { dateWords } from '../../lib/dateformat'
 
 export function sender(m: Pick<Message, 'from_name' | 'from_addr'>) {
   return m.from_name || m.from_addr || '(unknown)'
@@ -18,15 +19,15 @@ const dayMs = 86400000
 export function shortDate(unix: number, now = new Date()) {
   const d = new Date(unix * 1000)
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  if (d.getTime() >= startToday) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  if (d.getTime() >= startToday) return dateWords(d, [], { hour: 'numeric', minute: '2-digit' })
   if (d.getTime() >= startToday - dayMs) return 'Yesterday'
-  if (d.getTime() >= startToday - 6 * dayMs) return d.toLocaleDateString([], { weekday: 'long' })
-  if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString([], { day: 'numeric', month: 'short' })
-  return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })
+  if (d.getTime() >= startToday - 6 * dayMs) return dateWords(d, [], { weekday: 'long' })
+  if (d.getFullYear() === now.getFullYear()) return dateWords(d, [], { day: 'numeric', month: 'short' })
+  return dateWords(d, [], { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 export function longDate(unix: number) {
-  return new Date(unix * 1000).toLocaleString([], {
+  return dateWords(new Date(unix * 1000), [], {
     weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
   })
 }

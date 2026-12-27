@@ -560,6 +560,34 @@ a few hundred changed files. Two runs of each build, interleaved:
   asked of git once a minute only when its `HEAD`, settings or remotes'
   default branches changed, else every 15 minutes (`internal/api/repocache.go`).
 
+**A window left open for five hours, 2026-12-27.** The owner's own app
+(0.250.2, five sessions): 795 MB in the window's WebContent process and
+321 MB in the daemon, against 345 and 210 MB on the stand above after four
+minutes, where both had levelled off. What was found:
+
+- **Date formatters.** `heap` on the live window counted between 2,100 and
+  7,300 ICU date formatters, about 185 more a second between collections:
+  `toLocaleTimeString([], {…})` and its two siblings build an
+  `Intl.DateTimeFormat` for one string. In WebKit that is 31 µs and about
+  13 KB each against 0.4 µs for a kept one. `dateWords`
+  (`ui/src/lib/dateformat.ts`) keeps one per shape; its test fails on a
+  direct call. On the stand the window's level did not move (345 → 340 MB,
+  within noise): there the formatters are a small part of the garbage.
+- **No leak in the page.** Chromium's heap snapshot after a collection:
+  51 MB with every tab seen, 54 MB after twelve more tab switches, most of
+  it terminal buffers. The rest is garbage WebKit has not collected.
+- **Go cannot give memory back on macOS after it starts a process.** The
+  runtime returns pages with `MADV_FREE_REUSABLE`. On pages resident at a
+  `fork` and not written since, the call succeeds and does nothing: a
+  program that freed 200 MB showed a 9–11 MB footprint, and 201–205 MB after
+  running `/usr/bin/true` (three runs each, go1.27.5, macOS 27.3). The daemon
+  runs git all day, so on a Mac its footprint keeps the height of its
+  highest spike. Mapping the pages anew does return them, which only the
+  runtime can do.
+- **Tried and not kept: a soft limit of 128 MiB** instead of 256. It cut the
+  spike, but the footprint was not steadily lower (146 MB against 136 and
+  167) and the first minute's bursts cost up to twice the CPU.
+
 **A hook's start,** the same day, 120 runs of each: the desktop app's
 `caprock hook` 9.9 ms, the separate `caprock-hook` of the archives and
 Homebrew 5.2 ms (median). An agent's step runs two. About 3.4 ms of the first

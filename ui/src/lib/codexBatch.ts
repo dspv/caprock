@@ -11,6 +11,7 @@
 import { useSyncExternalStore } from 'react'
 import type { CodexBatch, CodexRun, CodexRunState } from './api'
 import { fmtTokensShort, fmtUSD } from './format'
+import { dateWords } from './dateformat'
 
 /** Each state's fill, in the theme's own colours: done green, running amber, retried purple, failed red. */
 export const RUN_FILL: Record<CodexRunState, string> = {
@@ -69,7 +70,7 @@ export function batchEta(b: CodexBatch, now: number): number | undefined {
 
 /** A moment as the clock shows it: 10:37. */
 export function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  return dateWords(new Date(ms), 'en-GB', { hour: '2-digit', minute: '2-digit' })
 }
 
 /** The batch's row title: *× 43 · 4 in parallel*. */
