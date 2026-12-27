@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GEMINI_MODELS, MODELS, SpawnDialog } from './SpawnDialog'
+import { OPUS } from '@/test-models'
 
 const spawn = vi.hoisted(() => vi.fn(async () => ({ session_id: 's1', cwd: '/x' })))
 // What the status answers: nothing, unless a test says otherwise.
@@ -74,7 +75,7 @@ describe('SpawnDialog', () => {
 
   it('starts on a real model and permission mode, not an empty default', () => {
     open()
-    expect(screen.getByLabelText<HTMLSelectElement>(/Model/).value).toBe('claude-opus-5-6')
+    expect(screen.getByLabelText<HTMLSelectElement>(/Model/).value).toBe(OPUS.id)
     // ADR-043 (owner, 2026-10-08): a new install asks before running commands.
     expect(modeIn()).toBe('acceptEdits')
   })
@@ -182,6 +183,9 @@ describe('choosing an agent', () => {
    *  pricing.json and is deliberately absent: the real binary answers "it may
    *  not exist or you may not have access to it". Being priceable says we can
    *  cost a model, never that the account can call it. */
+  // scripts/pricing-propose.py puts a new model in the picker and its price in
+  // the table, never here: this line is the proof, added by whoever ran
+  // `claude --model <id> -p hi` and got an answer.
   const REAL_CLAUDE_MODELS = [
     'claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5',
   ]
@@ -217,15 +221,17 @@ describe('choosing an agent', () => {
 
   it('names the exact version in every Claude label', () => {
     render(<SpawnDialog available onClose={() => {}} initialCwd="/x" />)
-    const labels = Array.from(screen.getByLabelText<HTMLSelectElement>(/Model/).options).map((o) => o.text)
-    expect(labels.map((l) => l.split(' · ')[0])).toEqual(['Fable 5.2', 'Opus 5.6', 'Sonnet 5.6', 'Haiku 5.5'])
+    const options = Array.from(screen.getByLabelText<HTMLSelectElement>(/Model/).options)
+    for (const o of options) {
+      const [, family, ...version] = o.value.split('-')
+      expect(o.text.split(' · ')[0]!.toLowerCase()).toBe(`${family} ${version.join('.')}`)
+    }
   })
 
   it('orders the Claude models by capability, priciest first', () => {
     render(<SpawnDialog available onClose={() => {}} initialCwd="/x" />)
     const offered = Array.from(screen.getByLabelText<HTMLSelectElement>(/Model/).options).map((o) => o.value)
-    // pricing.json, per million output tokens: Fable 5.2 40, Opus 5.6 20,
-    // Sonnet 5.6 10, Haiku 5.5 0.5. The list is a ranking, so it has to match the money.
+    // The list is a ranking, so it has to match the money in pricing.json.
     expect(offered).toEqual(REAL_CLAUDE_MODELS)
   })
 })

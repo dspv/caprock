@@ -49,6 +49,41 @@ def source(name):
     return next(s for s in pw.SOURCES if s.name == name)
 
 
+class SavedFindingsTest(unittest.TestCase):
+    """What scripts/pricing-propose.py reads: --save, beside the report."""
+
+    def test_a_missing_model_carries_what_a_row_needs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t, out, page = (pathlib.Path(tmp) / n for n in ("table.json", "found.json", "page.md"))
+            t.write_text(json.dumps({"version": "t", "models": []}), encoding="utf-8")
+            page.write_text(fixture("anthropic.md.txt"), encoding="utf-8")
+            text = io.StringIO()
+            with redirect_stdout(text):
+                code = pw.main(["--table", str(t), "--only", "anthropic", "--source", f"anthropic={page}", "--save", str(out)])
+            found = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual((code, text.getvalue().splitlines()[0]), (1, "# Pricing drift"))
+        opus = next(i for i in found["findings"]["missing"] if i["model"] == "claude-opus-5-5")
+        self.assertEqual((opus["page"]["output"], opus["owned"], opus["url"]), (20.0, True, str(page)))
+
+    def test_context_window_comes_from_the_vendors_list_or_the_models_page(self):
+        def missing(mid):
+            return {"missing": [{"model": mid, "context_window": None}]}
+        listed = [(source("anthropic-models"), [pw.PageModel("claude-opus-5-7", "", {}, context=1000000)], "", None)]
+        f = missing("claude-opus-5-7")
+        pw.add_contexts(f, listed, None)
+        self.assertEqual(f["missing"][0]["context_window"], 1000000)
+
+        src = source("openai-models")
+        read = []
+
+        def fetcher(url, headers):
+            read.append(url)
+            raise OSError("down")
+        f = missing("gpt-7-sol")
+        pw.add_contexts(f, [(src, [pw.PageModel("gpt-7-sol", "", {})], "", None)], fetcher)
+        self.assertEqual((read, f["missing"][0]["context_window"]), ([src.detail("gpt-7-sol")], None))
+
+
 class AnthropicTest(unittest.TestCase):
     def test_markdown_table(self):
         m = by_id(pw.parse_anthropic(fixture("anthropic.md.txt")))

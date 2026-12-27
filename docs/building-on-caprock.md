@@ -319,7 +319,9 @@ Which session am I.
 per model, read from each vendor's own pricing page, with the source and the
 date in the file's `notes`. A daily job (`scripts/pricing-watch.py`,
 `.github/workflows/pricing-watch.yml`) compares it with the vendors' pages
-and opens an issue when they differ; a person changes the table.
+and opens an issue when they differ, with the change prepared on a branch
+(`scripts/pricing-propose.py`); a person checks it against the pages and
+merges it.
 
 ### Getting it
 

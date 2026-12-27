@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, type SessionSummary } from '@/lib/api'
 import { ModelChip } from './ModelChip'
+import { HAIKU, OPUS, SONNET } from '@/test-models'
 
 const h = vi.hoisted(() => ({ set: vi.fn(), canControl: true }))
 vi.mock('@/lib/api', async (orig) => {
@@ -16,7 +17,7 @@ vi.mock('@/lib/useCanControl', () => ({ useCanControl: () => h.canControl }))
 
 let n = 0
 const session = (over: Partial<SessionSummary> = {}) => ({
-  session_id: `s${++n}`, agent: 'claude', status: 'active', owned: true, model: 'claude-opus-5-6', model_display: 'Opus 5.6', effort: 'high', ...over,
+  session_id: `s${++n}`, agent: 'claude', status: 'active', owned: true, model: OPUS.id, model_display: OPUS.name, effort: 'high', ...over,
 }) as unknown as SessionSummary
 const chip = () => screen.getByRole('button', { name: /^Model: / })
 
@@ -25,32 +26,32 @@ afterEach(cleanup)
 
 describe('the model chip', () => {
   it('switches the model and names what Claude Code answered until the session reports again', async () => {
-    h.set.mockResolvedValue({ session_id: 'x', model: 'Sonnet 5.6', effort: 'medium' })
+    h.set.mockResolvedValue({ session_id: 'x', model: SONNET.name, effort: 'medium' })
     const s = session()
     const { rerender } = render(<ModelChip s={s} className="" />)
     fireEvent.click(chip())
-    expect(screen.getByRole('menuitemradio', { name: /^Opus 5\.6/ })).toBeDisabled()
+    expect(screen.getByRole('menuitemradio', { name: new RegExp(`^${OPUS.name}`) })).toBeDisabled()
     expect(screen.getByRole('status')).toHaveTextContent('For this session only.')
-    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Sonnet 5\.6/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: new RegExp(`^${SONNET.name}`) }))
     await waitFor(() => expect(h.set).toHaveBeenCalledWith(s.session_id, { model: 'sonnet' }))
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
-    expect(chip()).toHaveTextContent('Sonnet 5.6 · medium')
+    expect(chip()).toHaveTextContent(`${SONNET.name} · medium`)
     // The same row again (nothing new reported) keeps the pick; a new report wins.
     rerender(<ModelChip s={{ ...s }} className="" />)
-    expect(chip()).toHaveTextContent('Sonnet 5.6 · medium')
-    rerender(<ModelChip s={{ ...s, model: 'claude-haiku-5-5', model_display: 'Haiku 5.5', effort: 'low' }} className="" />)
-    expect(chip()).toHaveTextContent('Haiku 5.5 · low')
+    expect(chip()).toHaveTextContent(`${SONNET.name} · medium`)
+    rerender(<ModelChip s={{ ...s, model: HAIKU.id, model_display: HAIKU.name, effort: 'low' }} className="" />)
+    expect(chip()).toHaveTextContent(`${HAIKU.name} · low`)
   })
 
   it('changes the effort alone', async () => {
-    h.set.mockResolvedValue({ session_id: 'x', model: 'Opus 5.6', effort: 'max' })
+    h.set.mockResolvedValue({ session_id: 'x', model: OPUS.name, effort: 'max' })
     const s = session()
     render(<ModelChip s={s} className="" />)
     fireEvent.click(chip())
     expect(screen.getByRole('menuitemradio', { name: 'high effort' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'max effort' }))
     await waitFor(() => expect(h.set).toHaveBeenCalledWith(s.session_id, { effort: 'max' }))
-    await waitFor(() => expect(chip()).toHaveTextContent('Opus 5.6 · max'))
+    await waitFor(() => expect(chip()).toHaveTextContent(`${OPUS.name} · max`))
   })
 
   it('says why a switch did not happen and keeps the model', async () => {
@@ -59,7 +60,7 @@ describe('the model chip', () => {
     fireEvent.click(chip())
     fireEvent.click(screen.getByRole('menuitemradio', { name: /^Haiku/ }))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('there is text in the prompt'))
-    expect(chip()).toHaveTextContent('Opus 5.6 · high')
+    expect(chip()).toHaveTextContent(`${OPUS.name} · high`)
   })
 
   it('is words alone where the model cannot be changed from here', () => {

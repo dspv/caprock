@@ -5,8 +5,11 @@
 
 // Ordered most capable first, and labelled with the axis someone actually
 // picks on: price relative to the others. The ranking is pricing.json's, per
-// million output tokens (Fable 5.2 40, Opus 5.6 20, Sonnet 5.6 10, Haiku 5.5 0.5) — the figures
-// the Cost screen bills these sessions with, not a remembered ordering.
+// million output tokens — the figures the Cost screen bills these sessions
+// with, not a remembered ordering.
+//
+// scripts/pricing-propose.py moves a family's line to its newest priced model,
+// so keep one entry a line in this shape.
 //
 // Each label stays within 25 characters: the New agent sheet gives the model
 // half a row, in a monospace face, and a longer one was cut off mid-word

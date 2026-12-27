@@ -51,6 +51,7 @@ vi.mock('@/lib/projects', async (orig) => {
 })
 
 import { NewAgentSheet } from './NewAgentSheet'
+import { FABLE, OPUS, SONNET } from '@/test-models'
 
 const projects = [
   { id: '1', root: '/w/app', name: 'app', kind: 'repo' },
@@ -114,15 +115,15 @@ describe('the New agent sheet on the keyboard', () => {
   it('changes a select with the arrow keys, in place', async () => {
     open()
     const model = await screen.findByLabelText<HTMLSelectElement>('Model')
-    expect(model.value).toBe('claude-opus-5-6')
+    expect(model.value).toBe(OPUS.id)
     fireEvent.keyDown(model, { key: 'ArrowDown' })
-    expect(model.value).toBe('claude-sonnet-5-6')
+    expect(model.value).toBe(SONNET.id)
     fireEvent.keyDown(model, { key: 'ArrowUp' })
     fireEvent.keyDown(model, { key: 'ArrowUp' })
-    expect(model.value).toBe('claude-fable-5-2')
+    expect(model.value).toBe(FABLE.id)
     // At the top it stays.
     fireEvent.keyDown(model, { key: 'ArrowUp' })
-    expect(model.value).toBe('claude-fable-5-2')
+    expect(model.value).toBe(FABLE.id)
   })
 
   it('starts with ⌘↩ from a select and from the footer, with what was chosen', async () => {
@@ -131,7 +132,7 @@ describe('the New agent sheet on the keyboard', () => {
     fireEvent.keyDown(model, { key: 'ArrowDown' })
     fireEvent.keyDown(model, { key: 'Enter', metaKey: true })
     await waitFor(() => expect(spawn).toHaveBeenCalledOnce())
-    expect(spawn.mock.calls[0]![0]).toMatchObject({ cwd: '/w/app', model: 'claude-sonnet-5-6', permission_mode: 'acceptEdits' })
+    expect(spawn.mock.calls[0]![0]).toMatchObject({ cwd: '/w/app', model: SONNET.id, permission_mode: 'acceptEdits' })
   })
 
   it('starts with ⌘↩ while a footer button has focus', async () => {

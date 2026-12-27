@@ -10,6 +10,7 @@ import { api, type CatalogEntry, type ChatFile, type FolderLabel, type SessionDe
 import { ChatsScreen } from './Chats'
 import { ChatScreen } from './Chat'
 import { ADD_SUBSCRIPTION_HINT } from '@/components/SubscriptionPicker'
+import { HAIKU, SONNET } from '@/test-models'
 
 const NOW = Date.now()
 
@@ -46,14 +47,14 @@ describe('ChatsScreen', () => {
   })
 
   it('starts a new chat in one tap on the model picked last, and opens it', async () => {
-    localStorage.setItem('caprock.quickchat', JSON.stringify({ agent: 'claude', model: 'claude-haiku-5-5' }))
+    localStorage.setItem('caprock.quickchat', JSON.stringify({ agent: 'claude', model: HAIKU.id }))
     vi.spyOn(api, 'chats').mockResolvedValue({ items: [], total: 0, chats: 0, archived: 0 })
     const spawn = vi.spyOn(api, 'spawn').mockResolvedValue({ session_id: 'fresh', cwd: '/data/chats/x' })
     render(<ChatsScreen />)
     expect(await screen.findByText('No chats yet.')).toBeTruthy()
-    expect(screen.getByRole('button', { name: /Model: Claude · Haiku 5\.5/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: new RegExp(`Model: Claude · ${HAIKU.name}`) })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /New chat/ }))
-    await waitFor(() => expect(spawn).toHaveBeenCalledWith({ chat: true, model: 'claude-haiku-5-5' }))
+    await waitFor(() => expect(spawn).toHaveBeenCalledWith({ chat: true, model: HAIKU.id }))
     await waitFor(() => expect(location.hash).toBe('#/chats/fresh'))
   })
 
@@ -63,10 +64,10 @@ describe('ChatsScreen', () => {
     render(<ChatsScreen />)
     fireEvent.click(await screen.findByRole('button', { name: /Model:/ }))
     const sheet = await screen.findByRole('dialog', { name: 'Model for new chats' })
-    fireEvent.click(within(sheet).getByText('Sonnet 5.6'))
+    fireEvent.click(within(sheet).getByText(SONNET.name))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Model for new chats' })).toBeNull())
-    expect(screen.getByRole('button', { name: /Model: Claude · Sonnet 5\.6/ })).toBeTruthy()
-    expect(JSON.parse(localStorage.getItem('caprock.quickchat') ?? '{}')).toMatchObject({ agent: 'claude', model: 'claude-sonnet-5-6' })
+    expect(screen.getByRole('button', { name: new RegExp(`Model: Claude · ${SONNET.name}`) })).toBeTruthy()
+    expect(JSON.parse(localStorage.getItem('caprock.quickchat') ?? '{}')).toMatchObject({ agent: 'claude', model: SONNET.id })
     expect(spawn).not.toHaveBeenCalled()
   })
 

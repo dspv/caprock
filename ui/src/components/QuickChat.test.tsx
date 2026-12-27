@@ -27,6 +27,7 @@ vi.mock('@/lib/api', async (orig) => {
 vi.mock('@/lib/appmode', async (orig) => ({ ...(await orig<typeof import('@/lib/appmode')>()), isMacPlatform: () => true }))
 
 import { QuickChatSheet, quickChatRequest, quickModels, rememberQuickChoice, rememberedQuickChoice } from './QuickChat'
+import { HAIKU, OPUS, SONNET } from '@/test-models'
 
 beforeEach(() => { localStorage.clear(); catalog.agents = []; inbox.items = []; inbox.removed = []; subs.value = undefined; bypass.mode = ''; bypass.accepted = true; bypass.accepts = 0 })
 
@@ -172,7 +173,7 @@ describe('Add subscription in Quick chat', () => {
 
 describe('the quick chat choice', () => {
   it('is Claude Code on its default until something else was used', () => {
-    expect(rememberedQuickChoice(['claude', 'codex'])).toEqual({ agent: 'claude', model: 'claude-opus-5-6' })
+    expect(rememberedQuickChoice(['claude', 'codex'])).toEqual({ agent: 'claude', model: OPUS.id })
     rememberQuickChoice({ agent: 'gemini', model: 'gemini-3.5-flash' })
     expect(rememberedQuickChoice(['claude', 'gemini'])).toEqual({ agent: 'gemini', model: 'gemini-3.5-flash' })
     // Gemini since uninstalled: the first agent here, on its default.
@@ -202,7 +203,7 @@ describe('the quick chat choice', () => {
     const onStart = vi.fn()
     render(<QuickChatSheet agents={['claude']} onStart={onStart} onClose={() => {}} />)
     fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Enter' })
-    expect(onStart.mock.calls[0]![0]).toMatchObject({ agent: 'claude', model: 'claude-sonnet-5-6' })
+    expect(onStart.mock.calls[0]![0]).toMatchObject({ agent: 'claude', model: SONNET.id })
   })
 
   it('moves a saved Gemini model no longer offered to the default', () => {
@@ -211,21 +212,21 @@ describe('the quick chat choice', () => {
   })
 
   it('asks the daemon for a chat on that agent and model', () => {
-    expect(quickChatRequest({ agent: 'claude', model: 'claude-haiku-5-5' })).toEqual({ chat: true, model: 'claude-haiku-5-5' })
+    expect(quickChatRequest({ agent: 'claude', model: HAIKU.id })).toEqual({ chat: true, model: HAIKU.id })
     expect(quickChatRequest({ agent: 'codex', model: '' })).toEqual({ chat: true, agent: 'codex' })
   })
 
   it('starts on the subscription last picked for quick chats (ADR-048)', () => {
     localStorage.setItem('caprock.subscription.claude.-', 'ab12')
     const c = rememberedQuickChoice(['claude'])
-    expect(c).toEqual({ agent: 'claude', model: 'claude-opus-5-6', subscription: 'ab12' })
-    expect(quickChatRequest(c)).toEqual({ chat: true, model: 'claude-opus-5-6', subscription: 'ab12' })
+    expect(c).toEqual({ agent: 'claude', model: OPUS.id, subscription: 'ab12' })
+    expect(quickChatRequest(c)).toEqual({ chat: true, model: OPUS.id, subscription: 'ab12' })
     // An agent without subscriptions never carries one.
     expect(quickChatRequest({ agent: 'gemini', model: '', subscription: 'ab12' })).toEqual({ chat: true, agent: 'gemini' })
   })
 
   it('offers each agent’s models as the New agent sheet labels them', () => {
-    expect(quickModels('claude').map(([v]) => v)).toContain('claude-sonnet-5-6')
+    expect(quickModels('claude').map(([v]) => v)).toContain(SONNET.id)
     expect(quickModels('codex', entry('codex', { label: 'Codex', default: 'gpt-5.5', models: [{ id: 'gpt-5.5', label: 'gpt-5.5' }, { id: 'o9', label: 'o9' }] }))).toEqual([['', 'gpt-5.5 (default)'], ['o9', 'o9']])
     expect(quickModels('opencode')).toEqual([['', 'OpenCode default']])
     expect(quickModels('opencode', entry('opencode', { label: 'OpenCode', models: [{ id: 'deepseek/deepseek-chat', label: 'DeepSeek · DeepSeek Chat' }] }))).toEqual([['', 'OpenCode default'], ['deepseek/deepseek-chat', 'DeepSeek · DeepSeek Chat']])
@@ -234,13 +235,13 @@ describe('the quick chat choice', () => {
 
 describe('the chooser', () => {
   it('starts on the remembered choice with Enter', () => {
-    rememberQuickChoice({ agent: 'claude', model: 'claude-sonnet-5-6' })
+    rememberQuickChoice({ agent: 'claude', model: SONNET.id })
     const onStart = vi.fn()
     render(<QuickChatSheet agents={['claude', 'codex', 'gemini']} onStart={onStart} onClose={() => {}} />)
     const list = screen.getByRole('listbox', { name: 'Claude model' })
     expect(list).toHaveFocus()
     fireEvent.keyDown(list, { key: 'Enter' })
-    expect(onStart).toHaveBeenCalledWith({ agent: 'claude', model: 'claude-sonnet-5-6' })
+    expect(onStart).toHaveBeenCalledWith({ agent: 'claude', model: SONNET.id })
   })
 
   it('starts another vendor’s model in two clicks', () => {
@@ -321,17 +322,17 @@ describe('the Inbox in the chooser', () => {
 
   it('starts a chat from an item on the agent picked, in its project, with the item as the first message', async () => {
     inbox.items = saved
-    rememberQuickChoice({ agent: 'claude', model: 'claude-sonnet-5-6' })
+    rememberQuickChoice({ agent: 'claude', model: SONNET.id })
     const onStart = vi.fn()
     render(<QuickChatSheet agents={['claude', 'codex']} onStart={onStart} onClose={() => {}} />)
     const [first] = await screen.findAllByRole('button', { name: /Start a chat/ }, { timeout: 5000 })
     fireEvent.click(first!)
-    expect(onStart).toHaveBeenCalledWith({ agent: 'claude', model: 'claude-sonnet-5-6', prompt: 'Queue the CI flake check\n\n"/d/inbox/x/IMG 1.png"', cwd: '/work/alpha' })
+    expect(onStart).toHaveBeenCalledWith({ agent: 'claude', model: SONNET.id, prompt: 'Queue the CI flake check\n\n"/d/inbox/x/IMG 1.png"', cwd: '/work/alpha' })
     const req = quickChatRequest(onStart.mock.calls[0]![0])
-    expect(req).toEqual({ cwd: '/work/alpha', prompt: 'Queue the CI flake check\n\n"/d/inbox/x/IMG 1.png"', model: 'claude-sonnet-5-6' })
+    expect(req).toEqual({ cwd: '/work/alpha', prompt: 'Queue the CI flake check\n\n"/d/inbox/x/IMG 1.png"', model: SONNET.id })
     // The message and folder are this chat's, never remembered for the next.
     rememberQuickChoice(onStart.mock.calls[0]![0])
-    expect(rememberedQuickChoice(['claude'])).toEqual({ agent: 'claude', model: 'claude-sonnet-5-6' })
+    expect(rememberedQuickChoice(['claude'])).toEqual({ agent: 'claude', model: SONNET.id })
   })
 
   it('deletes on the second click, not the first', async () => {

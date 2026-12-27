@@ -6,6 +6,7 @@
     python3 scripts/pricing-watch.py --source anthropic=page.md   # read a saved page
 
     python3 scripts/pricing-watch.py --only kimi --only zen   # some sources
+    python3 scripts/pricing-watch.py --save findings.json     # the report, and the JSON in a file
 
 Exit status: 0 no drift, 1 drift, 2 a source could not be read (drift or not),
 3 the script itself failed. The daily `pricing-watch` workflow turns 1 and 2
@@ -14,8 +15,9 @@ priced as another, a changed price, or a context window that differs; the rest
 (new ids on model lists, Cursor names with no mapping, retirements, ...) is
 reported "for information" and never sets the exit status.
 
-This script only reports. It never edits pricing/pricing.json: a price reaches
-the table by hand, with its source and the date it was read (CLAUDE.md rule 6).
+This script only reports. It never edits pricing/pricing.json:
+scripts/pricing-propose.py turns its findings into a proposed change, which a
+person checks against the page and merges (CLAUDE.md rule 6).
 
 Each source is one entry in SOURCES: a URL list to try in order, a parser that
 turns the page text into PageModel rows, and a mode saying how compare() holds
@@ -1389,7 +1391,9 @@ def compare(table: dict, results: list, today: str | None = None, cursor_local=N
                 f["ignored"].append({"source": src.name, "model": pm.id})
                 continue
             seen.add(pm.id)
-            base = {"source": src.name, "model": pm.id, "display": pm.display, "page": pm.prices}
+            base = {"source": src.name, "model": pm.id, "display": pm.display, "page": pm.prices,
+                    "url": how, "owned": bool(src.owns(pm.id)), "tier_text": pm.tiers,
+                    "tier_prices": pm.tier_prices, "context_window": pm.context}
             if pm.detail_error:
                 f["detail"].append({"source": src.name, "model": pm.id, "error": pm.detail_error})
             if pm.alias:
@@ -1459,6 +1463,28 @@ def compare(table: dict, results: list, today: str | None = None, cursor_local=N
                 if src.owns(r["id"]) and r["id"] not in seen:
                     f["gone"].append({"source": src.name, "model": r["id"]})
     return f
+
+
+def add_contexts(f: dict, results: list, fetcher=fetch) -> None:
+    """Give each missing model the context window its vendor's model list, or
+    the model's own page, states; one that states none is left without."""
+    for i in f["missing"]:
+        if i["context_window"] is not None:
+            continue
+        for src, models, _, _ in results:
+            if src.mode != "overview" or not models or not src.owns(i["model"]):
+                continue
+            pm = next((m for m in models if m.id == i["model"]), None)
+            if pm is None:
+                continue
+            if pm.context is None and src.detail and fetcher:
+                try:
+                    found = src.detail_parse(fetcher(src.detail(pm.id), {}))
+                except (urllib.error.URLError, OSError, ValueError):
+                    found = None
+                if found:
+                    pm.context, pm.context_exact = found
+            i["context_window"] = pm.context
 
 
 def pick(row: dict) -> dict:
@@ -1584,15 +1610,16 @@ def report(f: dict, table: dict, results: list, today: str) -> str:
     if exit_code(f) == 0:
         out.append("No drift: every watched model on the pages matches its row.")
     else:
-        out.append("Copy a number into `pricing/pricing.json` by hand, with the page and the date "
-                   "it was read in a note, and bump `version` "
-                   "(`.ai/06-engineering-rules.md`, pricing). This report is not a source.")
+        out.append("A number reaches `pricing/pricing.json` with the page and the date it was read in "
+                   "a note and a `version` bump (`.ai/06-engineering-rules.md`, pricing). This report "
+                   "is not a source: check each figure on the vendor's page before merging it.")
     return "\n".join(out).rstrip() + "\n"
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--json", action="store_true", help="print findings as JSON")
+    ap.add_argument("--save", metavar="FILE", help="also write the findings as JSON to FILE")
     ap.add_argument("--table", default=str(TABLE), help="pricing table to compare against")
     ap.add_argument("--source", action="append", default=[], metavar="NAME=FILE",
                     help="read a saved page for a source instead of fetching it")
@@ -1610,14 +1637,16 @@ def main(argv=None) -> int:
         models, how, err = read_source(src, saved.get(src.name), rows)
         results.append((src, models, how, err))
     f = compare(table, results, today)
+    add_contexts(f, results, None if saved else fetch)
     code = exit_code(f)
+    found = json.dumps({"checked": today, "table_version": table.get("version"),
+                        "exit": code, "findings": f,
+                        "sources": [{"name": s.name, "read_from": how, "models": None if m is None else len(m),
+                                     "error": e} for s, m, how, e in results]}, indent=2) + "\n"
+    if args.save:
+        pathlib.Path(args.save).write_text(found, encoding="utf-8")
     if args.json:
-        json.dump({"checked": today, "table_version": table.get("version"),
-                   "exit": code, "findings": f,
-                   "sources": [{"name": s.name, "read_from": how, "models": None if m is None else len(m),
-                                "error": e} for s, m, how, e in results]},
-                  sys.stdout, indent=2)
-        sys.stdout.write("\n")
+        sys.stdout.write(found)
     else:
         sys.stdout.write(report(f, table, results, today))
     return code
