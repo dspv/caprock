@@ -1,0 +1,122 @@
+name: npm
+
+# After each release, put the one marked Latest on npm as `caprock` and its six
+# platform packages `@caprock/<os>-<cpu>`, unless they are there already
+# (scripts/npm-packages.py; docs/RELEASING.md § npm). release.yml's last job
+# starts it and does not wait: a failure here never touches a release. Once a
+# week it also looks by itself, for a release whose start was missed.
+#
+# Trusted Publishing: npm knows this repository, this file's name and the
+# environment `npm` for each of the seven packages; renaming any of the three
+# breaks it. A package must exist before npm takes that link, so the first
+# version goes by the environment's secret NPM_TOKEN. npm ends publishing by
+# token in January 2027: once the links are there, the secret is deleted.
+on:
+  schedule:
+    - cron: "53 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: packages of the Latest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.latest.outputs.version }}
+      new: ${{ steps.latest.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      # `caprock` is published last, so its version there means all seven are.
+      - name: is Latest on npm already
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          tag=$(gh release view -R "$REPO" --json tagName --jq .tagName)
+          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "https://registry.npmjs.org/caprock/${tag#v}")
+          case "$code" in
+            200) new=false; echo "$tag is on npm already." ;;
+            404) new=true ;;
+            *) echo "::error::npm answered $code"; exit 1 ;;
+          esac
+          { echo "tag=$tag"; echo "version=${tag#v}"; echo "new=$new"; } >> "$GITHUB_OUTPUT"
+      - name: build
+        if: steps.latest.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.latest.outputs.tag }}
+        run: |
+          mkdir archives
+          gh release download "$TAG" -R "$REPO" -D archives -p "caprock_${TAG#v}_*.tar.gz" -p "caprock_${TAG#v}_*.zip" -p checksums.txt
+          python3 scripts/npm-packages.py "$TAG" archives npm-dist
+          # An artifact keeps no file modes, and the programs need theirs.
+          tar cf npm-dist.tar npm-dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6.0.0
+        if: steps.latest.outputs.new == 'true'
+        with:
+          name: packages
+          path: npm-dist.tar
+          retention-days: 7
+          if-no-files-found: error
+
+  try:
+    name: installs and runs (${{ matrix.os }})
+    needs: build
+    if: needs.build.outputs.new == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest, windows-11-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
+        with:
+          name: packages
+      - name: npm installs it, and the programs run
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: tar xf npm-dist.tar && bash packaging/npm/try.sh npm-dist "$VERSION"
+
+  publish:
+    name: publish
+    needs: [build, try]
+    if: needs.build.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/caprock
+    permissions:
+      contents: read
+      id-token: write # Trusted Publishing, and the provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v7.0.0
+        with:
+          name: packages
+      - run: tar xf npm-dist.tar && bash packaging/npm/publish.sh npm-dist
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }} # empty once the links are there
+          NPM_CONFIG_PROVENANCE: "true"
