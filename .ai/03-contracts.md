@@ -4293,7 +4293,10 @@ and once a minute as the fallback for a daemon before them; it asked every
   listed: a controlling terminal (`e_tdev` on macOS, `tty_nr` on Linux;
   Windows has none to check), a live session's process tree, another user,
   younger than two minutes (`ptyhost.OrphanAge`), an executable inside a
-  macOS app bundle, this daemon, the doctor, and the daemon it asked.
+  macOS app bundle, an `mcp_server` or `claude_child` whose agent still runs
+  (2026-12-28: `CLAUDE_PID` or `CLAUDE_CODE_SESSION_ID` in its environment,
+  judged as for `hold`; the shell it was started from exits at once, so a
+  gone parent alone does not make it a leftover), this daemon, the doctor, and the daemon it asked.
   `note` says what a scan could not look at (Windows; no daemon, so no
   sessions).
 - **`verdicts`** are `{level: "ok"|"warn", code, text}`, warnings first.
