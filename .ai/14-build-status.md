@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-27 — 0.250.3: a lighter window, and memory that outlives a compaction
+
+A patch by the owner's choice, though part of it is new. The window reads far less from the daemon and the 2nd Brain graph costs less to open; *Last 30 days* shows 30 and the Week card's buttons stay on screen (#1565). A session gets its memories back after Claude Code compacts it, and questions with known answers check the search (#1566). An open question closes once a later memory answers it (#1567). The last was tried with haiku on a copy of a real memory; a compaction in a live `claude` was not, only by tests. Windows and Linux by CI only.
+
 ### 2026-12-27 — 0.250.2: a failed agent install says so
 
 A patch the owner asked for, after a first run of 0.250.1 on a clean Linux. An agent install that fails says it did not install, with the installer's last line and its terminal one click away; a newcomer without a project keeps the task box after a restart; two settings saved at once are both kept; the install commands in `docs/install-agent.md` are whole again, and `scripts/align-tables.py` refuses the rows it used to cut (#1563). Checked in an Ubuntu container; Windows by CI only.
