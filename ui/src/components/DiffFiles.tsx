@@ -1,3 +1,4 @@
+import { useShellHeight } from '@/lib/shellHeight'
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { FileDiff } from '@/lib/api'
 import { noPatch } from '@/lib/filePatches'
@@ -13,22 +14,6 @@ const LONG_LINE = 2000
 const STATUS_LETTER: Record<string, string> = { added: 'A', untracked: 'U', deleted: 'D', modified: 'M', renamed: 'R', copied: 'C' }
 
 interface Selected { path: string; line: number }
-
-/** The height of the dashboard's sticky header, which wraps to two or three
- *  rows on a phone: a file header sticks just under it, not behind it. */
-function useShellHeight(): number {
-  const [height, setHeight] = useState(0)
-  useEffect(() => {
-    const el = document.querySelector<HTMLElement>('[data-shell-header]')
-    if (!el) return
-    setHeight(el.offsetHeight)
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => setHeight(el.offsetHeight))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  return height
-}
 
 /**
  * The changed files of a diff, each expanding to its patch.

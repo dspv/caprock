@@ -3,8 +3,13 @@
  *
  * The screen is calm and the card is the playful part. Everything is computed
  * on this machine from GET /v1/week, and the PNG is drawn in the browser from
- * the card on screen — no upload, no font fetch, nothing leaves until the user
- * posts the file themselves.
+ * the card on screen — no font fetch, and nothing leaves until the user shares
+ * it: Copy image and Save image stay on this machine, and Share holds the same
+ * destinations as every other card (ShareActions).
+ *
+ * The bar with the week and those buttons sticks under the header: the card is
+ * taller than most windows, and scrolled to it the buttons were gone (owner,
+ * 2026-12-27).
  *
  * Weeks are seven local days, the same days the Cost screen's 7d range uses;
  * the default ends today, and the arrows step a week at a time.
@@ -14,7 +19,11 @@ import { CompactionsPanel } from '@/components/CompactionsPanel'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
-import { addDays, rangeLabel, weekWord } from '@/lib/week'
+import { addDays, postText, rangeLabel, weekWord } from '@/lib/week'
+import { copyImage } from '@/lib/attachments'
+import { isTauri } from '@/lib/appmode'
+import { useShellHeight } from '@/lib/shellHeight'
+import { ShareActions, download as saveBlob } from '@/components/ShareActions'
 import { Empty, Panel, Skeleton } from '@/components/ui'
 import { CARD_SIZE, WeekCard, type CardLayout } from '@/components/WeekCard'
 import { renderCardPNG } from '@/lib/cardimage'
@@ -45,6 +54,9 @@ export function WeekScreen({ start: initial }: { start?: string } = {}) {
   const [busy, setBusy] = useState(false)
   const w = useApi(() => api.week(start), [start], { live: false })
   const card = useRef<HTMLElement>(null)
+  const [sharing, setSharing] = useState(false)
+  const [words, setWords] = useState<string | undefined>(undefined)
+  const top = useShellHeight()
 
   const setLayout = (l: CardLayout) => {
     setLayoutState(l)
@@ -52,6 +64,13 @@ export function WeekScreen({ start: initial }: { start?: string } = {}) {
   }
 
   useEffect(() => { setNote('') }, [start, layout])
+  useEffect(() => { setWords(undefined) }, [start])
+  useEffect(() => {
+    if (!sharing) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSharing(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [sharing])
 
   const week = w.data && w.data.start === start ? w.data : undefined
   const empty = !!week && week.sessions === 0
@@ -64,14 +83,7 @@ export function WeekScreen({ start: initial }: { start?: string } = {}) {
     try {
       const blob = await renderCardPNG(card.current, CARD_SIZE[layout])
       if (!blob) { setNote('This browser could not draw the image.'); return }
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = file
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      saveBlob(blob, file)
       setNote(`Saved ${file} to your downloads.`)
     } catch {
       setNote('Could not draw the image.')
@@ -82,9 +94,22 @@ export function WeekScreen({ start: initial }: { start?: string } = {}) {
 
   const copy = async () => {
     if (!card.current) return
+    if (isTauri()) {
+      setBusy(true)
+      setNote('')
+      try {
+        const b = await renderCardPNG(card.current, CARD_SIZE[layout])
+        setNote(b && await copyImage(b) ? 'Copied — paste it into a post.' : 'Could not copy the image — use Save image.')
+      } catch {
+        setNote('Could not copy the image — use Save image.')
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
     const Item = (window as unknown as { ClipboardItem?: typeof ClipboardItem }).ClipboardItem
     if (!Item || !navigator.clipboard?.write) {
-      setNote('This browser cannot copy images — use Download PNG.')
+      setNote('This browser cannot copy images — use Save image.')
       return
     }
     setBusy(true)
@@ -100,7 +125,7 @@ export function WeekScreen({ start: initial }: { start?: string } = {}) {
       await navigator.clipboard.write([new Item({ 'image/png': blob })])
       setNote('Copied — paste it into a post.')
     } catch {
-      setNote('Could not copy the image — use Download PNG.')
+      setNote('Could not copy the image — use Save image.')
     } finally {
       setBusy(false)
     }
@@ -108,7 +133,7 @@ export function WeekScreen({ start: initial }: { start?: string } = {}) {
 
   return (
     <div className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-week-bar className="sticky z-[5] -my-1 flex flex-wrap items-center gap-2 bg-bg py-1" style={{ top: `calc(var(--top-chrome) + ${top}px)` }}>
         <div className="inline-flex items-center rounded-md bg-panel-2 p-0.5" role="group" aria-label="Week">
           <button type="button" onClick={() => setStart(addDays(start, -7))}
             className="px-2 py-1 text-[12px] text-fg hover:text-accent rounded-[5px]" aria-label="Previous week">‹</button>
@@ -139,18 +164,35 @@ export function WeekScreen({ start: initial }: { start?: string } = {}) {
           ))}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <button type="button" onClick={download} disabled={!week || empty || busy}
+          {/* What just happened is said here too: the panel's title may be scrolled away. */}
+          {note && <span role="status" className="text-[12px] text-fg-muted">{note}</span>}
+          <button type="button" onClick={() => setSharing((v) => !v)} disabled={!week || empty} aria-expanded={sharing}
             className="px-3 py-1 rounded-md text-[12px] font-medium bg-accent text-panel hover:bg-accent-strong disabled:opacity-40">
-            Download PNG
+            Share
+          </button>
+          <button type="button" onClick={download} disabled={!week || empty || busy}
+            className="px-3 py-1 rounded-md text-[12px] border border-border-strong text-fg hover:border-accent hover:text-accent disabled:opacity-40">
+            Save image
           </button>
           <button type="button" onClick={copy} disabled={!week || empty || busy}
             className="px-3 py-1 rounded-md text-[12px] border border-border-strong text-fg hover:border-accent hover:text-accent disabled:opacity-40">
             Copy image
           </button>
         </div>
+        {sharing && week && !empty && (
+          <div data-week-share className="absolute right-0 top-full mt-1 w-[480px] max-w-full rounded-[var(--radius-panel)] border border-border-strong bg-panel p-3 shadow-[var(--shadow-panel)]">
+            <ShareActions
+              build={async () => (card.current ? renderCardPNG(card.current, CARD_SIZE[layout]) : null)}
+              fileName={() => file}
+              text={words ?? postText(week, weekWord(week, today))}
+              onText={setWords}
+              onShared={() => setSharing(false)}
+            />
+          </div>
+        )}
       </div>
 
-      <Panel title="Your agents, one week" right={<span className="num">{note || (week?.partial ? 'still counting — this week has not ended' : 'measured on this machine')}</span>}>
+      <Panel title="Your agents, one week" right={<span className="num">{week?.partial ? 'still counting — this week has not ended' : 'measured on this machine'}</span>}>
         <div className="p-3">
           {w.error && !week && <Empty title="Cannot reach the daemon">{w.error.message}</Empty>}
           {!week && !w.error && <Skeleton rows={6} />}
