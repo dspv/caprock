@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-28 — 0.250.8: the year card without the wait, npm and VS Code
+
+A patch the owner asked for after the year card opened on an empty window on their Windows PC: its first count took 9.4 s there. The year now reads only the commands that opened or merged a pull request, before the click, and any longer count shows how much is read and how long is left (#1588, #1589). Cold-disk times are from a Linux container with a 305 MB copy, 1.3 s to 0.4 s; the PC itself is not measured again yet. The first release `release.yml` sends to npm, as `@caprock/cli` because npm refused `caprock` (#1587), and to the VS Code Marketplace (#1585); the extension was not tried in Cursor, over Remote-SSH, in WSL or in containers.
+
 ### 2026-12-27 — 0.250.7: `caprock cost` without the daemon, and the way to PyPI
 
 A small patch the owner asked for, so that the page on PyPI can promise `uvx caprock cost`. The command reads the agents' own files once when nothing runs; on the owner's history it came to $2,075 against the running daemon's $2,074, in 46 s. A copy uv, pipx, pip or npm installed names its own update command, and one run from a cache refuses what lasts (#1581). Wheels of it were tried on clean Debian and Alpine (arm64) and on a Mac; Windows and x64 by `pypi.yml` before it publishes. The phone app is built with Xcode 27 (#1578).

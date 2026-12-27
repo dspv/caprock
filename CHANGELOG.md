@@ -12,6 +12,33 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.250.8] - 2026-12-28
+
+### Added
+
+- **vscode:** a small extension for the VS Code status bar: which agent waits
+  for you, how much of Claude's and Codex's limits is used, and today's
+  estimated cost. A click opens the waiting session. It asks only the Caprock
+  on your computer and sends nothing.
+- **npm:** `npx @caprock/cli cost` shows what your coding agents cost without
+  installing anything. The app is still the way to use Caprock; this is the
+  command alone, for a machine with Node and no desktop.
+
+### Changed
+
+- **A long count in the share window shows how far it is:** a bar, how many of
+  your agents' calls are read, and about how long is left, instead of *Drawing
+  your card…*.
+
+### Fixed
+
+- **The year card no longer opens on an empty window.** Your 2026 is counted
+  as soon as the strip offers it, not after the click, and it reads only the
+  commands that opened or merged a pull request instead of everything the
+  agents ran: 0.4 s instead of 1.3 s from a cold disk on a 305 MB database. A
+  count cut off by a restart is asked again by itself, with a *Try again*
+  button if it keeps failing.
+
 ## [0.250.7] - 2026-12-27
 
 ### Changed
