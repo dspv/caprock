@@ -71,6 +71,29 @@ function everyDay(bars: Bar[]): Bar[] {
   return out
 }
 
+/** The day n days before iso (after it, for a negative n), walked in UTC. */
+function daysBefore(iso: string, n: number): string {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - n)
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * The n days that end today, each present: a panel titled "Last 30 days" that
+ * drew only the days since the first spend showed eleven on a new computer
+ * and read as broken (owner, 2026-12-27). A row the server sent outside those
+ * days (a phone in another time zone) is kept.
+ */
+export function wholeWindow(bars: Bar[], today: string, n: number): Bar[] {
+  if (bars.length === 0) return bars
+  const empty = (day: string): Bar => ({ day, cost: 0, tokens: 0, sessions: 0 })
+  const first = daysBefore(today, n - 1)
+  const out = [...bars]
+  if (out[0]!.day > first) out.unshift(empty(first))
+  if (out[out.length - 1]!.day < today) out.push(empty(today))
+  return everyDay(out)
+}
+
 export function DayGrid({ bars, active, onActive, maxCell = 44 }: {
   bars: Bar[]
   active: string | null

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { DayGrid } from './DayGrid'
+import { DayGrid, wholeWindow } from './DayGrid'
 
 const bar = (day: string, cost: number) => ({ day, cost, tokens: 0, sessions: 0 })
 
@@ -78,5 +78,20 @@ describe('DayGrid', () => {
       />,
     )
     expect(screen.getByLabelText('2026-08-17: $0.00')).toBeTruthy()
+  })
+})
+
+describe('wholeWindow', () => {
+  it('has every one of the 30 days, on a computer with eleven days of history', () => {
+    const got = wholeWindow([bar('2026-12-17', 3), bar('2026-12-26', 5)], '2026-12-27', 30)
+    expect(got).toHaveLength(30)
+    expect(got[0]).toEqual(bar('2026-11-28', 0))
+    expect(got[29]).toEqual(bar('2026-12-27', 0))
+    expect(got.reduce((a, d) => a + d.cost, 0)).toBe(8)
+  })
+
+  it('keeps a day outside the window, and leaves no history as none', () => {
+    expect(wholeWindow([bar('2026-12-28', 1)], '2026-12-27', 30).at(-1)?.day).toBe('2026-12-28')
+    expect(wholeWindow([], '2026-12-27', 30)).toEqual([])
   })
 })
