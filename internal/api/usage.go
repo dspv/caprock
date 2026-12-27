@@ -29,6 +29,21 @@ type UsageResponse struct {
 	Total         store.UsageRow   `json:"total"`
 }
 
+// PRUsageResponse answers GET /v1/usage?by=pr.
+type PRUsageResponse struct {
+	By            string             `json:"by"`
+	FromMs        int64              `json:"from_ms"`
+	RecordsFromMs int64              `json:"records_from_ms"`
+	Pricing       string             `json:"pricing_version"`
+	Rows          []store.PRUsageRow `json:"rows"`
+	Total         store.UsageRow     `json:"total"`
+	// NoPR is the part of Total by sessions that worked on no pull request.
+	NoPR store.UsageRow `json:"no_pr"`
+	// GitHubConnected and Reading are the work report's.
+	GitHubConnected bool `json:"github_connected"`
+	Reading         bool `json:"reading,omitempty"`
+}
+
 // SearchHit is one reply a search found, as GET /v1/search answers it.
 type SearchHit struct {
 	EventID   int64  `json:"event_id"`
@@ -76,17 +91,40 @@ func (s *Server) sinceFrom(v string) (int64, error) {
 	return from, nil
 }
 
+// usagePRsReadBack is how far back asking by pull request has GitHub's lists
+// read, the work report's longest period: a terminal asking for everything is
+// no reason to read every list a repository ever had.
+const usagePRsReadBack = 90 * 24 * time.Hour
+
+// handleUsagePRs is handleUsage by pull request.
+func (s *Server) handleUsagePRs(w http.ResponseWriter, r *http.Request, f store.UsageFilter) {
+	t, err := store.UsageByPRs(r.Context(), s.d.Store.DB(), f, s.slugsOf)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	// As the work report does, on every ask: what github_prs lacks of the
+	// range is read in the background, for the next ask to hold.
+	s.fillWeekPRs(r.Context(), t.Repos, max(f.From, s.d.Now().Add(-usagePRsReadBack).UnixMilli()))
+	resp := PRUsageResponse{By: string(store.UsageByPR), FromMs: f.From, RecordsFromMs: t.RecordsFrom, Rows: t.Rows, Total: t.Total, NoPR: t.NoPR,
+		GitHubConnected: s.githubConnected(), Reading: s.readingPRs(t.Repos)}
+	if s.d.Table != nil {
+		resp.Pricing = s.d.Table.Version
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 // handleUsage counts tokens and cost since a day, by project, session, agent,
-// model or day.
+// model, day or pull request.
 func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	by := store.UsageBy(q.Get("by"))
 	if by == "" {
 		by = store.UsageByProject
 	}
-	known := make([]string, 0, len(store.UsageBys))
+	known := make([]string, 0, len(store.UsageGroupings))
 	ok := false
-	for _, b := range store.UsageBys {
+	for _, b := range store.UsageGroupings {
 		known = append(known, string(b))
 		ok = ok || b == by
 	}
@@ -103,9 +141,12 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 		s.failCode(w, http.StatusBadRequest, err)
 		return
 	}
-	t, err := store.Usage(r.Context(), s.d.Store.DB(), by, store.UsageFilter{
-		From: from, Project: strings.TrimSpace(q.Get("project")), Loc: s.d.Now().Location(),
-	})
+	f := store.UsageFilter{From: from, Project: strings.TrimSpace(q.Get("project")), Loc: s.d.Now().Location()}
+	if by == store.UsageByPR {
+		s.handleUsagePRs(w, r, f)
+		return
+	}
+	t, err := store.Usage(r.Context(), s.d.Store.DB(), by, f)
 	if err != nil {
 		s.fail(w, err)
 		return

@@ -21,10 +21,15 @@ const (
 	UsageByAgent   UsageBy = "agent"
 	UsageByModel   UsageBy = "model"
 	UsageByDay     UsageBy = "day"
+	// UsageByPR is UsageByPRs' grouping, not Usage's.
+	UsageByPR UsageBy = "pr"
 )
 
 // UsageBys are the groupings Usage knows, in the order help names them.
 var UsageBys = []UsageBy{UsageByProject, UsageBySession, UsageByAgent, UsageByModel, UsageByDay}
+
+// UsageGroupings are all a usage table can be asked by, pull requests too.
+var UsageGroupings = append(append([]UsageBy{}, UsageBys...), UsageByPR)
 
 // ownFigureAgents report a cost of their own, which Caprock passes through
 // rather than pricing their tokens (docs/agents.md, docs/cursor.md).
@@ -96,7 +101,13 @@ type UsageTable struct {
 	// RecordsFrom is the earliest turn Caprock holds at all (unix ms), 0 with
 	// none: a range that starts before it covers less than it asks for.
 	RecordsFrom int64
+	// roots are the repositories sessions ran in, for UsageByPRs.
+	roots map[string]usageRoot
 }
+
+// usageRoot is a repository root: whether the filter keeps it, and whether a
+// turn in range ran there.
+type usageRoot struct{ kept, used bool }
 
 // usageCell is one session's use of one model, in one quarter of an hour when
 // the table is by day.
@@ -172,6 +183,16 @@ func Usage(ctx context.Context, q Querier, by UsageBy, f UsageFilter) (UsageTabl
 		return out, err
 	}
 	labels := DisambiguateLabels(seen)
+	kept := func(key string) bool {
+		return f.Project == "" || strings.EqualFold(labels[key], f.Project) || strings.EqualFold(label[key], f.Project) || dir[key] == f.Project
+	}
+	out.roots = map[string]usageRoot{}
+	for _, in := range infos {
+		if in.root != "" {
+			_, used := seen[in.root]
+			out.roots[in.root] = usageRoot{kept: kept(in.root), used: used}
+		}
+	}
 
 	byKey := map[string]*UsageRow{}
 	var keys []string
@@ -183,7 +204,7 @@ func Usage(ctx context.Context, q Querier, by UsageBy, f UsageFilter) (UsageTabl
 		}
 		pkey := keyOf[c.sid]
 		project := labels[pkey]
-		if f.Project != "" && !strings.EqualFold(project, f.Project) && !strings.EqualFold(label[pkey], f.Project) && dir[pkey] != f.Project {
+		if !kept(pkey) {
 			continue
 		}
 		if c.in+c.out+c.cacheWrite+c.cacheRead == 0 && c.cost == 0 {

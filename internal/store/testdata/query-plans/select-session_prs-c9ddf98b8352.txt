@@ -1,0 +1,5 @@
+-- callers: store.(*PRUsageTable).elsewhere
+SELECT p.session_id, p.url, p.number, p.title, p.merged_at, p.closed_at, p.last_at, COALESCE(s.repo_root,'') FROM session_prs p JOIN sessions s ON s.session_id = p.session_id ORDER BY p.url, p.session_id
+    SCAN p USING INDEX sqlite_autoindex_session_prs_1
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    USE TEMP B-TREE FOR ORDER BY

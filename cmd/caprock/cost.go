@@ -71,13 +71,14 @@ func costCmd() *cobra.Command {
 	)
 	c := &cobra.Command{
 		Use:   "cost",
-		Short: "Print tokens and estimated cost per project, session, agent, model or day",
+		Short: "Print tokens and estimated cost per project, session, agent, model, day or pull request",
 		Long: "Counts the tokens of every coding agent Caprock reads on this computer and what they come to\n" +
 			"at API list prices. Read from the running Caprock; nothing leaves the machine.",
 		Example: "  caprock cost                              # each project, the last 30 days\n" +
 			"  caprock cost --by day --since 7d\n" +
 			"  caprock cost --by model --since 2026-12-01\n" +
 			"  caprock cost --by session --project shop\n" +
+			"  caprock cost --by pr --since 90d\n" +
 			"  caprock cost --by agent --since all --json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -88,11 +89,14 @@ func costCmd() *cobra.Command {
 			// Asked before the figures: a read that ends in between would leave
 			// short figures with nothing said about them.
 			reading := readingHistory(rt.Port)
-			var u costUsage
 			q := url.Values{"by": {by}, "since": {since}}
 			if project != "" {
 				q.Set("project", project)
 			}
+			if by == "pr" {
+				return costByPR(cmd.OutOrStdout(), rt.Port, q, reading, asJSON)
+			}
+			var u costUsage
 			if err := askDaemon(rt.Port, "/v1/usage?"+q.Encode(), &u); err != nil {
 				return err
 			}
@@ -103,7 +107,7 @@ func costCmd() *cobra.Command {
 			return writeCost(cmd.OutOrStdout(), rep, project)
 		},
 	}
-	c.Flags().StringVar(&by, "by", "project", "One row for each: project, session, agent, model or day")
+	c.Flags().StringVar(&by, "by", "project", "One row for each: project, session, agent, model, day or pr (pull request)")
 	c.Flags().StringVar(&since, "since", "30d", "Count from: 7d, 30d, 12h, today, all, or a day like 2026-12-01")
 	c.Flags().StringVar(&project, "project", "", "Only this project, by the name this command prints")
 	c.Flags().BoolVar(&asJSON, "json", false, "Machine-readable, every row")
@@ -126,14 +130,7 @@ func writeCost(out io.Writer, r costReport, project string) error {
 		fmt.Fprintf(&b, "%s\n\n", stillReading)
 	}
 	if len(r.Rows) == 0 {
-		switch {
-		case project != "" && r.RecordsFrom != "":
-			fmt.Fprintf(&b, "Nothing recorded for %q since then. `caprock cost --since all` lists the projects Caprock knows.\n", project)
-		case r.RecordsFrom != "":
-			fmt.Fprintf(&b, "Nothing recorded since then. Caprock's records start %s.\n", r.RecordsFrom)
-		default:
-			b.WriteString("Nothing recorded yet. Caprock counts sessions as your agents work.\n")
-		}
+		costReportEmpty(&b, r.RecordsFrom, project)
 		_, err := io.WriteString(out, b.String())
 		return err
 	}
@@ -198,6 +195,18 @@ func writeCost(out io.Writer, r costReport, project string) error {
 	}
 	_, err := io.WriteString(out, b.String())
 	return err
+}
+
+// costReportEmpty says why there is nothing to show.
+func costReportEmpty(b *strings.Builder, recordsFrom, project string) {
+	switch {
+	case project != "" && recordsFrom != "":
+		fmt.Fprintf(b, "Nothing recorded for %q since then. `caprock cost --since all` lists the projects Caprock knows.\n", project)
+	case recordsFrom != "":
+		fmt.Fprintf(b, "Nothing recorded since then. Caprock's records start %s.\n", recordsFrom)
+	default:
+		b.WriteString("Nothing recorded yet. Caprock counts sessions as your agents work.\n")
+	}
 }
 
 // costCell is a row's cost with its marks: "*" for the agent's own figure,

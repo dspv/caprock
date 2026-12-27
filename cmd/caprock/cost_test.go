@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -180,6 +181,89 @@ func TestCostAndSearchSayWhatIsWrong(t *testing.T) {
 			fakeDaemon(t, map[string]http.HandlerFunc{path: answers(body, nil), "/v1/status": answers(`{"ingest":{"backfill_done":false}}`, nil)})
 			if out, err := runCLI(t, args...); err != nil || !strings.HasPrefix(out, stillReading) {
 				t.Errorf("%v, does not say it is still reading:\n%s", err, out)
+			}
+		})
+	}
+}
+
+func prBody(t *testing.T, rows, total, none string, connected, reading bool) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]any{"by": "pr", "from_ms": msOf(t, "2026-11-27"), "records_from_ms": msOf(t, "2026-07-19"), "pricing_version": "p1",
+		"rows": json.RawMessage(rows), "total": json.RawMessage(total), "no_pr": json.RawMessage(none), "github_connected": connected, "reading": reading})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestCostByPR(t *testing.T) {
+	rows := fmt.Sprintf(`[
+		{"repo":"ada/shop","number":12,"url":"https://github.com/ada/shop/pull/12","title":"Faster\u001b[31m\ncheckout","state":"merged","at":%d,"agents":["claude"],"cost_usd":1234.5,"sessions":2,"cloud_agent":"claude"},
+		{"repo":"team/api","number":7,"url":"https://gitlab.example/team/api/-/merge_requests/7","at":%d,"agents":["opencode"],"cost_usd":2,"sessions":1,"own_figure":true},
+		{"repo":"ada/shop","number":13,"url":"https://github.com/ada/shop/pull/13","title":"Next","state":"open","at":1,"agents":["codex"],"cost_usd":0.25,"sessions":1}]`,
+		msOf(t, "2026-12-20"), msOf(t, "2026-12-21"))
+	var asked string
+	fakeDaemon(t, map[string]http.HandlerFunc{"/v1/usage": answers(prBody(t, rows, `{"cost_usd":20,"unpriced_tokens":1400}`, `{"cost_usd":3.5}`, true, false), &asked)})
+	out, err := runCLI(t, "cost", "--by", "pr", "--project", "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked != "by=pr&project=shop&since=30d" {
+		t.Errorf("asked %q", asked)
+	}
+	want := `PULL REQUEST     TITLE                    STATE                   COST
+ada/shop#12      Faster [31m checkout     merged 2026-12-20  $1,234.50
+team/api!7                                not known             $2.00*
+ada/shop#13      Next                     open                   $0.25
+No pull request  sessions linked to none                         $3.50
+
+Pull requests merged, closed or active since 2026-11-27, each with all the agent work recorded for it, from before that day too.
+Since 2026-11-27 agents cost $20.00 in all: $16.50 in sessions linked to a pull request, $3.50 in the rest.
+An estimate at API list prices, not a bill.
+* Includes the agent's own cost figure (OpenCode, Hermes, Cursor), not worked out by Caprock.
++ 1,400 tokens in the range have no known price and are in no cost here.
+A cloud agent opened ada/shop#12: what it spent there is not included.
+`
+	if out != want {
+		t.Errorf("got:\n%s\nwant:\n%s", out, want)
+	}
+	if out, err = runCLI(t, "cost", "--by", "pr", "--json"); err != nil {
+		t.Fatal(err)
+	}
+	var rep prCostReport
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Rows) != 3 || rep.NoPR.CostUSD != 3.5 || rep.Total.CostUSD != 20 || rep.From != "2026-11-27" || rep.Note != prCostNote || !rep.GitHubConnected {
+		t.Errorf("--json: %+v", rep)
+	}
+}
+
+func TestCostByPRWithLittleToShow(t *testing.T) {
+	long := "[" + strings.TrimSuffix(strings.Repeat(`{"repo":"a/b","number":1,"url":"u","state":"open","cost_usd":1},`, costSessionRows+3), ",") + "]"
+	refuse := func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"by \"pr\": want project, session, agent, model, day"}`))
+	}
+	for name, tc := range map[string]struct {
+		answer http.HandlerFunc
+		want   []string
+	}{
+		"no pull request":  {answers(prBody(t, `[]`, `{"cost_usd":4}`, `{"cost_usd":4}`, false, false), nil), []string{"No pull request with agent work", "$4.00 in the rest", "GitHub is not connected"}},
+		"nothing at all":   {answers(prBody(t, `[]`, `{}`, `{}`, true, false), nil), []string{"Nothing recorded since then"}},
+		"a long list":      {answers(prBody(t, long, `{"cost_usd":50}`, `{}`, true, true), nil), []string{"3 more", "$3.00", "still reading these repositories"}},
+		"an older Caprock": {refuse, []string{"restart it"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeDaemon(t, map[string]http.HandlerFunc{"/v1/usage": tc.answer})
+			out, err := runCLI(t, "cost", "--by", "pr")
+			if err != nil {
+				out += err.Error()
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(out, w) {
+					t.Errorf("no %q in:\n%s", w, out)
+				}
 			}
 		})
 	}
