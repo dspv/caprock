@@ -82,7 +82,7 @@ func TestKnownPRs(t *testing.T) {
 	}, 1); err != nil {
 		t.Fatal(err)
 	}
-	got, err := KnownPRs(ctx, q, "/r", "o/r")
+	got, err := KnownPRs(ctx, q, "/r", "o/r", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestKnownPRs(t *testing.T) {
 	if math.Abs(sum-12) > 1e-9 {
 		t.Fatalf("sum %v", sum)
 	}
-	if got, err := KnownPRs(ctx, q, "/r", ""); err != nil || len(got) != 0 {
+	if got, err := KnownPRs(ctx, q, "/r", "", nil); err != nil || len(got) != 0 {
 		t.Fatalf("no repo: %+v %v", got, err)
 	}
 }
@@ -145,7 +145,7 @@ func TestSpendByPRKeepsEndedSlices(t *testing.T) {
 	}
 	read := func() (float64, float64, int64) {
 		t.Helper()
-		m, err := SpendByPR(ctx, q, "/r", []PRRef{{URL: a}, {URL: b}})
+		m, err := SpendByPR(ctx, q, "/r", []PRRef{{URL: a}, {URL: b}}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -167,7 +167,7 @@ func TestSpendByPRKeepsEndedSlices(t *testing.T) {
 		t.Fatalf("after the total moved: %v %v %d", x, y, tok)
 	}
 	// Only the slices asked for are summed and kept; another is summed later.
-	m, err := SpendByPR(ctx, q, "/r", []PRRef{{URL: a}})
+	m, err := SpendByPR(ctx, q, "/r", []PRRef{{URL: a}}, nil)
 	if err != nil || m[a].CostUSD != 1 || len(m) != 1 {
 		t.Fatalf("one asked: %+v %v", m, err)
 	}

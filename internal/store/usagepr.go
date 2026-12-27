@@ -43,10 +43,7 @@ type PRUsageRow struct {
 //
 // The rows do not add up to Total less NoPR, and are not meant to: a pull
 // request's cost is all its work, and a session in the range may have worked
-// on one that moved before it. SpendByPR also cuts a session that worked in
-// two repositories by what it learned of the one it is asked through, so part
-// of such a session can be in both repositories' figures, here as on the
-// Pipeline.
+// on one that moved before it.
 type PRUsageTable struct {
 	Rows        []PRUsageRow
 	Total, NoPR UsageRow
@@ -55,8 +52,7 @@ type PRUsageTable struct {
 	Repos []string
 }
 
-// UsageByPRs is the table. slugsOf names the GitHub repository of each root
-// in order ("owner/name", or "" for none).
+// UsageByPRs is the table. slugsOf is RepoOf for many roots, in order.
 func UsageByPRs(ctx context.Context, q Querier, f UsageFilter, slugsOf func(context.Context, []string) []string) (PRUsageTable, error) {
 	out := PRUsageTable{Rows: []PRUsageRow{}}
 	used, err := Usage(ctx, q, UsageBySession, f)
@@ -83,6 +79,11 @@ func UsageByPRs(ctx context.Context, q Querier, f UsageFilter, slugsOf func(cont
 		return roots[a] < roots[b]
 	})
 	slugs := slugsOf(ctx, roots)
+	slugOf := map[string]string{}
+	for i, slug := range slugs {
+		slugOf[roots[i]] = slug
+	}
+	repoOf := func(_ context.Context, root string) string { return slugOf[root] }
 	known := map[string][]KnownPR{}
 	inRange := map[string]bool{}
 	onPR := map[string]bool{}
@@ -97,7 +98,7 @@ func UsageByPRs(ctx context.Context, q Querier, f UsageFilter, slugsOf func(cont
 				out.Repos = append(out.Repos, slug)
 			}
 			if _, read := known[slug]; !read {
-				if known[slug], err = KnownPRs(ctx, q, roots[i], slug); err != nil {
+				if known[slug], err = KnownPRs(ctx, q, roots[i], slug, repoOf); err != nil {
 					return out, err
 				}
 				for _, p := range known[slug] {
@@ -113,7 +114,7 @@ func UsageByPRs(ctx context.Context, q Querier, f UsageFilter, slugsOf func(cont
 			onPR[id] = true
 		}
 	}
-	if err := out.elsewhere(ctx, q, f, used.roots, roots, slugs, known, onPR); err != nil {
+	if err := out.elsewhere(ctx, q, f, used.roots, slugOf, onPR); err != nil {
 		return out, err
 	}
 	for _, s := range used.Rows {
@@ -147,11 +148,10 @@ func (t *PRUsageTable) add(from int64, repo string, p KnownPR) {
 // session's spend is charged to it all the same (SpendByPR), so without them
 // that part would be linked to a pull request and in no row. Every session
 // that recorded any pull request is marked in onPR.
-func (t *PRUsageTable) elsewhere(ctx context.Context, q Querier, f UsageFilter, at map[string]usageRoot, roots, slugs []string, known map[string][]KnownPR, onPR map[string]bool) error {
+func (t *PRUsageTable) elsewhere(ctx context.Context, q Querier, f UsageFilter, at map[string]usageRoot, slugOf map[string]string, onPR map[string]bool) error {
 	own := map[string]bool{}
-	slugOf := map[string]string{}
-	for i, slug := range slugs {
-		own[slug], slugOf[roots[i]] = true, slug
+	for _, slug := range slugOf {
+		own[slug] = true
 	}
 	rows, err := q.QueryContext(ctx, `
 		SELECT p.session_id, p.url, p.number, p.title, p.merged_at, p.closed_at, p.last_at, COALESCE(s.repo_root,'')
@@ -166,7 +166,7 @@ func (t *PRUsageTable) elsewhere(ctx context.Context, q Querier, f UsageFilter, 
 		merged, closed, last int64
 	}
 	prs := map[string]*found{}
-	byRoot := map[string][]*found{} // the root its first session ran in, which SpendByPR is asked through
+	var refs []PRRef
 	for rows.Next() {
 		var id, root string
 		var x found
@@ -181,7 +181,7 @@ func (t *PRUsageTable) elsewhere(ctx context.Context, q Querier, f UsageFilter, 
 		if p == nil {
 			p = &x
 			prs[x.URL] = p
-			byRoot[root] = append(byRoot[root], p)
+			refs = append(refs, PRRef{URL: x.URL})
 		}
 		p.Title = max(p.Title, x.Title)
 		p.merged, p.closed, p.last = max(p.merged, x.merged), max(p.closed, x.closed), max(p.last, x.last)
@@ -190,31 +190,22 @@ func (t *PRUsageTable) elsewhere(ctx context.Context, q Querier, f UsageFilter, 
 		return err
 	}
 	_ = rows.Close()
-	for root, found := range byRoot {
-		// With the root's own pull requests, so a session that worked on both
-		// is cut as the Pipeline cuts it.
-		var refs []PRRef
-		for _, p := range known[slugOf[root]] {
-			refs = append(refs, PRRef{URL: p.URL, Branch: p.head})
+	// Through no root: each of their sessions is charged as its own is.
+	spend, err := SpendByPR(ctx, q, "", refs, func(_ context.Context, root string) string { return slugOf[root] })
+	if err != nil {
+		return err
+	}
+	for _, r := range refs {
+		p := prs[r.URL]
+		p.At = movedAt(p.merged, p.closed, p.last)
+		switch {
+		case p.merged > 0:
+			p.State = "merged"
+		case p.closed > 0:
+			p.State = "closed"
 		}
-		for _, p := range found {
-			refs = append(refs, PRRef{URL: p.URL})
-		}
-		spend, err := SpendByPR(ctx, q, root, refs)
-		if err != nil {
-			return err
-		}
-		for _, p := range found {
-			p.At = movedAt(p.merged, p.closed, p.last)
-			switch {
-			case p.merged > 0:
-				p.State = "merged"
-			case p.closed > 0:
-				p.State = "closed"
-			}
-			p.Spend = spend[p.URL]
-			t.add(f.From, p.repo, p.KnownPR)
-		}
+		p.Spend = spend[p.URL]
+		t.add(f.From, p.repo, p.KnownPR)
 	}
 	return nil
 }

@@ -114,7 +114,7 @@ func TestUsageByPR(t *testing.T) {
 	var by UsageResponse
 	e.get(t, "/v1/usage", &by)
 	near("--by project's total", by.Total.CostUSD, u.Total.CostUSD)
-	known, err := store.KnownPRs(ctx, q, web, "ada/web")
+	known, err := store.KnownPRs(ctx, q, web, "ada/web", e.api.slugOf)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -136,7 +136,7 @@ func (s *Server) countWeekPRs(ctx context.Context, wk store.Week, loc *time.Loca
 			continue
 		}
 		ghMerged += len(gw.Merged)
-		known, err := store.KnownPRs(ctx, db, rootOf[slug], slug)
+		known, err := store.KnownPRs(ctx, db, rootOf[slug], slug, s.slugOf)
 		if err != nil {
 			return out, err
 		}

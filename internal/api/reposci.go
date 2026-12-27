@@ -416,7 +416,7 @@ func (s *Server) repoCIRow(ctx, gh context.Context, row RepoCIRow, repo github.R
 			cands = append(cands, p)
 		}
 	}
-	spend, err := store.SpendByPR(ctx, s.d.Store.DB(), root, prRefs(cands))
+	spend, err := store.SpendByPR(ctx, s.d.Store.DB(), root, prRefs(cands), s.slugOf)
 	if err != nil {
 		return row, err
 	}

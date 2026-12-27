@@ -39,6 +39,11 @@ import (
 // All at API list price, as every cost in Caprock is (session_stats.cost_usd,
 // events.cost_usd).
 
+// RepoOf names the GitHub repository a root is a checkout of ("owner/name",
+// lower case), or "" for none known. The store holds roots and pull request
+// addresses, never which goes with which; nil knows none.
+type RepoOf func(ctx context.Context, root string) string
+
 // PRRef names a pull request for SpendByPR: its link and head branch.
 type PRRef struct {
 	URL    string
@@ -75,6 +80,8 @@ type prTokens struct{ in, out, read, write int64 }
 
 type prSession struct {
 	branch, status, agent, sub string
+	root                       string
+	driven                     int // pull requests it recorded opening or merging
 	cost                       float64
 	tok                        prTokens
 	rows                       []prRow
@@ -93,7 +100,13 @@ type prRow struct {
 // idx_sessions_repo_branch), the session_prs rows of the sessions that
 // worked on one of prs, and, for a session cut between several, one sum per
 // slice over its events (through its (sid, ts) index).
-func SpendByPR(ctx context.Context, q Querier, repoRoot string, prs []PRRef) (map[string]PRSpend, error) {
+//
+// A session of another repository that worked on one of prs is charged as
+// SpendByPR charges it when asked through its own root, which repoOf names:
+// by its branch there, and cut at what is learned of it there. Without that,
+// each side cut it by half of what it did and both counted the same work
+// ($36 of $820 on the owner's database, 2026-12-27).
+func SpendByPR(ctx context.Context, q Querier, repoRoot string, prs []PRRef, repoOf RepoOf) (map[string]PRSpend, error) {
 	out := map[string]PRSpend{}
 	if len(prs) == 0 {
 		return out, nil
@@ -139,6 +152,17 @@ func SpendByPR(ctx context.Context, q Querier, repoRoot string, prs []PRRef) (ma
 	learned, err := learnPRs(ctx, q, repoRoot, prs)
 	if err != nil {
 		return nil, err
+	}
+	home, err := otherRepos(ctx, q, repoRoot, want, repoOf)
+	if err != nil {
+		return nil, err
+	}
+	for root, repo := range home {
+		more, err := learnRepo(ctx, q, root, repo)
+		if err != nil {
+			return nil, err
+		}
+		learned = append(learned, more...)
 	}
 	lrn := map[string][]learnedPR{}
 	for _, l := range learned {
@@ -223,7 +247,7 @@ func SpendByPR(ctx context.Context, q Querier, repoRoot string, prs []PRRef) (ma
 		}
 	}
 	rows, err := q.QueryContext(ctx, `
-		SELECT s.session_id, COALESCE(p.url,''), COALESCE(p.opened_at,0), COALESCE(p.last_at,0),
+		SELECT s.session_id, COALESCE(p.url,''), COALESCE(p.opened_at,0), COALESCE(p.last_at,0), COALESCE(p.opened_at,0) > 0 OR COALESCE(p.merged_at,0) > 0, COALESCE(s.repo_root,''),
 		       COALESCE(s.git_branch,''), s.status, COALESCE(NULLIF(s.agent,''),'claude'), COALESCE(s.subscription,''), COALESCE(st.cost_usd,0),
 		       COALESCE(st.tokens_in,0), COALESCE(st.tokens_out,0), COALESCE(st.cache_read,0), COALESCE(st.cache_write,0)
 		FROM sessions s
@@ -240,7 +264,8 @@ func SpendByPR(ctx context.Context, q Querier, repoRoot string, prs []PRRef) (ma
 		var id, url string
 		var at [2]int64
 		var x prSession
-		if err := rows.Scan(&id, &url, &at[0], &at[1], &x.branch, &x.status, &x.agent, &x.sub, &x.cost, &x.tok.in, &x.tok.out, &x.tok.read, &x.tok.write); err != nil {
+		var drove bool
+		if err := rows.Scan(&id, &url, &at[0], &at[1], &drove, &x.root, &x.branch, &x.status, &x.agent, &x.sub, &x.cost, &x.tok.in, &x.tok.out, &x.tok.read, &x.tok.write); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -255,12 +280,19 @@ func SpendByPR(ctx context.Context, q Querier, repoRoot string, prs []PRRef) (ma
 		if url != "" {
 			moments[id][url] = at
 		}
+		if drove {
+			sessions[id].driven++
+		}
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
 		return nil, err
 	}
 	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	// The ones its own repository charges whole, by their branch there.
+	if order, err = notOnOwnBranch(ctx, q, order, sessions, home, extra); err != nil {
 		return nil, err
 	}
 	// Each session's rows: what it recorded, with what it was matched to
@@ -365,6 +397,67 @@ func SpendByPR(ctx context.Context, q Querier, repoRoot string, prs []PRRef) (ma
 		out[u] = s
 	}
 	return out, nil
+}
+
+// otherRepos is the repository of each root, other than repoRoot, that a
+// session which worked on one of want ran in.
+func otherRepos(ctx context.Context, q Querier, repoRoot string, want map[string]bool, repoOf RepoOf) (map[string]string, error) {
+	out := map[string]string{}
+	if repoOf == nil {
+		return out, nil
+	}
+	args := make([]any, 0, len(want)+1)
+	for u := range want {
+		args = append(args, u)
+	}
+	args = append(args, repoRoot)
+	rows, err := q.QueryContext(ctx, `
+		SELECT DISTINCT s.repo_root FROM sessions s
+		WHERE s.session_id IN (SELECT session_id FROM session_prs WHERE url IN (?`+strings.Repeat(",?", len(want)-1)+`))
+		  AND s.repo_root <> '' AND s.repo_root <> ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var roots []string
+	for rows.Next() {
+		var root string
+		if err := rows.Scan(&root); err != nil {
+			return nil, err
+		}
+		roots = append(roots, root)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	_ = rows.Close() // before repoOf, which may take a while
+	for _, root := range roots {
+		if repo := repoOf(ctx, root); repo != "" {
+			out[root] = strings.ToLower(repo)
+		}
+	}
+	return out, nil
+}
+
+// notOnOwnBranch is order without the sessions of another repository that a
+// pull request there owns by its head branch: SpendByPR's first way, asked
+// through that repository.
+func notOnOwnBranch(ctx context.Context, q Querier, order []string, sessions map[string]*prSession, home map[string]string, extra map[string]int) ([]string, error) {
+	kept := order[:0]
+	for _, id := range order {
+		s := sessions[id]
+		if repo := home[s.root]; repo != "" && s.branch != "" && s.driven+extra[id] <= 1 {
+			var owned bool
+			if err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM github_prs WHERE repo = ? AND head = ?)`, repo, s.branch).Scan(&owned); err != nil {
+				return nil, err
+			}
+			if owned {
+				continue
+			}
+		}
+		kept = append(kept, id)
+	}
+	return kept, nil
 }
 
 // sliceMemo keeps the slice sums of ended sessions, per database and

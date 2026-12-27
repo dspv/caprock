@@ -75,8 +75,8 @@ Subagents count with the session that started them.
 - **Work linked to no pull request**: questions, experiments, commits straight to the main branch. It is not hidden: the
   terminal gives it a line of its own.
 
-Two more things to know. A session that worked in two repositories can be counted partly in both. And without GitHub
-connected, Caprock knows the pull requests your agents opened, pushed to or merged, but not the ones made in a browser.
+Without GitHub connected, Caprock knows the pull requests your agents opened, pushed to or merged, but not the ones made in
+a browser.
 
 OpenCode, Hermes Agent and Cursor report a cost of their own, and Caprock shows theirs. For Claude Code and Codex it
 prices the tokens itself. [How each agent is counted](agents.md#opencode-codex-and-deepseek-harness)

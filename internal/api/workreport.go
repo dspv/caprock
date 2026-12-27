@@ -167,7 +167,7 @@ func (s *Server) buildWorkReport(ctx context.Context, days int, from, to time.Ti
 			keyOf[root] = slug
 			if repos[slug] == nil {
 				out.slugs = append(out.slugs, slug)
-				ks, err := store.KnownPRs(ctx, db, root, slug)
+				ks, err := store.KnownPRs(ctx, db, root, slug, s.slugOf)
 				if err != nil {
 					return out, err
 				}

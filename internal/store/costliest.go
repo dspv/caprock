@@ -100,7 +100,7 @@ func PRURLPrefix(repo string) string { return "https://github.com/" + repo + "/p
 // same way the board charges its cards. For a head branch two share, the
 // open one owns it, else the most recently moved (SpendByPR's order). The
 // order is by number, newest first.
-func KnownPRs(ctx context.Context, q Querier, repoRoot, repo string) ([]KnownPR, error) {
+func KnownPRs(ctx context.Context, q Querier, repoRoot, repo string, repoOf RepoOf) ([]KnownPR, error) {
 	if repo == "" {
 		return nil, nil
 	}
@@ -196,7 +196,7 @@ func KnownPRs(ctx context.Context, q Querier, repoRoot, repo string) ([]KnownPR,
 	for i, p := range all {
 		refs[i] = PRRef{URL: p.URL, Branch: p.head}
 	}
-	spend, err := SpendByPR(ctx, q, repoRoot, refs)
+	spend, err := SpendByPR(ctx, q, repoRoot, refs, repoOf)
 	if err != nil {
 		return nil, err
 	}
