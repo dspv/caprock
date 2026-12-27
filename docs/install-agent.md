@@ -43,7 +43,10 @@ curl -fsSL https://caprock.dev/linux.sh | sh
 - **Windows:** downloads `Caprock-Windows-setup.exe` and runs it: a per-user
   install, no administrator prompt.
 - **Linux:** downloads `Caprock-Linux.AppImage` into `~/.local/share`, adds a
-  menu entry. No `sudo`.
+  menu entry. No `sudo`. That is x64 with glibc 2.35 or newer; on arm64 or an
+  older system it installs the background service instead (`caprock`,
+  `caprock-hook` and `caprock-pty-host` into `~/.local/bin`, checked against
+  the release's `checksums.txt`), with the same screens in a browser.
 
 The script does **not** touch Claude Code's settings. On first launch the app
 asks the user, in its own window, whether to keep Caprock running in the
@@ -83,7 +86,8 @@ Caprock's files:
 5. **Remove the program:** move Caprock to the Trash (macOS; `brew uninstall
    --cask --zap caprock-app` from Homebrew), Settings → Apps → Caprock
    (Windows), `sudo apt remove caprock` or `sudo dnf remove caprock` or delete
-   the AppImage (Linux); `brew uninstall caprock`, `scoop uninstall caprock`,
+   the AppImage, or `caprock`, `caprock-hook` and `caprock-pty-host` in
+   `~/.local/bin` (Linux); `brew uninstall caprock`, `scoop uninstall caprock`,
    or delete the binaries for any other install.
 
 Except from the `.deb` and the `.rpm`, the app does not put a `caprock` command
