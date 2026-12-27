@@ -1,7 +1,7 @@
 name: npm
 
-# After each release, put the one marked Latest on npm as `caprock` and its six
-# platform packages `@caprock/<os>-<cpu>`, unless they are there already
+# After each release, put the one marked Latest on npm as `@caprock/cli` and its
+# six platform packages `@caprock/<os>-<cpu>`, unless they are there already
 # (scripts/npm-packages.py; docs/RELEASING.md § npm). release.yml's last job
 # starts it and does not wait: a failure here never touches a release. Once a
 # week it also looks by itself, for a release whose start was missed.
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      # `caprock` is published last, so its version there means all seven are.
+      # `@caprock/cli` is published last, so its version there means all seven are.
       - name: is Latest on npm already
         id: latest
         env:
@@ -53,7 +53,7 @@ jobs:
           # need not wait for the Latest mark.
           tag=$(gh release view ${ASKED:+"$ASKED"} -R "$REPO" --json tagName,isDraft,isPrerelease --jq 'select((.isDraft or .isPrerelease)|not).tagName')
           [ -n "$tag" ] || { echo "::error::no published release"; exit 1; }
-          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "https://registry.npmjs.org/caprock/${tag#v}")
+          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "https://registry.npmjs.org/@caprock%2fcli/${tag#v}")
           case "$code" in
             200) new=false; echo "$tag is on npm already." ;;
             404) new=true ;;
@@ -112,7 +112,7 @@ jobs:
     timeout-minutes: 15
     environment:
       name: npm
-      url: https://www.npmjs.com/package/caprock
+      url: https://www.npmjs.com/package/@caprock/cli
     permissions:
       contents: read
       id-token: write # Trusted Publishing, and the provenance

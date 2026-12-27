@@ -152,14 +152,17 @@ run`) refuses the commands that start the service or write settings.
 ## npm (2026-12-27)
 
 `release.yml`'s last job starts `.github/workflows/npm.yml`, which puts the
-release marked Latest on npm: `caprock`, a small launcher, and six
+release marked Latest on npm: `@caprock/cli`, a small launcher, and six
 `@caprock/<os>-<cpu>` packages with the release's own programs, of which npm
 installs the one that fits. A failure there touches no release; run it again
-with `gh workflow run npm.yml` (`-f tag=vX.Y.Z` as for PyPI). It also looks once a week by itself.
+with `gh workflow run npm.yml` (`-f tag=vX.Y.Z` as for PyPI). It also looks
+once a week by itself.
 
 - **`scripts/npm-packages.py`** makes the packages, **`packaging/npm/try.sh`**
   installs and runs them on five runners, **`packaging/npm/publish.sh`**
-  publishes, `caprock` last, and skips what npm has already.
+  publishes, `@caprock/cli` last, and skips what npm has already.
+- **The name.** npm refused plain `caprock` (2026-12-27): "too similar" to an
+  unrelated `la9rock`. A name in our own scope is always allowed.
 - **Signing in.** npm trusts this repository, the file name `npm.yml` and the
   environment `npm`, for each of the seven packages: renaming one breaks it.
 - **A package's very first version** needs a token: npm adds that trust only to

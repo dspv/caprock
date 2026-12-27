@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # publish.sh DIR [npm publish options]: publishes the packages
-# scripts/npm-packages.py made in DIR, `caprock` last. Stops at the first
+# scripts/npm-packages.py made in DIR, `@caprock/cli` last. Stops at the first
 # error; run again, it skips what npm has already. Options are passed on:
 # --dry-run tries everything and publishes nothing.
 set -euo pipefail
