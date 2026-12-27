@@ -12,6 +12,15 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.250.5] - 2026-12-27
+
+### Fixed
+
+- **fix(ui):** a new chat starts on the newest version of the model you picked.
+  The pick was kept by exact version, so whoever once chose Opus 5.5 stayed on
+  it after Opus 5.6 came out. A saved model that is no longer offered now moves
+  to the newest of its family: Opus to Opus, Sonnet to Sonnet.
+
 ## [0.250.4] - 2026-12-27
 
 ### Changed
