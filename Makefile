@@ -216,7 +216,8 @@ e2e-prebuild: build-go ## Build bin/ and bin/e2e once for e2e shards to read (CA
 # The app bundles the daemon as a Tauri sidecar, which Tauri looks for as
 # app/src-tauri/binaries/caprock-<rust host triple>[.exe]; app-sidecar builds
 # it from this checkout so the app always carries the daemon it was built with,
-# and caprock-pty-host beside it, the binary the daemon holds terminals in.
+# and beside it caprock-pty-host, the binary the daemon holds terminals in, and
+# caprock-hook, the small one every agent step runs.
 APP_SRC    := app/src-tauri
 APP_TRIPLE  = $(shell rustc -vV 2>/dev/null | sed -n 's/^host: //p')
 # Bundle formats for app-bundle; empty means every format tauri.conf.json lists
@@ -232,11 +233,12 @@ APP_VERSION ?=
 # it builds exactly as before.
 
 .PHONY: app-sidecar
-app-sidecar: ## Build the daemon the app bundles (app/src-tauri/binaries/caprock[-pty-host]-<triple>)
+app-sidecar: ## Build the daemon the app bundles (app/src-tauri/binaries/caprock[-pty-host|-hook]-<triple>)
 	@[ -n "$(APP_TRIPLE)" ] || { echo "rustc not found: install Rust with rustup (see app/README.md)"; exit 1; }
 	@mkdir -p $(APP_SRC)/binaries
 	go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o $(APP_SRC)/binaries/caprock-$(APP_TRIPLE)$(EXE) ./cmd/caprock
 	go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o $(APP_SRC)/binaries/caprock-pty-host-$(APP_TRIPLE)$(EXE) ./cmd/caprock-pty-host
+	go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o $(APP_SRC)/binaries/caprock-hook-$(APP_TRIPLE)$(EXE) ./cmd/caprock-hook
 	@# macOS: the holder in its own signed bundle, Caprock Terminal.app (ADR-101).
 	@if [ "$$(uname -s)" = Darwin ]; then bash scripts/terminal-helper.sh $(APP_SRC)/binaries/caprock-pty-host-$(APP_TRIPLE) $(APP_SRC)/binaries $(or $(APP_VERSION),$(VERSION)); fi
 

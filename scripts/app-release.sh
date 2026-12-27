@@ -91,8 +91,9 @@ OUT="app/src-tauri/target/app-release"
 rm -rf "$OUT" && mkdir -p "$OUT" app/src-tauri/binaries
 
 echo "→ daemon $VERSION, universal"
-# caprock and caprock-pty-host, the binary the daemon holds terminals in.
-for bin in caprock caprock-pty-host; do
+# caprock, caprock-pty-host (the binary the daemon holds terminals in) and
+# caprock-hook (the small one every agent step runs).
+for bin in caprock caprock-pty-host caprock-hook; do
   for arch in arm64 amd64; do
     CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath \
       -ldflags "-s -w -X github.com/dspv/caprock/internal/version.Version=$VERSION $MAIL_LDFLAGS" \
@@ -226,7 +227,7 @@ else
   bash scripts/check-app-signature.sh "$APP"
 fi
 HELPER_EXE="Contents/Helpers/Caprock Terminal.app/Contents/MacOS/caprock-pty-host"
-for exe in MacOS/caprock-app MacOS/caprock MacOS/caprock-pty-host "${HELPER_EXE#Contents/}"; do
+for exe in MacOS/caprock-app MacOS/caprock MacOS/caprock-pty-host MacOS/caprock-hook "${HELPER_EXE#Contents/}"; do
   archs="$(lipo -archs "$APP/Contents/$exe")"
   [[ "$archs" == *x86_64* && "$archs" == *arm64* ]] || die "$exe is $archs, not universal"
 done

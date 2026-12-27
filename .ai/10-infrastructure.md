@@ -590,7 +590,8 @@ minutes, where both had levelled off. What was found:
 
 **A hook's start,** the same day, 120 runs of each: the desktop app's
 `caprock hook` 9.9 ms, the separate `caprock-hook` of the archives and
-Homebrew 5.2 ms (median). An agent's step runs two. About 3.4 ms of the first
+Homebrew 5.2 ms (median). An agent's step runs two. The app now ships
+`caprock-hook` too, and an update moves the hooks to it. About 3.4 ms of the first
 is package initialisation (`GODEBUG=inittrace=1`), most of it small; the one
 large piece, 0.7 ms, was Pocket's key pattern and is gone. A pattern with a
 large repeat (`{8,500}`) at package level costs every start: bound the length

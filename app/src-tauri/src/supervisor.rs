@@ -52,6 +52,17 @@ const HOLDER_EXE: &str = if cfg!(windows) {
     "caprock-pty-host"
 };
 
+/// The small program Claude Code runs at every step, shipped beside the daemon
+/// (cmd/caprock-hook). The daemon looks for it next to its own binary, copies
+/// it into the data dir and registers it (hooks.EnsureShim); without it the
+/// hooks run the whole daemon binary as `caprock hook`, which takes about
+/// twice as long to start.
+const SHIM_EXE: &str = if cfg!(windows) {
+    "caprock-hook.exe"
+} else {
+    "caprock-hook"
+};
+
 /// Where Homebrew links the `caprock` formula's binary, by prefix.
 const BREW_BINS: &[&str] = &[
     "/opt/homebrew/bin/caprock",
@@ -827,21 +838,24 @@ fn launch_agent_registered() -> bool {
 }
 
 /// Copies the bundled daemon to `dst` when it differs, and the terminal
-/// holder bundled beside it to beside `dst`, where the daemon looks for it.
+/// holder and the hook program bundled beside it to beside `dst`, where the
+/// daemon looks for them.
 ///
-/// The holder goes first, so a daemon started from `dst` finds it. It is
-/// best-effort: without it the daemon holds terminals in `caprock pty-host`,
-/// as it did before the holder shipped on its own, so a failure to copy it is
-/// no reason to fail the daemon's install.
+/// Those two go first, so a daemon started from `dst` finds them. They are
+/// best-effort: without them the daemon holds terminals in `caprock pty-host`
+/// and hooks run `caprock hook`, as before each shipped on its own, so a
+/// failure to copy one is no reason to fail the daemon's install.
 ///
 /// On macOS the Caprock Terminal helper (`Contents/Helpers/`, ADR-101) goes
 /// beside them too, as a whole bundle, the same best-effort way: without it
 /// the daemon starts the plain holder, as before.
 pub fn install_bin(src: &Path, dst: &Path) -> Result<(), String> {
     if let (Some(from), Some(to)) = (src.parent(), dst.parent()) {
-        let holder = from.join(HOLDER_EXE);
-        if holder.is_file() {
-            let _ = copy_bin(&holder, &to.join(HOLDER_EXE));
+        for exe in [HOLDER_EXE, SHIM_EXE] {
+            let bundled = from.join(exe);
+            if bundled.is_file() {
+                let _ = copy_bin(&bundled, &to.join(exe));
+            }
         }
         if cfg!(target_os = "macos") {
             if let Some(contents) = from.parent() {
@@ -1222,26 +1236,32 @@ mod tests {
     }
 
     #[test]
-    fn install_bin_brings_the_terminal_holder_along() {
-        let s = sup("holder");
+    fn install_bin_brings_the_terminal_holder_and_the_hook_along() {
+        for exe in [HOLDER_EXE, SHIM_EXE] {
+            install_bin_brings(exe);
+        }
+    }
+
+    fn install_bin_brings(exe: &str) {
+        let s = sup(exe);
         let bundle = s.data_dir.join("bundle");
         std::fs::create_dir_all(&bundle).unwrap();
         std::fs::write(bundle.join(EXE), b"daemon").unwrap();
-        // An app from before the holder shipped on its own: the daemon alone.
+        // An app from before it shipped on its own: the daemon alone.
         install_bin(&bundle.join(EXE), &s.bin()).unwrap();
-        let holder = s.bin().parent().unwrap().join(HOLDER_EXE);
-        assert!(!holder.exists());
-        std::fs::write(bundle.join(HOLDER_EXE), b"holder v1").unwrap();
+        let installed = s.bin().parent().unwrap().join(exe);
+        assert!(!installed.exists());
+        std::fs::write(bundle.join(exe), b"program v1").unwrap();
         install_bin(&bundle.join(EXE), &s.bin()).unwrap();
-        assert_eq!(std::fs::read(&holder).unwrap(), b"holder v1");
-        std::fs::write(bundle.join(HOLDER_EXE), b"holder v2").unwrap();
+        assert_eq!(std::fs::read(&installed).unwrap(), b"program v1");
+        std::fs::write(bundle.join(exe), b"program v2").unwrap();
         install_bin(&bundle.join(EXE), &s.bin()).unwrap();
-        assert_eq!(std::fs::read(&holder).unwrap(), b"holder v2");
+        assert_eq!(std::fs::read(&installed).unwrap(), b"program v2");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(&holder).unwrap().permissions().mode();
-            assert_eq!(mode & 0o111, 0o111, "the holder must be executable");
+            let mode = std::fs::metadata(&installed).unwrap().permissions().mode();
+            assert_eq!(mode & 0o111, 0o111, "{exe} must be executable");
         }
         assert_eq!(std::fs::read(s.bin()).unwrap(), b"daemon");
     }

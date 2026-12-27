@@ -22,6 +22,16 @@ cut; `scripts/changelog.py preview` prints that section now. The format is in
 - **perf(api):** the list of sessions answers about six times sooner. Naming
   a session that has no title read its first messages through again on every
   request; the name is now worked out once and kept until the session changes.
+- **perf(app):** Caprock's part of an agent's step starts in about half the
+  time. The desktop app now brings the small `caprock-hook` program that
+  Homebrew and the archives always had, instead of starting all of Caprock
+  twice a step, and moves the hooks to it by itself.
+
+### Fixed
+
+- **fix(hooks):** Caprock knows its own hook when its path has a space in it,
+  as the desktop app's always has on a Mac. A change of the hook's command
+  would have left the old one beside the new, and each step counted twice.
 
 ## [0.250.3] - 2026-12-27
 

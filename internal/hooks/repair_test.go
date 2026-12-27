@@ -37,7 +37,7 @@ func readBody(t *testing.T, p string) string {
 }
 
 // A shim a Homebrew install left in the data dir months ago is replaced by
-// the running caprock when no caprock-hook sits beside it (the desktop app),
+// the running caprock when no caprock-hook sits beside it (an older desktop app),
 // and the replacement leaves no temporary file behind.
 func TestStaleDataDirShimIsReplacedByTheRunningCaprock(t *testing.T) {
 	dir := t.TempDir()
@@ -83,6 +83,80 @@ func TestSiblingShimIsCopiedWhenItDiffers(t *testing.T) {
 	}
 	if got := readBody(t, config.ShimPath(data)); got != "hook new" {
 		t.Fatalf("shim: %q", got)
+	}
+}
+
+// An app that started bringing caprock-hook along: its hooks were registered
+// as `<self> hook`, and the first start of the new daemon moves every one of
+// them to the small program, once, beside a hook of the user's own.
+func TestHooksMoveToTheSmallProgramOnceItShips(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	data := filepath.Join(home, "Application Support", "caprock")
+	self := filepath.Join(data, "bin", exeName("caprock"))
+	writeExe(t, self, "caprock")
+	sp := filepath.Join(home, ".claude", "settings.json")
+	writeSettingsFile(t, sp, `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "afplay done.aiff"}]}]}}`)
+	if _, err := Install(sp, self+" hook"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureShimFrom(self, data); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(config.ShimPath(data)); !os.IsNotExist(err) {
+		t.Fatalf("a shim before the app brings one: %v", err)
+	}
+
+	writeExe(t, filepath.Join(data, "bin", filepath.Base(config.ShimPath(data))), "small")
+	if err := ensureShimFrom(self, data); err != nil {
+		t.Fatal(err)
+	}
+	r, err := RepairPaths(sp, ShimCommand(data), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Hooks != len(Events) {
+		t.Fatalf("moved %d hooks, want all %d", r.Hooks, len(Events))
+	}
+	body := readBody(t, sp)
+	if n := strings.Count(body, filepath.Base(config.ShimPath(data))); n != len(Events) {
+		t.Fatalf("the small program is registered %d times, want %d:\n%s", n, len(Events), body)
+	}
+	if strings.Contains(body, exeName("caprock")+`\" hook`) || !strings.Contains(body, "afplay done.aiff") {
+		t.Fatalf("settings after the move:\n%s", body)
+	}
+	if r, err := RepairPaths(sp, ShimCommand(data), ""); err != nil || r.Changed() {
+		t.Fatalf("a second start changed something: %+v %v", r, err)
+	}
+
+	// Install hooks over the older form never adds a second hook beside it.
+	other := filepath.Join(home, "other.json")
+	for _, cmd := range []string{self + " hook", ShimCommand(data)} {
+		if _, err := Install(other, cmd); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := strings.Count(readBody(t, other), `"command":`); n != len(Events) {
+		t.Fatalf("%d hooks after installing twice, want %d", n, len(Events))
+	}
+}
+
+func TestSelfHookProgram(t *testing.T) {
+	for cmd, want := range map[string]string{
+		`"/Users/a/Library/Application Support/caprock/bin/caprock" hook`: "/Users/a/Library/Application Support/caprock/bin/caprock",
+		`"C:/Users/a b/caprock.exe" hook`:                                 "C:/Users/a b/caprock.exe",
+		`"/a b/caprock hook"`:                                             "/a b/caprock",
+		`/usr/bin/caprock hook`:                                           "/usr/bin/caprock",
+		`"/a b/caprock" statusline`:                                       "",
+		`"/a b/caprock" hook --x`:                                         "",
+		`echo /usr/bin/caprock hook`:                                      "",
+		`"/a b/caprock`:                                                   "",
+		``:                                                                "",
+	} {
+		if got := selfHookProgram(cmd); got != want {
+			t.Errorf("selfHookProgram(%q) = %q, want %q", cmd, got, want)
+		}
 	}
 }
 

@@ -40,9 +40,9 @@ import (
 )
 
 func main() {
-	// Started as caprock-hook: the desktop app ships no separate shim, so the
-	// daemon puts this binary at <data dir>/caprock-hook (hooks.EnsureShim)
-	// and it runs as the shim there — the same code as `caprock hook`, which
+	// Started as caprock-hook: where no separate shim ships beside it (a
+	// desktop app from before 2026-12-27), the daemon puts this binary at
+	// <data dir>/caprock-hook (hooks.EnsureShim) and it runs as the shim there — the same code as `caprock hook`, which
 	// always exits 0 (rule 3).
 	if isShimName(os.Args[0]) {
 		shim.Run(os.Stdin, os.Stdout)

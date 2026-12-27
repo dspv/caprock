@@ -203,6 +203,9 @@ CGO_ENABLED=0 go build -trimpath \
 CGO_ENABLED=0 go build -trimpath \
   -ldflags "-s -w -X github.com/dspv/caprock/internal/version.Version=$VERSION" \
   -o "app/src-tauri/binaries/caprock-pty-host-$TRIPLE" ./cmd/caprock-pty-host
+CGO_ENABLED=0 go build -trimpath \
+  -ldflags "-s -w -X github.com/dspv/caprock/internal/version.Version=$VERSION" \
+  -o "app/src-tauri/binaries/caprock-hook-$TRIPLE" ./cmd/caprock-hook
 # The holder in its own bundle, Caprock Terminal.app (ADR-101), signed as the app is.
 bash scripts/terminal-helper.sh "app/src-tauri/binaries/caprock-pty-host-$TRIPLE" app/src-tauri/binaries "$VERSION"
 took "daemon"

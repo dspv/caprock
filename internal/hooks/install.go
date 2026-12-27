@@ -452,10 +452,8 @@ func isOurEntry(e *Object, shimPath string) bool {
 		if base == "caprock-hook" || base == "caprock-hook.exe" {
 			return true
 		}
-		if fields := strings.Fields(trimmed); len(fields) == 2 && fields[1] == "hook" {
-			if b := baseName(fields[0]); b == "caprock" || b == "caprock.exe" {
-				return true
-			}
+		if b := baseName(selfHookProgram(cs)); b == "caprock" || b == "caprock.exe" {
+			return true
 		}
 	}
 	return false
@@ -469,6 +467,33 @@ func ourEntry(shimPath string) *Object {
 	e := NewObject()
 	e.Set("hooks", []any{h})
 	return e
+}
+
+// selfHookProgram is the program of a command in the fallback form,
+// `"<exe>" hook`, `<exe> hook` or `"<exe> hook"` (what an older version
+// wrote), and "" for any other command. A quoted path may hold spaces, as the
+// desktop app's always does on macOS (`~/Library/Application Support/…`):
+// split on spaces, that one was taken for someone else's, so a second hook
+// would have been added beside it when the registered command changed.
+func selfHookProgram(cs string) string {
+	cs = strings.TrimSpace(cs)
+	if rest, quoted := strings.CutPrefix(cs, `"`); quoted {
+		prog, args, closed := strings.Cut(rest, `"`)
+		if !closed {
+			return ""
+		}
+		if strings.TrimSpace(args) == "hook" {
+			return prog
+		}
+		if p, ok := strings.CutSuffix(prog, " hook"); ok && strings.TrimSpace(args) == "" {
+			return p
+		}
+		return ""
+	}
+	if f := strings.Fields(cs); len(f) == 2 && f[1] == "hook" {
+		return f[0]
+	}
+	return ""
 }
 
 // ShellCommand renders a registration so the shell Claude Code runs it through

@@ -2827,8 +2827,9 @@ guide [docs/app.md § GitHub](../docs/app.md#github).
   `browser-<id>`, is named by no capability, so it is refused every command
   even on `127.0.0.1`; its store is non-persistent and its own; the one
   script the shell gives it reads the browser keys and can call nothing.
-- **The sidecar runs one binary** — the bundled `caprock`, with fixed
-  arguments.
+- **The app starts one binary** — the bundled `caprock`, with fixed
+  arguments. `caprock-pty-host` and `caprock-hook` beside it are copied into
+  the data directory's `bin/` and run by the daemon and by the agents' hooks.
 - **Tokens never in URLs.** The device token stays a header or WebSocket
   subprotocol (ADR-029). Terminal `since` and live `since` carry positions,
   never secrets.
@@ -2955,8 +2956,8 @@ the fallback since the Developer ID; see *With a Developer ID*):
   **self-signed** code-signing certificate ("Caprock Self-Signed Code
   Signing", RSA 2048, code-signing EKU, valid to 2036), whose requirement is
   `identifier "dev.caprock.app" and certificate leaf = H"<the certificate's
-  SHA-1>"` for the app and `identifier caprock` / `"caprock-pty-host"` and
-  the same leaf for the daemon binaries (the bundler signs the sidecars
+  SHA-1>"` for the app and `identifier caprock` / `"caprock-pty-host"` /
+  `"caprock-hook"` and the same leaf for the daemon binaries (the bundler signs the sidecars
   without an explicit identifier, so codesign takes the file name). Neither
   half changes between builds, so an answer given once survives updates.
   Measured locally: two daemon builds with different version stamps, signed

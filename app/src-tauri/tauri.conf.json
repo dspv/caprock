@@ -55,7 +55,8 @@
     ],
     "externalBin": [
       "binaries/caprock",
-      "binaries/caprock-pty-host"
+      "binaries/caprock-pty-host",
+      "binaries/caprock-hook"
     ],
     "category": "DeveloperTool",
     "shortDescription": "Mission control for coding agents",

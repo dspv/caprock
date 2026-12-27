@@ -407,7 +407,7 @@ Actions, `app-macos-build` picks the first of these that has its secrets:
   `scripts/macos-developer-id.sh` exports `APPLE_SIGNING_IDENTITY` and writes
   the `.p8` to a `0600` file under `RUNNER_TEMP` as `APPLE_API_KEY_PATH`.
   `tauri build` imports `APPLE_CERTIFICATE` into a temporary keychain of its
-  own, signs the app and both daemon binaries (`externalBin`) with the
+  own, signs the app and the three daemon binaries (`externalBin`) with the
   hardened runtime and `Entitlements.plist`, notarizes the `.app` with the
   API key and staples it. `scripts/app-release.sh` then notarizes and
   staples the `.dmg` (`xcrun notarytool submit --wait --timeout 3h`, or
