@@ -118,6 +118,132 @@ func TestRecallIsOncePerSession(t *testing.T) {
 	}
 }
 
+// compacted is the SessionStart Claude Code sends once a session's context
+// was compacted, and what it is answered.
+func compacted(t *testing.T, d *Daemon, session string) string {
+	t.Helper()
+	return contextOf(t, d.handoff(context.Background(), hookd.Payload{
+		HookEventName: "SessionStart", Source: "compact", SessionID: session, Cwd: "/home/u/caprock",
+	}))
+}
+
+// A compaction takes the memories out of the context with everything else.
+// The session gets back its repository's current decisions and what its
+// prompts had brought, and the prompt after it neither repeats those nor is
+// barred from anything else — a daemon restart in between included.
+func TestACompactionGivesBackWhatTheSessionWasBrought(t *testing.T) {
+	d := recallDaemon(t)
+	ctx := context.Background()
+	if _, _, err := store.InsertBrainNode(ctx, d.store.DB(), store.BrainNode{Kind: "decision", Title: "Keep SQLite in WAL mode",
+		Source: store.BrainSource{SessionID: "old", Project: "caprock"}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if recallOf(t, d.promptRecall(ctx, prompt("s-c", "have we looked at VoxDei before?"))) == "" {
+		t.Fatal("the prompt brought nothing")
+	}
+	for round := range 2 {
+		got := compacted(t, d, "s-c")
+		if !strings.HasPrefix(got, store.BrainPreamble) || !strings.Contains(got, "Keep SQLite in WAL mode") {
+			t.Fatalf("round %d: no preamble or no current decision: %q", round, got)
+		}
+		if n := strings.Count(got, "(zen-onboard-1, 2026-11-24)"); n != 3 || !strings.Contains(got, store.BrainRestoreHeader) {
+			t.Errorf("round %d: %d of the prompt's memories came back, want 3: %q", round, n, got)
+		}
+		if reply := d.promptRecall(ctx, prompt("s-c", "VoxDei again")); reply != nil {
+			t.Errorf("round %d: what was just given back came again: %s", round, reply)
+		}
+		d.recall = recallState{inline: true} // a daemon restart
+		if reply := d.promptRecall(ctx, prompt("s-c", "and VoxDei once more")); reply != nil {
+			t.Errorf("round %d: came again after a restart: %s", round, reply)
+		}
+	}
+	if _, _, c, err := store.BrainUseSince(ctx, d.store.DB(), 0); err != nil || c.Injections != 2 || c.Memories != 8 {
+		t.Errorf("counted %+v, %v; want 2 injections of 4 memories", c, err)
+	}
+}
+
+// A compaction starts the session's allowance anew: the eight prompts that
+// used it up are no longer in the context.
+func TestACompactionStartsTheAllowanceAnew(t *testing.T) {
+	d := recallDaemon(t)
+	ctx := context.Background()
+	for i := range recallMaxPerSession + 1 {
+		name := fmt.Sprintf("Blorbix%d", i)
+		if _, _, err := store.InsertBrainNode(ctx, d.store.DB(), store.BrainNode{Kind: "idea", Title: name + " idea",
+			Keywords: store.BrainKeywords{name}, Source: store.BrainSource{Project: "other"}}, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.recall.markDirty()
+	d.recall.builtAt = time.Time{}
+	for i := range recallMaxPerSession {
+		if d.promptRecall(ctx, prompt("s-a", fmt.Sprintf("about Blorbix%d", i))) == nil {
+			t.Fatalf("prompt %d brought nothing", i)
+		}
+	}
+	last := prompt("s-a", fmt.Sprintf("about Blorbix%d", recallMaxPerSession))
+	if d.promptRecall(ctx, last) != nil {
+		t.Fatal("given past the limit")
+	}
+	if got := compacted(t, d, "s-a"); strings.Count(got, "idea (other") != store.BrainRestoreMax {
+		t.Errorf("want the last %d memories back: %q", store.BrainRestoreMax, got)
+	}
+	if d.promptRecall(ctx, last) == nil {
+		t.Error("the allowance did not start anew")
+	}
+}
+
+// A memory replaced since, a session the experiment holds back and an
+// excluded folder bring nothing back; recall switched off leaves the
+// decisions alone.
+func TestWhatACompactionDoesNotGiveBack(t *testing.T) {
+	ctx := context.Background()
+	brought := func(t *testing.T) *Daemon {
+		d := recallDaemon(t)
+		if d.promptRecall(ctx, prompt("s-n", "VoxDei?")) == nil {
+			t.Fatal("the prompt brought nothing")
+		}
+		return d
+	}
+	t.Run("held back", func(t *testing.T) {
+		d := brought(t)
+		if err := store.UpsertSession(ctx, d.store.DB(), "s-n", store.SessionPatch{Project: "caprock"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SetHandoff(ctx, d.store.DB(), "s-n", store.HandoffWithheld); err != nil {
+			t.Fatal(err)
+		}
+		if got := compacted(t, d, "s-n"); got != store.BrainPreamble {
+			t.Errorf("a held-back session got %q", got)
+		}
+	})
+	t.Run("excluded folder", func(t *testing.T) {
+		d := brought(t)
+		d.opt.Config.Brain.Exclude = []string{"/home/u/caprock"}
+		if got := compacted(t, d, "s-n"); got != store.BrainPreamble {
+			t.Errorf("an excluded folder got %q", got)
+		}
+	})
+	t.Run("recall off", func(t *testing.T) {
+		d := brought(t)
+		off := false
+		d.opt.Config.MemoryRecall = &off
+		if got := compacted(t, d, "s-n"); got != store.BrainPreamble {
+			t.Errorf("with recall off and no decisions got %q", got)
+		}
+	})
+	t.Run("replaced since", func(t *testing.T) {
+		d := brought(t)
+		if _, err := d.store.DB().ExecContext(ctx, `INSERT INTO brain_edges (src, dst, kind, weight, created_at)
+			SELECT (SELECT MAX(id) FROM brain_nodes), id, 'supersedes', 1, 1 FROM brain_nodes WHERE title = 'VoxDei is priced per seat'`); err != nil {
+			t.Fatal(err)
+		}
+		if got := compacted(t, d, "s-n"); strings.Contains(got, "priced per seat") || !strings.Contains(got, "voice sample") {
+			t.Errorf("want the two memories that still hold: %q", got)
+		}
+	})
+}
+
 // At most recallMaxPerSession prompts of one session are given anything.
 func TestRecallStopsAfterEightPrompts(t *testing.T) {
 	d := recallDaemon(t)

@@ -30,7 +30,8 @@ const (
 	// a couple of dozen memories.
 	recallDeadline = 150 * time.Millisecond
 	// recallMaxPerSession is the most prompts of one session given
-	// memories: past it, recall is noise in a long session.
+	// memories between two compactions: past it, recall is noise in a long
+	// session.
 	recallMaxPerSession = 8
 	// recallVocabMaxAge rebuilds the vocabulary at least this often, for a
 	// change to Second Brain that said nothing on the live socket.
@@ -99,6 +100,14 @@ func (r *recallState) session(id string, now time.Time) *recallSession {
 	}
 	s.seen = now
 	return s
+}
+
+// forget drops a session's state, so its next prompt reads it back from
+// brain_injections: what a compaction left of it (loadRecallSession).
+func (r *recallState) forget(id string) {
+	r.mu.Lock()
+	delete(r.sessions, id)
+	r.mu.Unlock()
 }
 
 // ensureVocab returns the vocabulary to match with now, and starts a
@@ -320,6 +329,18 @@ func (d *Daemon) loadRecallSession(ctx context.Context, s *recallSession, id str
 		return err
 	}
 	for _, in := range past {
+		// A compaction took what came before it out of the context: only
+		// the names whose memories it gave back are still there. Its
+		// decisions went by title alone, so a prompt may still bring one.
+		if in.Kind == store.BrainInjectionCompact {
+			s.n = 0
+			clear(s.nodes)
+			clear(s.terms)
+			for _, t := range in.Terms {
+				s.terms[t] = true
+			}
+			continue
+		}
 		s.n++
 		for _, n := range in.NodeIDs {
 			s.nodes[n] = true

@@ -495,15 +495,15 @@ type BrainHandoffPick struct {
 // Count is how many memories it hands over, decisions included.
 func (p BrainHandoffPick) Count() int { return len(p.Decisions) + len(p.Memories) }
 
-// BrainHandoff picks what a new session in a repository is handed.
-func BrainHandoff(ctx context.Context, q Querier, project string) (BrainHandoffPick, error) {
-	var p BrainHandoffPick
+// brainHandoffDecisions is the current decisions a session is handed, newest
+// first, and their text under its heading ("" when there are none).
+func brainHandoffDecisions(ctx context.Context, q Querier, project string) ([]BrainNode, string, error) {
 	decs, err := BrainCurrentDecisions(ctx, q, project, BrainHandoffDecisions, false)
 	if err != nil {
-		return p, err
+		return nil, "", err
 	}
-	listed := map[int64]bool{}
-	var dl []string
+	var out []BrainNode
+	var text strings.Builder
 	left := BrainHandoffDecisionRunes
 	for _, d := range decs {
 		if d.ImportedFrom != "" {
@@ -515,9 +515,26 @@ func BrainHandoff(ctx context.Context, q Querier, project string) (BrainHandoffP
 			break
 		}
 		left -= n
+		out = append(out, d)
+		text.WriteString(line)
+	}
+	if len(out) == 0 {
+		return nil, "", nil
+	}
+	return out, "Current decisions in the user's 2nd Brain for this repository, newest first (read one in full with get_memory and its #id; a newer one replaces an older one it contradicts; they may be stale):" + text.String(), nil
+}
+
+// BrainHandoff picks what a new session in a repository is handed.
+func BrainHandoff(ctx context.Context, q Querier, project string) (BrainHandoffPick, error) {
+	var p BrainHandoffPick
+	decs, decText, err := brainHandoffDecisions(ctx, q, project)
+	if err != nil {
+		return p, err
+	}
+	p.Decisions = decs
+	listed := map[int64]bool{}
+	for _, d := range decs {
 		listed[d.ID] = true
-		p.Decisions = append(p.Decisions, d)
-		dl = append(dl, line)
 	}
 	mems, err := BrainProjectMemories(ctx, q, project, brainHandoffScan)
 	if err != nil {
@@ -528,7 +545,7 @@ func BrainHandoff(ctx context.Context, q Querier, project string) (BrainHandoffP
 	}
 	sessions := map[string]bool{}
 	var ml []string
-	left = BrainHandoffRunes
+	left := BrainHandoffRunes
 	for _, m := range mems {
 		if len(p.Memories) == BrainHandoffMax {
 			break
@@ -552,8 +569,8 @@ func BrainHandoff(ctx context.Context, q Querier, project string) (BrainHandoffP
 		ml = append(ml, line)
 	}
 	var parts []string
-	if len(dl) > 0 {
-		parts = append(parts, "Current decisions in the user's 2nd Brain for this repository, newest first (read one in full with get_memory and its #id; a newer one replaces an older one it contradicts; they may be stale):"+strings.Join(dl, ""))
+	if decText != "" {
+		parts = append(parts, decText)
 	}
 	if len(ml) > 0 {
 		parts = append(parts, "Also kept for this repository (decisions and findings from earlier sessions; search_memories finds more, in every project; they may be stale):"+strings.Join(ml, ""))

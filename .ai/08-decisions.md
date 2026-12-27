@@ -1092,7 +1092,9 @@ answer a question the session asked of its own hook.
   and after compaction. A resume already holds the conversation, and
   re-injecting the same passage after every compaction turns a note into noise
   that grows with the session. (Since 2026-11-28 `/clear` and compaction get
-  2nd Brain's short preamble alone, never the passage: ADR-063, amended.)
+  2nd Brain's short preamble, never the passage: ADR-063, amended; since
+  2026-12-27 compaction gives back 2nd Brain's memories too: ADR-111,
+  amended.)
 - **1,200 runes.** Claude Code documents no limit and there are reports of an
   oversized reply being dropped silently, so this stays well short of any
   plausible cap — and costs a returning session a couple of hundred tokens
@@ -10882,6 +10884,31 @@ Caprock's MCP tools. The 2nd Brain screen says it in one line.
 **Revisit if:** a sample of judged rows shows used memories marked unused
 often (the floor is far below the truth), or the quoted signal fires on
 answers that did not use the memory.
+
+**Amended 2026-12-27: a compaction gives the memories back** (owner,
+2026-12-27). "Once per session" assumed what was brought stays in the
+context. A compaction replaces the context with a summary, so the memories
+went and recall never brought them again; the session got the preamble
+alone. In a copy of the owner's database of 2026-12-26, 34 sessions were
+compacted after recall began, and 33 of them had been given memories before
+it. How much of them Claude's own summary kept was not measured. gbrain and
+basic-memory, two open-source memories for agents, both put memory back at
+this moment.
+
+- **The current decisions and what its prompts had brought**, the latest
+  first, at most 6. Not the passage where the previous session stopped: it
+  is old news to a session hours into its own work. It cannot pile up, for
+  each compaction removes what the one before it gave back.
+- **Recall starts anew**, except for the names whose memories just came
+  back.
+- **Same boundaries**: the holdout, the excluded folders, the two switches.
+- **`/clear` still gets the preamble alone**: the user asked for an empty
+  context.
+- **Counted apart** (`brain_injections` kind `compact`), so whether agents
+  use what came back can be read before anything is added to it.
+
+Claude Code only: no other agent's start hook says a compaction happened in
+a shape we have verified.
 
 ## ADR-112 — 2nd Brain remembers names, keeps long pastes, and finds a Cyrillic query's Latin keywords
 

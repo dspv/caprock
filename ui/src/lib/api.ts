@@ -2680,6 +2680,8 @@ export interface BrainUse {
   since: number
   prompt: BrainUseKind
   handoff: BrainUseKind
+  /** What came back after a compaction; absent from an older daemon. */
+  compact?: BrainUseKind
   brought: number
   used: number
   mcp_sessions: { agent: string; sessions: number }[]

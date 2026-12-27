@@ -97,11 +97,12 @@ func TestASessionOpeningKnownGroundIsHandedIt(t *testing.T) {
 }
 
 // SessionStart also fires on resume, on /clear and after compaction. Only a
-// genuinely new session gets the passage and the memories: a resume already
-// holds the conversation, and re-injecting the same passage after every
-// compaction turns a useful note into noise that grows with the session.
-// /clear and compaction lost the preamble with the rest, so they get it back,
-// alone; a resume and a fork still hold it.
+// genuinely new session gets the passage: a resume already holds the
+// conversation, and where the last session left the repository is old news
+// to one compacted hours into its own work. /clear and compaction lost the
+// preamble with the rest, so they get it back; a resume and a fork still
+// hold it. What compaction gives back of 2nd Brain is
+// TestACompactionGivesBackWhatTheSessionWasBrought's.
 func TestOnlyAGenuinelyNewSessionIsHandedAnything(t *testing.T) {
 	now := time.Date(2026, 9, 3, 12, 0, 0, 0, time.UTC)
 	for _, source := range []string{"resume", "clear", "compact", "fork", ""} {

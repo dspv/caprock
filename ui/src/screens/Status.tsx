@@ -475,7 +475,7 @@ const MEMORY_HINT =
   'When you start Claude in a folder, it is handed the last thing a session there wrote — a few paragraphs, from the past two weeks. Quick chats are skipped. ' +
   'Every agent is also told that 2nd Brain exists and how to search it: Claude Code and Gemini CLI when the session opens, Codex, Grok Build, Hermes and OpenCode in the instructions of a session Caprock starts, Cursor once its hooks are on (Cost).'
 const RECALL_HINT =
-  'When a prompt names a product, person, project or topic that 2nd Brain knows from a few memories, up to three of them go with that prompt — to whichever model the session uses. Each memory at most once per session. ' +
+  'When a prompt names a product, person, project or topic that 2nd Brain knows from a few memories, up to three of them go with that prompt — to whichever model the session uses. Each memory at most once per session, and again after the conversation is compacted, which would have lost it. ' +
   'Claude Code, and Gemini CLI sessions Caprock starts; the other agents have no prompt hook that can add to a prompt, so they search 2nd Brain themselves.'
 
 function MemorySection() {

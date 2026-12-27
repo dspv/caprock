@@ -2150,8 +2150,9 @@ Code reads:
 
 Verified against a live session, not only against the documentation — the
 payload field is `source`, though the docs also name `startup_reason`.
-`clear` and `compact` get the preamble alone (below); any other source
-(`resume`, `fork`) gets `204` and the session starts unchanged.
+`clear` gets the preamble alone and `compact` the preamble with the
+memories the compaction took (both below); any other source (`resume`,
+`fork`) gets `204` and the session starts unchanged.
 
 **The preamble** (2026-11-28, ADR-063 amended). Every reply opens with
 `store.BrainPreamble`, about 90 tokens: the session runs in Caprock, 2nd
@@ -2162,11 +2163,29 @@ searches with the MCP tools `search_memories` (every project unless
 It goes to every `startup` session — a repository with no history gets it
 alone, and so does a session the holdout holds back (the holdout governs
 the passage and the memories, not the preamble, so the two groups still
-differ by the handoff alone) — and alone on `clear` and `compact`, which
-lost it with the rest of the context. Nothing is recorded for those two.
+differ by the handoff alone) — and on `clear` and `compact`, which lost it
+with the rest of the context: alone on `clear`. No handoff is recorded for
+those two.
 Memory between sessions off, a scheduled job's session, no working
 directory, and the filesystem root, home and temp directories still get
 nothing.
+
+**After a compaction** (2026-12-27, ADR-111 amended). A compaction takes
+the memories out of the context with everything else, and recall, keeping
+each to once per session, never brought one again. So a `compact` reply
+carries after the preamble (`store.BrainAfterCompaction`): the repository's
+current decisions, exactly as a served handoff lists them (below), then
+under `store.BrainRestoreHeader` the memories the session's prompts had
+brought (§ Prompt recall), the latest first, a line each as recall writes
+it, at most 6 in 1,000 runes. A decision already listed, a memory
+superseded since and one that may no longer reach an agent are left out;
+the passage is never given again. Nothing but the preamble for a session
+the holdout holds back, a folder excluded from 2nd Brain, or when there is
+neither; the decisions alone with `settings.memory_recall` off. What went
+is a `brain_injections` row of kind `compact`: `node_ids` the decisions and
+memories, `terms` the names that had brought the memories given back. From
+that row on recall counts anew: only those `terms` are still used, and the
+session has its 8 prompts again.
 
 Bounds: 400 runes minimum (below that a passage says nothing about where the
 work stood), 1,200 maximum (Claude Code documents no cap and is reported to
@@ -2310,8 +2329,9 @@ typed. A subagent's prompt is never asked.
   line per memory, `- #id kind (project, YYYY-MM-DD): title — summary`, the
   date the source moment's (UTC), the summary clipped to 120 runes.
 - **Noise.** Each memory and each name at most once per session; at most 8
-  prompts per session are given anything. Two prompts of one session are
-  answered one at a time.
+  prompts per session are given anything. A compaction gives back what it
+  took and starts both anew (§ SessionStart handoff, *After a compaction*).
+  Two prompts of one session are answered one at a time.
 - **Never**: Memory between sessions off, `settings.memory_recall` off, a
   slash command (a prompt starting with `/`), a scheduled job's session
   (`automation: true`), a folder excluded from 2nd Brain, the filesystem
@@ -2324,15 +2344,16 @@ typed. A subagent's prompt is never asked.
   prompt given memories, written after the answer, off the prompt's path.
   It is also what keeps "once per session" across a daemon restart: a
   session seen for the first time since the start reads its rows (its
-  `prompt` rows only). Since 2026-11-29 a new session handed 2nd Brain
+  `prompt` rows and its `compact` ones, each of which starts the count
+  anew). Since 2026-11-29 a new session handed 2nd Brain
   memories with its handoff (§ SessionStart handoff) has a row too, kind
   `handoff`, `node_ids` its decisions and memories, `terms` `[]`, `runes`
   the length of their text.
 - **Used** (since 2026-11-29; migration 0100). Each row is judged once its
   turn is over — a prompt's at the session's next hook `turn.user`,
-  `agent.stop` or `throttle` on the main thread after it, a handoff's at
-  the first `agent.stop` or `throttle` (so the first prompt and its
-  answer) — two minutes after that, so the transcript's prose is in, or
+  `agent.stop` or `throttle` on the main thread after it, a handoff's and a
+  compaction's at the first `agent.stop` or `throttle` (so the next prompt
+  and its answer) — two minutes after that, so the transcript's prose is in, or
   six hours after the injection when the turn never ended. The extraction's
   loop judges up to 200 rows a pass, on or off. *Used* when, between the
   injection and that end: a call to a tool whose name holds `caprock` and
@@ -8735,12 +8756,13 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   in the last 24 hours, skipped unread. `names` and `names_on` are
   *Names backfill* below; `use` is the last week's use of what 2nd Brain
   brought sessions (§ Prompt recall, *Used*): `{since, prompt, handoff,
-  brought, used, mcp_sessions}` — `since` the window's start (7 days back,
-  unix ms); `prompt` and `handoff` each `{injections, judged, used,
+  compact, brought, used, mcp_sessions}` — `since` the window's start (7
+  days back, unix ms); `prompt`, `handoff` and `compact` (2026-12-27) each `{injections, judged, used,
   memories, memories_used}` over the `brain_injections` rows of that kind
   in the window (`used` the injections judged used, `memories_used` the
-  memories in their `used_ids`); `brought` and `used` the memories of both
-  kinds together; `mcp_sessions` `[{agent, sessions}]`, per agent kind the
+  memories in their `used_ids`); `brought` and `used` the memories of
+  `prompt` and `handoff` together — a compaction's are ones the session had
+  before; `mcp_sessions` `[{agent, sessions}]`, per agent kind the
   sessions with a `tool.pre` in the window whose tool's name holds
   `caprock` (any of Caprock's MCP tools, as Claude Code spells
   `mcp__caprock__…` and other agents their own way; `internal` rows left

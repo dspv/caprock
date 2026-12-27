@@ -189,7 +189,7 @@ func TestAHandoffIsJudgedOnTheFirstTurn(t *testing.T) {
 	if v := f.verdicts()[0]; v.used == nil || *v.used != 1 || v.signal != BrainUsedSearch || !slices.Equal(v.ids, []int64{f.mem[1].ID}) {
 		t.Fatalf("verdict %+v", v)
 	}
-	p, h, err := BrainUseSince(context.Background(), f.s.db, 0)
+	p, h, _, err := BrainUseSince(context.Background(), f.s.db, 0)
 	if err != nil || p.Injections != 0 || h.Injections != 1 || h.Judged != 1 || h.Used != 1 || h.Memories != 2 || h.MemoriesUsed != 1 {
 		t.Fatalf("counts prompt %+v handoff %+v %v", p, h, err)
 	}
