@@ -205,6 +205,17 @@ describe('the cockpit’s CI block', () => {
     expect(document.querySelector('[data-release-note]')).toBeNull()
   })
 
+  it('does not call a release the last one while its builds run', async () => {
+    const rows = [merged(3, now - 7_200_000, 'v1.4.0')]
+    vi.stubGlobal('fetch', route({ connected: true, fetched_at: now, prs: rows.map((r) => r.pr),
+      board: { cards: rows.map((r) => r.card), releases: [{ tag: 'v1.4.0', published_at: now - 60_000, prs: [3], cost_usd: 0, sessions: 0 }], flow: FLOW } }))
+    writeDeck('release:/r/shop', { connected: true, fetched_at: now, release: { repo: 'ada/shop', tag: 'v1.4.0', state: 'running', at: now } })
+    render(<CockpitCI sessionId="s1" repoScope="/r/shop" onOpen={() => {}} />)
+    await waitFor(() => expect(document.querySelector('[data-cockpit-ci-quiet]')).toHaveTextContent('Nothing in flight · v1.4.0 is still building'))
+    act(() => writeDeck('release:/r/shop', { connected: true, fetched_at: now, release: { repo: 'ada/shop', tag: 'v1.4.0', state: 'pass', at: now } }))
+    expect(document.querySelector('[data-cockpit-ci-quiet]')).toHaveTextContent('last release v1.4.0')
+  })
+
   it('names the last release when everything shipped', async () => {
     const rows = [merged(3, now - 7_200_000, 'v1.4.0'), merged(2, now - 9_000_000, 'v1.4.0')]
     vi.stubGlobal('fetch', route({ connected: true, fetched_at: now, prs: rows.map((r) => r.pr),

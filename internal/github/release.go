@@ -74,15 +74,19 @@ type ReleaseLink struct {
 type ReleaseCI struct {
 	Repo string `json:"repo"`
 	Tag  string `json:"tag,omitempty"`
-	// State: running, fail, pass, or none (no release run among the recent).
+	// State: running, fail, pass, or none (no release run among the recent),
+	// over every workflow the tag started: running while any of them runs.
 	State string `json:"state"`
-	Run   *CIRun `json:"run,omitempty"`
+	// Run is the one of them that State is about (leadRun).
+	Run *CIRun `json:"run,omitempty"`
 	// Estimate is set while the run is unfinished and enough past runs exist.
 	Estimate *CIEstimate `json:"estimate,omitempty"`
 	// Release is set once the run finished and GitHub has a release for the tag.
 	Release *ReleaseLink `json:"release,omitempty"`
 	At      int64        `json:"at"`
 	Error   *Error       `json:"error,omitempty"`
+	// runs is every workflow's newest run of the tag, State's grounds.
+	runs []CIRun
 }
 
 type releaseEntry struct {
@@ -213,9 +217,9 @@ func (s *Service) readRepoMeta(ctx context.Context, repo Repo, doing string) (de
 	return d, nil
 }
 
-// ReleaseByRepo is the repository's newest release run — the newest run of
-// a release event, or of a push whose head_branch reads as a tag — with its
-// jobs and steps, kept for ciRunning while it runs and ciSettled after. While
+// ReleaseByRepo is the repository's newest release — the tag of the newest
+// run of a release event, or of a push whose head_branch reads as a tag —
+// over every workflow that tag started, with one run's jobs and steps, kept for ciRunning while it runs and ciSettled after. While
 // it runs, the estimate of how long it takes; once it finished, the GitHub
 // release published for its tag, when there is one. Nothing is sent while
 // GitHub is not connected.
@@ -248,7 +252,7 @@ func (s *Service) ReleaseByRepo(ctx context.Context, repo Repo, defaultBranch st
 	s.repoCI.mu.Unlock()
 	if rel.Run != nil {
 		// A release run is re-run like any other (autorerun.go).
-		s.autoRerun(ctx, repo, []CIRun{*rel.Run})
+		s.autoRerun(ctx, repo, rel.runs)
 	}
 	return s.markRelease(rel), nil
 }
@@ -306,18 +310,13 @@ func (s *Service) readRelease(ctx context.Context, repo Repo, defaultBranch stri
 		return out, nil
 	}
 	sort.SliceStable(found, func(i, j int) bool { return unixMS(found[i].CreatedAt) > unixMS(found[j].CreatedAt) })
-	newest := found[0]
-	var prevRuns []CIRun
-	if prev.Run != nil {
-		prevRuns = []CIRun{*prev.Run}
-	}
-	runs, je := s.withJobs(ctx, repo, []apiRun{newest}, prevRuns)
+	runs, je := s.withJobs(ctx, repo, tagRuns(found), prev.runs)
 	s.priceCI(ctx, repo, runs)
-	run := runs[0]
-	out.Run, out.Tag, out.Error = &run, run.HeadBranch, je
-	one := CI{Runs: runs}
-	settle(&one)
-	out.State = one.State
+	all := CI{Runs: runs}
+	settle(&all)
+	run := leadRun(runs)
+	out.Run, out.Tag, out.Error, out.runs = &run, run.HeadBranch, je, runs
+	out.State = all.State
 	if out.State == "no_runner" {
 		// A release whose job GitHub never ran is still not built: its line
 		// keeps saying failed; the job itself carries no_runner.
@@ -325,10 +324,64 @@ func (s *Service) readRelease(ctx context.Context, repo Repo, defaultBranch stri
 	}
 	if out.State == "running" {
 		out.Estimate = s.estimate(ctx, repo, defaultBranch, run)
-	} else if run.Conclusion == "success" && out.Tag != "" {
+	} else if out.State == "pass" && run.Conclusion == "success" && out.Tag != "" {
 		out.Release = s.releaseLink(ctx, repo, out.Tag)
 	}
 	return out, nil
+}
+
+// tagRuns is the runs of the newest run's tag, each workflow's newest, from
+// release runs newest first. One tag can start several workflows: this
+// repository's also starts one that asks whether the phone app changed. Read
+// alone as the newest run, that one finished in seconds, and 0.250.9 was said
+// to be out while its Mac app was still building (owner, 2026-12-28).
+func tagRuns(found []apiRun) []apiRun {
+	out := []apiRun{}
+	seen := map[int64]bool{}
+	for _, r := range found {
+		if r.HeadBranch != found[0].HeadBranch || (r.WorkflowID != 0 && seen[r.WorkflowID]) {
+			continue
+		}
+		seen[r.WorkflowID] = true
+		out = append(out, r)
+		if len(out) == mainWorkflowsShown {
+			break
+		}
+	}
+	return out
+}
+
+// leadRun is the run a tag's state is about: one still unfinished, else one
+// that failed, else one that succeeded; of several, the one with the most
+// jobs that were not skipped, then the newest.
+func leadRun(runs []CIRun) CIRun {
+	rank := func(r CIRun) (int, int) {
+		n := 0
+		for _, j := range r.Jobs {
+			if j.Conclusion != "skipped" {
+				n++
+			}
+		}
+		one := CI{Runs: []CIRun{r}}
+		settle(&one)
+		switch {
+		case one.State == "running":
+			return 3, n
+		case one.State == "fail" || one.State == "no_runner":
+			return 2, n
+		case r.Conclusion == "success":
+			return 1, n
+		}
+		return 0, n
+	}
+	best := runs[0]
+	br, bn := rank(best)
+	for _, r := range runs[1:] {
+		if k, n := rank(r); k > br || (k == br && n > bn) {
+			best, br, bn = r, k, n
+		}
+	}
+	return best
 }
 
 // estimate is the median wall-clock span of the last successful release runs
