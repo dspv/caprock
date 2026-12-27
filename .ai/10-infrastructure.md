@@ -596,6 +596,21 @@ large piece, 0.7 ms, was Pocket's key pattern and is gone. A pattern with a
 large repeat (`{8,500}`) at package level costs every start: bound the length
 in code instead.
 
+**The sessions list,** the same day, on a copy of the owner's database
+(385 MB, 93,000 events, 200 sessions listed): 190 ms on every request, of
+which SQLite was a small part. 155 ms went on the names of sessions with
+neither a name nor a title: each request looked for file paths in up to eight
+whole first prompts of every one. The line found is now kept per session
+(`recentEntry.promptLine`), and the prompts are not: 190 → 32 ms, and the live
+sessions alone 14 → 3.4 ms (six requests, two alternating runs of each build,
+the same 200 names). The first request after a start is as it was, 270 ms.
+The CPU profile blamed `os.Stat` for half of it, which timed inside the daemon
+was 12 ms: on macOS a profile over-counts system calls, so time the part
+itself before fixing it.
+
+SQLite itself was left alone: six statements over 300 ms in the owner's log in
+twelve days, and most reads answer in 1 to 50 ms.
+
 What these cost on Windows, where starting a process is dearer, was not
 measured.
 

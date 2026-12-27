@@ -1783,8 +1783,8 @@ func (s *Server) summarizeAt(ctx context.Context, sess store.Session, rec *recen
 	}
 	sum := SessionSummary{Session: sess, Stats: st, Activity: act, Savings: s.d.Table.SavingsFor(st.TokensIn, st.CacheRead, st.CacheWrite, uses), Loop: la}
 	sum.TurnOpen = sess.Status != store.StatusEnded && sess.HasHooks && (sess.Agent == "" || sess.Agent == "claude") && narrate.TurnOpen(last)
-	sum.Description, sum.DescriptionSource = describeWith(sess, func() ([]string, error) {
-		return readOnce(&rec.mu, &rec.prompts, func() ([]string, error) {
+	sum.Description, sum.DescriptionSource = describeWith(sess, func() (string, error) {
+		return rec.promptLine(sess.Prompt, func() ([]string, error) {
 			return store.FirstPrompts(ctx, q, sess.SessionID, promptsScanned)
 		})
 	})
