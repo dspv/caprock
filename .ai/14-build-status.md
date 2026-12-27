@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-28 — 0.250.9: Free up memory leaves a working agent's server alone
+
+The owner's screenshot showed *Free up memory* offering to stop a web server that a live session had started. Helpers and MCP servers were judged by their parent alone; they are now asked whether the agent named in their environment still runs (#1591, [ADR-059](08-decisions.md) amended). Tried on a Mac with a detached server of a running session: the released app lists it, this one does not. The README and the install page now name PyPI, npm and the Marketplace, all three live since 0.250.8. The first release npm takes by Trusted Publishing instead of a token, once the seven packages are linked; not confirmed when this was written.
+
 ### 2026-12-28 — 0.250.8: the year card without the wait, npm and VS Code
 
 A patch the owner asked for after the year card opened on an empty window on their Windows PC: its first count took 9.4 s there. The year now reads only the commands that opened or merged a pull request, before the click, and any longer count shows how much is read and how long is left (#1588, #1589). Cold-disk times are from a Linux container with a 305 MB copy, 1.3 s to 0.4 s; the PC itself is not measured again yet. The first release `release.yml` sends to npm, as `@caprock/cli` because npm refused `caprock` (#1587), and to the VS Code Marketplace (#1585); the extension was not tried in Cursor, over Remote-SSH, in WSL or in containers.
