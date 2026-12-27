@@ -28,7 +28,7 @@ func SessionLoops(ctx context.Context, q Querier, sid int64, fromMs, toMs int64,
 	if win <= 0 {
 		win = 3 * time.Minute
 	}
-	scan, err := scanLoopSeries(ctx, q, fromMs, toMs, " AND e.sid = "+strconv.FormatInt(sid, 10))
+	scan, err := scanLoopSeries(ctx, q, fromMs, toMs, " AND e.sid = "+strconv.FormatInt(sid, 10), nil)
 	if err != nil {
 		return nil, err
 	}

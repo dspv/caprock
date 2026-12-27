@@ -56,6 +56,8 @@ type WeekOptions struct {
 	// Those read every tool payload in the window, 9 s of a cold count on a
 	// Windows PC (2026-12-27).
 	PRsOnly bool
+	// Progress, when set, is told how far the count has got.
+	Progress *WeekProgress
 }
 
 // Week is the measured week. Estimates are named as such in their comments and
@@ -226,9 +228,11 @@ func WeekStats(ctx context.Context, q Querier, o WeekOptions) (Week, error) {
 		lw               Week
 	)
 	if o.PRsOnly {
+		o.Progress.expect(1)
 		wg.Add(1)
-		go func() { defer wg.Done(); toolErr = weekGhPRs(ctx, q, from, to, &tw, dayOf, skipE) }()
+		go func() { defer wg.Done(); toolErr = weekGhPRs(ctx, q, from, to, &tw, dayOf, skipE, o.Progress) }()
 	} else {
+		o.Progress.expect(2)
 		wg.Add(2)
 		go func() { defer wg.Done(); toolErr = weekTools(ctx, q, from, to, &tw, o, dayOf, skipE) }()
 		go func() { defer wg.Done(); loopErr = weekLoop(ctx, q, from, to, &lw, o, skipE) }()
@@ -531,6 +535,9 @@ type bashCall struct {
 func weekTools(ctx context.Context, q Querier, from, to int64, w *Week, o WeekOptions, dayOf func(int64) (int, bool), skipE string) error {
 	// Read in slices side by side, then joined in time order: pull requests
 	// are matched to their merges in the order the calls ran.
+	if err := o.Progress.plan(ctx, q, "tool.post", `IN ('Bash','Edit','Write','MultiEdit')`, from, to); err != nil {
+		return err
+	}
 	spans, err := weekSpans(ctx, q, "tool.post", from, to, toolScanWorkers)
 	if err != nil {
 		return err
@@ -542,7 +549,7 @@ func weekTools(ctx context.Context, q Querier, from, to int64, w *Week, o WeekOp
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			parts[i], errs[i] = scanToolPosts(ctx, q, sp[0], sp[1], skipE)
+			parts[i], errs[i] = scanToolPosts(ctx, q, sp[0], sp[1], skipE, o.Progress)
 		}()
 	}
 	wg.Wait()
@@ -628,7 +635,7 @@ type toolRow struct {
 // four tools' payloads came to about a gigabyte, all of it decoded and held
 // at once to count lines and find pull requests. Only a Bash call's response
 // is kept, for its output.
-func scanToolPosts(ctx context.Context, q Querier, from, to int64, skipE string) ([]toolRow, error) {
+func scanToolPosts(ctx context.Context, q Querier, from, to int64, skipE string, p *WeekProgress) ([]toolRow, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT (SELECT session_id FROM sessions WHERE sessions.sid = e.sid), COALESCE(e.key,''), COALESCE(e.tool,''), e.ts,
 		       COALESCE(`+ZPayloadE+`->> '$.hook_event_name', ''),
@@ -649,6 +656,7 @@ func scanToolPosts(ctx context.Context, q Querier, from, to int64, skipE string)
 	defer rows.Close()
 	var posts []toolRow
 	for rows.Next() {
+		p.step()
 		var r toolRow
 		var input, response string
 		var isErr, interrupted int64
@@ -871,6 +879,9 @@ func weekLoop(ctx context.Context, q Querier, from, to int64, w *Week, o WeekOpt
 	// Week's all-time wait — so it runs over slices of the window side by side
 	// and the slices are put back in order: the same series, hits and first
 	// payloads as one pass would build.
+	if err := o.Progress.plan(ctx, q, "tool.pre", `NOT IN (`+readOnlyList+`)`, from, to); err != nil {
+		return err
+	}
 	spans, err := weekSpans(ctx, q, "tool.pre", from, to, loopScanWorkers)
 	if err != nil {
 		return err
@@ -882,7 +893,7 @@ func weekLoop(ctx context.Context, q Querier, from, to int64, w *Week, o WeekOpt
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			parts[i], errs[i] = scanLoopSeries(ctx, q, sp[0], sp[1], skipE)
+			parts[i], errs[i] = scanLoopSeries(ctx, q, sp[0], sp[1], skipE, o.Progress)
 		}()
 	}
 	wg.Wait()
@@ -974,7 +985,7 @@ type loopScan struct {
 // the parent repeating itself. The sidechain test reads the compact
 // `"sidechain":true` the transcript parser writes before parsing anything,
 // so the scan's cost stays where it was.
-func scanLoopSeries(ctx context.Context, q Querier, from, to int64, skipE string) (loopScan, error) {
+func scanLoopSeries(ctx context.Context, q Querier, from, to int64, skipE string, p *WeekProgress) (loopScan, error) {
 	out := loopScan{series: map[string]*loopSeries{}}
 	rows, err := q.QueryContext(ctx, `
 		SELECT s.session_id, COALESCE(s.agent,'claude'), COALESCE(e.tool,''), e.ts, COALESCE(e.msg_id,''),
@@ -989,6 +1000,7 @@ func scanLoopSeries(ctx context.Context, q Querier, from, to int64, skipE string
 	}
 	defer rows.Close()
 	for rows.Next() {
+		p.step()
 		var sess, agent, tool, msg, sub string
 		var ts int64
 		var input sql.RawBytes

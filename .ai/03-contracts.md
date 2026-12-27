@@ -2830,6 +2830,7 @@ WS   /v1/live                          → server-push frames: {type:"event"|"se
 GET  /v1/week?start=YYYY-MM-DD          → Week — seven local days from `start`; omitted, the seven days ending today
 GET  /v1/week?period=today|7d|30d|all   → Week — the same card for a named window, in whole local days ending today
 GET  /v1/week?period=YYYY               → Week — one calendar year, clipped to the first event and to today
+GET  /v1/week/progress?period=…         → {counting, done, total, elapsed_ms} — how far that period's count is
 ```
 
 `period` names the share dialog's windows: `today`, `7d` (the default
@@ -2866,6 +2867,12 @@ first count took 9 s on a Windows PC (2026-12-27). The year reads the commands
 first and a result only for a `gh pr create` or `gh pr merge`
 (`store/weekgh.go`; a test holds its pull requests equal to the whole Week's):
 1.3 s to 0.4 s from a cold disk on a 305 MB copy, 179 MB read to 75.
+
+`GET /v1/week/progress` says how far the count of a named period is, for the
+share sheet's bar: `done` tool calls read of `total`, `elapsed_ms` since it
+began. `total` is 0 until every reader said its share (an index alone), so the
+bar never runs backwards; `counting` is false when nothing is being counted for
+that period. It starts nothing. A paired device may ask, as for the Week.
 
 The Week screen's shareable card. `start` is a local date and the window is
 `[start 00:00, start+7 00:00)` in the daemon's time zone: the same days the

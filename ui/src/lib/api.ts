@@ -1769,6 +1769,9 @@ export interface GlanceBill { input_usd: number; output_usd: number; cache_write
 export interface GlanceWindow { models: Record<string, number>; bill?: GlanceBill; tools: Record<string, number>; agents: WeekAgent[] }
 export interface GlanceTrend { days: number; prior_from_ms: number; cut_ms: number; to_ms: number; prior: GlanceWindow; recent: GlanceWindow }
 
+/** GET /v1/week/progress: tool calls read of all to read (`total` 0 until known). */
+export interface WeekProgress { counting: boolean; done: number; total: number; elapsed_ms: number }
+
 /** GET /v1/week — seven local days of what this machine's agents did, for the
  *  Week card. Nothing in it names a repository, a path, a prompt or a session
  *  title. `estimates` lists the fields a renderer must mark with "≈". */
@@ -3865,6 +3868,8 @@ export const api = {
   week: (start?: string) => get<Week>(`/v1/week${start ? `?start=${start}` : ''}`),
   /** The same card for a named window: today, the last 7 or 30 days, all time, or a calendar year (the year card). */
   weekFor: (period: 'today' | '7d' | '30d' | 'all' | '2026') => get<Week>(`/v1/week?period=${period}`),
+  /** How far the count of a period's Week is; it starts nothing. */
+  weekProgress: (period: string) => get<WeekProgress>(`/v1/week/progress?period=${period}`),
   /** The work report's figures (components/WorkReport): the computer only, not a paired device. */
   workReport: (days: number) => get<WorkReport>(`/v1/work-report?days=${days}`),
   /** Turns the task runner on over the running daemon — no restart. Empty

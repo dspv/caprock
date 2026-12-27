@@ -57,6 +57,10 @@ func TestWeekPRsOnlyCountsTheSamePullRequests(t *testing.T) {
 	call("hook", at(-1, 2), `gh pr create`, url("96"), nil) // ended before the window
 
 	o := WeekOptions{From: from, To: from.AddDate(0, 0, 7), Loc: time.UTC}
+	o.Progress = &WeekProgress{}
+	if done, total := o.Progress.Read(); done != 0 || total != 0 {
+		t.Fatalf("before the count: %d of %d", done, total)
+	}
 	whole, err := WeekStats(ctx, f.s.DB(), o)
 	if err != nil {
 		t.Fatal(err)
@@ -64,12 +68,18 @@ func TestWeekPRsOnlyCountsTheSamePullRequests(t *testing.T) {
 	if whole.PRsOpened != 4 || whole.PRsMerged != 2 || whole.MergesUnresolved != 1 {
 		t.Fatalf("the whole Week: opened %d merged %d unresolved %d, want 4, 2 and 1", whole.PRsOpened, whole.PRsMerged, whole.MergesUnresolved)
 	}
-	o.PRsOnly = true
+	if done, total := o.Progress.Read(); done != total || total == 0 {
+		t.Errorf("the whole count read %d of %d calls", done, total)
+	}
+	o.PRsOnly, o.Progress = true, &WeekProgress{}
 	brief, err := WeekStats(ctx, f.s.DB(), o)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sameYearCard(t, whole, brief)
+	if done, total := o.Progress.Read(); done != total || total != 9 {
+		t.Errorf("the short count read %d of %d calls, want all 9 recorded", done, total)
+	}
 	if brief.Loop != nil || brief.Biggest != nil || len(brief.Models) != 0 || brief.Commits != 0 || brief.ToolMs != 0 {
 		t.Errorf("the short count filled more than the card shows: %+v", brief)
 	}

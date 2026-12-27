@@ -20,7 +20,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useApi } from '@/lib/useApi'
-import { api, isPairedDevice, type Week } from '@/lib/api'
+import { api, isPairedDevice, type Week, type WeekProgress } from '@/lib/api'
+import { countWords } from '@/lib/countprogress'
 import { cardFilename, PERIOD_LABEL, screenLook, type CardLook, type SharePeriod } from './ShareCard'
 import { CARD_SIZE, WeekCard, type CardLayout } from './WeekCard'
 import { YEAR_CARD_SIZE, YearCard } from './YearCard'
@@ -332,7 +333,7 @@ export function ShareDialog({ onClose, initialPeriod = '7d', now }: { onClose: (
                     </button>
                   </div>
                 ) : (
-                  <Progress label={`Counting ${PERIOD_WORDS[period]}: PRs, sessions, agents`} startedAt={startedAt} />
+                  <Progress period={period} startedAt={startedAt} />
                 )}
               </div>
             )}
@@ -377,29 +378,47 @@ export function xText(period: SharePeriod): string {
   return `${what}, measured on my own machine with Caprock — free and open source.`
 }
 
+/** How often the wait asks how far the count is; a count shorter than one asks nothing. */
+export const PROGRESS_EVERY_MS = 500
+
 /**
- * What the wait looks like: the card's outline and how long it has been. An
- * empty box saying "drawing…" read as stuck after two seconds; the same wait
- * with the seconds ticking reads as work.
+ * What the wait looks like: what is being read, a bar of how much of it, and
+ * about how long is left (owner, 2026-12-27: *Drawing your card…* with the
+ * seconds ticking said neither). An older Caprock on a linked computer has no
+ * such answer: the bar then moves without a share, and the seconds are said.
  */
-function Progress({ label, startedAt }: { label: string; startedAt: number }) {
+function Progress({ period, startedAt }: { period: SharePeriod; startedAt: number }) {
   const [now, setNow] = useState(() => Date.now())
+  const [at, setAt] = useState<WeekProgress | undefined>(undefined)
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 200)
-    return () => clearInterval(t)
-  }, [])
-  const secs = Math.max(0, (now - startedAt) / 1000)
+    let live = true
+    let asking = false
+    const t = setInterval(() => {
+      setNow(Date.now())
+      if (asking) return
+      asking = true
+      api.weekProgress(period)
+        .then((p) => { if (live) { setAt(p); asking = false } })
+        // Left asking: what cannot answer once is not asked again.
+        .catch(() => { if (live) setAt(undefined) })
+    }, PROGRESS_EVERY_MS)
+    return () => { live = false; clearInterval(t) }
+  }, [period])
+  const w = countWords(at)
+  const pct = w.share === undefined ? undefined : Math.round(w.share * 100)
+  const secs = Math.floor(Math.max(0, now - startedAt) / 1000)
   return (
-    <div className="relative h-full" role="status" aria-live="polite" aria-label="Drawing your card">
-      <div className="absolute inset-0 grid content-start gap-2.5 p-4 opacity-50 motion-safe:animate-pulse" aria-hidden>
-        <div className="h-2.5 w-24 rounded-sm bg-border" />
-        <div className="h-6 w-3/4 rounded-sm bg-border" />
-        <div className="h-6 w-1/2 rounded-sm bg-border" />
+    <div className="flex h-full flex-col items-center justify-center gap-2.5 px-6">
+      <div className="text-[13px] font-medium text-fg">Counting {PERIOD_WORDS[period]}</div>
+      <div role="progressbar" aria-label={`Counting ${PERIOD_WORDS[period]}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
+        aria-valuetext={[w.step, w.left].filter(Boolean).join(', ')}
+        className="h-1.5 w-[360px] max-w-full overflow-hidden rounded-full bg-border">
+        <div data-share-bar className={`h-full rounded-full bg-accent transition-[width] duration-500 ${pct === undefined ? 'w-1/4 motion-safe:animate-pulse' : ''}`}
+          style={pct === undefined ? undefined : { width: `${pct}%` }} />
       </div>
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-panel-2/60 px-4">
-        <div className="text-[13px] font-medium text-fg">Drawing your card…</div>
-        <div className="text-[12px] text-fg-faint">{label}</div>
-        <div className="num text-[11px] text-fg-faint">{secs.toFixed(1)} s</div>
+      <div className="flex w-[360px] max-w-full justify-between gap-3 text-[12px] tabular-nums text-fg-muted">
+        <span className="min-w-0">{w.step}</span>
+        <span className="shrink-0">{w.left ?? (secs > 0 ? `${secs} s` : '')}</span>
       </div>
     </div>
   )

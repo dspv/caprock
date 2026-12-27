@@ -1,0 +1,3 @@
+-- callers: store.(*WeekProgress).plan
+SELECT COUNT(*) FROM events INDEXED BY idx_events_tool_dist WHERE kind = ? AND ts >= ? AND ts < ? AND internal = 0 AND COALESCE(tool,'') NOT IN ('Glob','Grep','NotebookRead','Read','ToolSearch')
+    SEARCH events USING COVERING INDEX idx_events_tool_dist (kind=? AND ts>? AND ts<?)
