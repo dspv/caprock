@@ -634,6 +634,11 @@ func (d *Daemon) run(ctx context.Context) error {
 		if _, err := gemini.RepairTokens(ctx, d.rec); err != nil && ctx.Err() == nil {
 			d.log.Warn("could not recount stored Gemini turns", "component", "gemini", "err", err)
 		}
+		// Once, and before them for the same reason: a Codex prompt's cache
+		// writes were counted twice.
+		if _, err := codex.RepairCacheWrites(ctx, d.rec); err != nil && ctx.Err() == nil {
+			d.log.Warn("could not recount stored Codex turns", "component", "codex", "err", err)
+		}
 		if _, err := d.rec.ApplyCorrections(ctx); err != nil && ctx.Err() == nil {
 			d.log.Warn("could not correct turns the previous pricing table priced wrongly", "component", "rollup", "err", err)
 		}

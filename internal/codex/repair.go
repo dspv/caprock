@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/event"
+	"github.com/dspv/caprock/internal/rollup"
 	"github.com/dspv/caprock/internal/store"
 )
 
@@ -358,4 +359,100 @@ func (in *Ingester) repairSplit(ctx context.Context, files []Transcript) {
 		"component", "codex", "transcripts", parsed, "imported_threads", imported,
 		"imported_events_removed", purged, "subagent_rows_moved", dropped,
 		"events_restored", restored, "took_ms", time.Since(start).Milliseconds())
+}
+
+// RepairCacheWrites recounts the turns stored while the tokens written to the
+// cache were counted in the input as well, once at the input price and once at
+// the cache-write price. Unlike the repairs above it needs no transcript: the
+// written part was stored beside an input it was still in, so taking it out
+// gives what the turn would be stored as today.
+//
+// The turn, its session and its day move by the same difference in one
+// transaction, and the cost is that of the table's row in force when the turn
+// ran, at the tier its smaller prompt falls in. A turn stored right keeps
+// Codex's input total in its payload and is left alone. Run once
+// (store.MetaCodexCacheWritesRepaired).
+func RepairCacheWrites(ctx context.Context, r *rollup.Recorder) (repaired int, err error) {
+	if done, _ := r.Store.GetMeta(ctx, store.MetaCodexCacheWritesRepaired); done == "1" {
+		return 0, nil
+	}
+	loc := r.Location
+	if loc == nil {
+		loc = time.Local
+	}
+	type turn struct {
+		storedRow
+		cost    *float64
+		project string
+	}
+	err = r.Store.WithTx(ctx, func(q store.Querier) error {
+		// The marker first, which also takes the write lock (as
+		// rollup.RepairForkedTurns).
+		if _, err := q.ExecContext(ctx, `INSERT INTO meta(k, v) VALUES(?, '1') ON CONFLICT(k) DO UPDATE SET v = excluded.v`, store.MetaCodexCacheWritesRepaired); err != nil {
+			return err
+		}
+		rows, err := q.QueryContext(ctx, `
+			SELECT e.id, e.ts, s.session_id, COALESCE(e.model,''), COALESCE(s.project,''), COALESCE(s.cwd,''), e.internal,
+			       COALESCE(e.tokens_in,0), COALESCE(e.tokens_out,0), COALESCE(e.cache_read,0), e.cache_write, e.cost_usd
+			FROM sessions s JOIN events e INDEXED BY idx_events_session_ts ON e.sid = s.sid
+			WHERE s.agent = ? AND e.kind = 'turn.assistant' AND e.source = ? AND e.cache_write > 0 AND e.tokens_in > 0
+			  AND CASE WHEN json_valid(`+store.ZPayloadE+`) THEN json_extract(`+store.ZPayloadE+`,'$.input_tokens') END IS NULL`,
+			Agent, string(event.SourceCodex))
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		var turns []turn
+		for rows.Next() {
+			var t turn
+			if err := rows.Scan(&t.id, &t.ts, &t.session, &t.model, &t.project, &t.cwd, &t.internal,
+				&t.tokens.In, &t.tokens.Out, &t.tokens.CacheRead, &t.tokens.CacheWrite, &t.cost); err != nil {
+				return err
+			}
+			turns = append(turns, t)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		_ = rows.Close()
+		for _, t := range turns {
+			want := t.tokens
+			want.In = fresh(t.tokens.In, t.tokens.CacheWrite)
+			// What was counted too much, as a row to take out of its day.
+			over := storedRow{model: t.model, tokens: event.TokenDelta{In: t.tokens.In - want.In}}
+			cost := t.cost
+			if t.cost != nil && r.Table != nil {
+				if usd, ok := r.Table.PriceAt(t.model, want, time.UnixMilli(t.ts)); ok {
+					over.cost, cost = *t.cost-usd, &usd
+				}
+			}
+			if _, err := q.ExecContext(ctx, `UPDATE events SET tokens_in = ?, cost_usd = ? WHERE id = ?`, want.In, cost, t.id); err != nil {
+				return err
+			}
+			repaired++
+			if t.internal {
+				continue // added nothing to the rollups
+			}
+			if _, err := store.AddStats(ctx, q, store.Stats{SessionID: t.session, TokensIn: -over.tokens.In, CostUSD: -over.cost}); err != nil {
+				return err
+			}
+			var projects []string
+			for _, p := range []string{store.ProjectFromCwd(t.cwd), t.project} {
+				if p != "" {
+					projects = append(projects, p)
+				}
+			}
+			if err := subtractDaily(ctx, q, time.UnixMilli(t.ts).In(loc).Format("2006-01-02"), over, projects); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, fmt.Errorf("recount codex cache writes: %w", err)
+	}
+	if r.Log != nil && repaired > 0 {
+		r.Log.Info("recounted Codex turns whose cache writes were counted twice", "component", "codex", "turns", repaired)
+	}
+	return repaired, nil
 }

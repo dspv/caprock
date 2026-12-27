@@ -1045,6 +1045,11 @@ func (in *Ingester) turn(ctx context.Context, s *Session, t Turn, info rollup.Se
 		// input and its cost is an upper bound.
 		fields["tokens_total_only"] = true
 	}
+	if t.CacheWrite > 0 {
+		// Codex's own input total. It says the written part was taken out of
+		// tokens_in: a turn stored before it was has none (RepairCacheWrites).
+		fields["input_tokens"] = t.In
+	}
 	// The two fields a Claude Code subagent's turn carries (sidechain here,
 	// agent_id on the event), so every screen that leaves sidechains out
 	// leaves this one out too.
@@ -1062,12 +1067,14 @@ func (in *Ingester) turn(ctx context.Context, s *Session, t Turn, info rollup.Se
 		AgentID:   subagentID(s),
 		// Codex's `input_tokens` is the TOTAL prompt, with `cached_input_tokens`
 		// a subset of it — verified on all 239 token samples in 100 real
-		// transcripts, where input+output always equals the reported total.
-		// Caprock's TokenDelta.In means *fresh* input, billed separately from
-		// CacheRead, so the cached part has to come out: passing Codex's figure
-		// straight through bills every cached token twice, once at full price.
+		// transcripts, where input+output always equals the reported total —
+		// and `cache_write_input_tokens` another, beside it (openai/codex
+		// codex-api/src/sse/responses.rs, read 2026-12-27: 100 in, 40 of them
+		// read, 60 written, 10 out, 110 in all). Caprock's TokenDelta.In means
+		// *fresh* input, billed separately from both, so both have to come out:
+		// passing Codex's figure straight through bills those tokens twice.
 		Tokens: &event.TokenDelta{
-			In: fresh(t.In, t.CacheRead), Out: t.Out,
+			In: fresh(t.In, t.CacheRead+t.CacheWrite), Out: t.Out,
 			CacheRead: t.CacheRead, CacheWrite: t.CacheWrite,
 		},
 	}
@@ -1081,12 +1088,12 @@ func (in *Ingester) turn(ctx context.Context, s *Session, t Turn, info rollup.Se
 	return nil
 }
 
-// fresh is the uncached part of a prompt: Codex counts cached tokens inside its
-// input total, Caprock counts them beside it. Clamped at zero because a cached
-// count larger than the input it belongs to has never been observed and would
-// otherwise produce a negative charge.
-func fresh(in, cacheRead int64) int64 {
-	if n := in - cacheRead; n > 0 {
+// fresh is the part of a prompt neither read from the cache nor written to it:
+// Codex counts both inside its input total, Caprock counts them beside it.
+// Clamped at zero because a cached count larger than the input it belongs to
+// has never been observed and would otherwise produce a negative charge.
+func fresh(in, cached int64) int64 {
+	if n := in - cached; n > 0 {
 		return n
 	}
 	return 0
