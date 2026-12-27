@@ -34,6 +34,7 @@ PLATFORMS = {
 PAGE = [
     ("written in Go, and it has no Python dependencies.", "written in Go. Node.js is needed only to start it."),
     ("uvx caprock cost", "npx caprock cost"),
+    ("?ref=pypi", "?ref=npm"),
     ("uv tool install caprock      # or: pipx install caprock", "npm install -g caprock"),
 ]
 

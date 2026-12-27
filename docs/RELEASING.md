@@ -130,7 +130,8 @@ that cannot run everywhere is a gate people learn to skip.
 
 `.github/workflows/pypi.yml` puts the release marked Latest on PyPI as
 [`caprock`](https://pypi.org/project/caprock/) once a week, or when run by hand
-(`gh workflow run pypi.yml`). A release needs nothing for it, and its failure
+(`gh workflow run pypi.yml`; `-f tag=vX.Y.Z` for a published release that is
+not Latest yet, such as one whose Mac app still waits). A release needs nothing for it, and its failure
 touches no release. Weekly, because PyPI keeps 10 GB of a project by default
 and six wheels are about 110 MB.
 
@@ -154,7 +155,7 @@ run`) refuses the commands that start the service or write settings.
 release marked Latest on npm: `caprock`, a small launcher, and six
 `@caprock/<os>-<cpu>` packages with the release's own programs, of which npm
 installs the one that fits. A failure there touches no release; run it again
-with `gh workflow run npm.yml`. It also looks once a week by itself.
+with `gh workflow run npm.yml` (`-f tag=vX.Y.Z` as for PyPI). It also looks once a week by itself.
 
 - **`scripts/npm-packages.py`** makes the packages, **`packaging/npm/try.sh`**
   installs and runs them on five runners, **`packaging/npm/publish.sh`**

@@ -21,7 +21,12 @@ uvx caprock cost
 ```
 
 It reads the session files your agents already keep on this computer, prints tokens and estimated cost per project, and
-leaves nothing running. For the dashboard, install it:
+leaves nothing running.
+
+**For the app, which most people want: [caprock.dev/install](https://caprock.dev/install/?ref=pypi).** It is a separate
+download for macOS, Windows and Linux, and it includes this command.
+
+On a machine with no desktop, such as a server, install the command from here:
 
 ```bash
 uv tool install caprock      # or: pipx install caprock
@@ -30,12 +35,6 @@ caprock up
 
 `caprock up` starts the service on your computer and opens the dashboard at `http://localhost:22776`. It asks before it
 adds anything to Claude Code's settings. `caprock down` stops it and keeps your data.
-
-**The desktop app is a separate download**, and it includes this command:
-
-- **macOS:** `brew install --cask dspv/tap/caprock-app`
-- **Windows** (PowerShell): `irm https://caprock.dev/win.ps1 | iex`
-- **Linux:** `curl -fsSL https://caprock.dev/linux.sh | sh`
 
 ## In the terminal
 
