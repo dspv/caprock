@@ -309,12 +309,13 @@ def anthropic_offers(text: str, models: list) -> None:
             continue
         if in_section and line.startswith("## "):
             return
-        note = strip_markup(line).strip("* ")
+        # strip_markup drops a <sup> with its text, and these notes are one.
+        note = strip_markup(re.sub(r"</?sup>", "", line)).strip("* ")
         if not in_section or not re.search(r"pric|discount", note, re.I) or not dates_in(note):
             continue
         for mid in dict.fromkeys(anthropic_id(n) for n in _CLAUDE_NAME.findall(note)):
             if mid in by_id:
-                by_id[mid].announced.append(note)
+                by_id[mid].announced.append(re.sub(r"^\d+ ", "", note).rstrip("."))
 
 
 # ---------------------------------------------------------------- OpenAI
