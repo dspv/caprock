@@ -12,17 +12,19 @@ import (
 func TestCachedCopyRefusesWhatLasts(t *testing.T) {
 	for _, tc := range []struct {
 		args []string
-		how  config.PyInstall
+		how  config.PkgInstall
 		want string
 	}{
 		{[]string{"up"}, config.UvCache, "uv tool install caprock\n  caprock up"},
 		{[]string{"service", "install"}, config.UvCache, "uv tool install caprock\n  caprock service install"},
 		{[]string{"hooks", "install"}, config.PipxRun, "pipx install caprock\n  caprock hooks install"},
+		{[]string{"up"}, config.Npx, "npm install -g caprock\n  caprock up"},
+		{[]string{"cost"}, config.Npx, ""},
 		{[]string{"cost"}, config.UvCache, ""},
 		{[]string{"search"}, config.UvCache, ""},
 		{[]string{"up"}, config.UvTool, ""},
 		{[]string{"up"}, config.Pip, ""},
-		{[]string{"up"}, config.NotPy, ""},
+		{[]string{"up"}, config.NotPkg, ""},
 	} {
 		cmd, _, err := newRoot().Find(tc.args)
 		if err != nil {

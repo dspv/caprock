@@ -430,7 +430,7 @@ func InstallCommand() string {
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
-	if cmd := config.PyInstallOf(exe).UpdateCommand(); cmd != "" {
+	if cmd := config.PkgInstallOf(exe).UpdateCommand(); cmd != "" {
 		return cmd
 	}
 	return commandForPath(exe)

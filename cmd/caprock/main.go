@@ -85,7 +85,7 @@ func newRoot() *cobra.Command {
 		SilenceErrors: true,
 		Version:       version.Version,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-			return refuseFromCache(cmd, config.PyInstallHere())
+			return refuseFromCache(cmd, config.PkgInstallHere())
 		},
 	}
 	root.AddCommand(upCmd(), downCmd(), statusCmd(), reportCmd(), costCmd(), searchCmd(), exportCmd(), sessionsCmd(), newCmd(), tasksCmd(), taskCmd(), hooksCmd(), hookCmd(), statuslineCmd(), licenseCmd(), serviceCmd(), versionCmd(), ptyHostCmd(), worktreeSetupCmd(), doctorCmd(), remoteCmd(), pairCmd(), setupCmd(), machinesCmd(), joinCmd(), moduleCmd(), mcpCmd(), urlCmd(), teamCmd())

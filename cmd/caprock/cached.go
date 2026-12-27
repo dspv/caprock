@@ -15,11 +15,11 @@ var lastingCommands = map[string]bool{
 	"up": true, "service": true, "hooks": true, "setup": true, "join": true, "machines": true, "remote": true, "team": true, "module": true,
 }
 
-// refuseFromCache stops a lasting command in a copy that uvx or pipx run put
-// in a cache: the cache can be emptied at any time, and what points into it
+// refuseFromCache stops a lasting command in a copy that uvx, pipx run or
+// npx put in a cache: the cache can be emptied at any time, and what points into it
 // would then fail on every step of an agent. `uvx caprock cost` and the other
 // questions run as they are.
-func refuseFromCache(cmd *cobra.Command, how config.PyInstall) error {
+func refuseFromCache(cmd *cobra.Command, how config.PkgInstall) error {
 	if !how.Cached() {
 		return nil
 	}

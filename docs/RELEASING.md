@@ -144,7 +144,7 @@ and six wheels are about 110 MB.
 - **A version cannot be replaced** on PyPI: a bad one is followed by the next
   release, or yanked by the owner.
 
-`caprock` knows a copy uv, pipx or pip installed (`config.PyInstallOf`): the
+`caprock` knows a copy uv, pipx or pip installed (`config.PkgInstallOf`): the
 update notice names their command, and a copy run from a cache (`uvx`, `pipx
 run`) refuses the commands that start the service or write settings.
 
