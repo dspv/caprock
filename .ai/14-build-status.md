@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-28 — 0.250.10: "is out" waits for every build
+
+The owner's screenshot had the Release section saying *0.250.9 is out* while its Mac app was still building and no update was offered. The tag starts three workflows, two of them seconds-long phone checks, and the daemon read the newest alone. A tag's state is now taken over all of its workflows, and *last release …* in the CI section waits too (#1593). Tested on a fixture with the shape of that tag's runs; the first live case is the release after this one is installed.
+
 ### 2026-12-28 — 0.250.9: Free up memory leaves a working agent's server alone
 
 The owner's screenshot showed *Free up memory* offering to stop a web server that a live session had started. Helpers and MCP servers were judged by their parent alone; they are now asked whether the agent named in their environment still runs (#1591, [ADR-059](08-decisions.md) amended). Tried on a Mac with a detached server of a running session: the released app lists it, this one does not. The README and the install page now name PyPI, npm and the Marketplace, all three live since 0.250.8. The first release npm takes by Trusted Publishing instead of a token, once the seven packages are linked; not confirmed when this was written.
