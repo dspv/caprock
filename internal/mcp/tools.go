@@ -171,7 +171,7 @@ func (t *tools) list() []Tool {
 				"match: \"close\" means a near spelling of a query word (matched_words says which), not the word itself; " +
 				"a hint says when a word has no exact match, and then treat it as not found unless a memory plainly fits. " +
 				"If nothing fits, retry once with another spelling or in the user's language (titles are often in it; keywords are English), then try search_prose. " +
-				"superseded_by names the memory that replaces one; conflicts names another current decision that says otherwise: ask the user which holds. " +
+				"superseded_by names the memory that replaces one, or answers a question; conflicts names another current decision that says otherwise: ask the user which holds. " +
 				"from: \"Omi\" (project Omi) is a personal note the user's Omi wearable heard, not a code project's memory.",
 			Schema: obj(map[string]any{
 				"query":   str("Words to look for. Empty lists the newest memories."),

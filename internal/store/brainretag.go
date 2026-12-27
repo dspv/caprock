@@ -20,9 +20,10 @@ const BrainRetagSession = "caprock:retag"
 
 // brainNotRetag leaves the re-tag's, the names backfill's (brainnames.go),
 // the conflict checks' (brainconflicts.go, brainconflictchecks.go), the
-// new rules' and the project instructions' drafts' rows out of what lists
-// sessions' reads: none of them is a session.
-const brainNotRetag = `r.session_id NOT IN ('` + BrainRetagSession + `', '` + BrainNamesSession + `', '` + BrainConflictsSession + `', '` + BrainConflictsUseSession + `', '` + BrainRuleSession + `', '` + BrainInstructionsSession + `')`
+// new rules' and the project instructions' drafts' and the questions checks'
+// rows (brainBatchSessions) out of what lists sessions' reads: none of them
+// is a session.
+const brainNotRetag = `r.session_id NOT IN (` + brainBatchSessions + `)`
 
 // brainUntaggedWhere is a memory the re-tag still has to give keywords: a
 // memory (not an entity, not an imported note) with none.

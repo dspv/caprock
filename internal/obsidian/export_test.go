@@ -170,6 +170,26 @@ func TestExportWritesOnlyItsSubfolderAndLeavesTheUsersFilesAlone(t *testing.T) {
 	}
 }
 
+// A question something answered says so, and by what, in both notes.
+func TestExportSaysWhatAnsweredAQuestion(t *testing.T) {
+	f := newFixture(t)
+	q := f.memory(store.BrainQuestion, "Which cache", "Open.", "app", "s1")
+	a := f.memory(store.BrainDecision, "Use the small cache", "Now.", "app", "s1")
+	f.link(a.ID, q.ID, store.EdgeSupersedes)
+	vault := t.TempDir()
+	if _, _, err := f.exporter().Add(f.ctx, vault, "Brain", false); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(vault, "Brain", "Memories")
+	asked := readFile(t, filepath.Join(dir, "Which cache ("+itoa(q.ID)+").md"))
+	if !strings.Contains(asked, "[!success] Answered") || !strings.Contains(asked, "- Answered by [[") || strings.Contains(asked, "No longer current") {
+		t.Errorf("the question's note:\n%s", asked)
+	}
+	if text := readFile(t, filepath.Join(dir, "Use the small cache ("+itoa(a.ID)+").md")); !strings.Contains(text, "- Answers [[") {
+		t.Errorf("the answer's note:\n%s", text)
+	}
+}
+
 func TestExportMarksSupersededAndLeavesOutPersonalAndExcluded(t *testing.T) {
 	f := newFixture(t)
 	f.exec(`INSERT INTO sessions (session_id, cwd) VALUES ('s-home', '/home/me/diary'), ('s-work', '/work/app')`)

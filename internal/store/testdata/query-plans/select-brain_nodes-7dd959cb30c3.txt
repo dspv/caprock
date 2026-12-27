@@ -1,0 +1,3 @@
+-- callers: store.ReadBrainWordWeights
+SELECT keywords FROM brain_nodes WHERE project = ? AND kind IN ('decision', 'finding', 'question')
+    SEARCH brain_nodes USING INDEX idx_brain_nodes_project (project=?)

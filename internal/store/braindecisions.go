@@ -127,7 +127,8 @@ func BrainTitlesNear(a, b string) bool {
 }
 
 // BrainSupersede records that memory newer replaces older. Both must exist,
-// be in the same project and be memories; older must be a decision. Anything
+// be in the same project and be memories; older must be a decision, or a
+// question a decision or finding answers (brainquestions.go). Anything
 // else is ErrBrainInvalid, so a model's stray id cannot retire a memory
 // elsewhere.
 func BrainSupersede(ctx context.Context, q Querier, newer, older int64, now int64) error {
@@ -142,8 +143,9 @@ func BrainSupersede(ctx context.Context, q Querier, newer, older int64, now int6
 	if err != nil {
 		return err
 	}
-	if o.Kind != BrainDecision || IsBrainEntity(n.Kind) || n.Kind == BrainNote || n.Source.Project != o.Source.Project {
-		return brainInvalid("only a decision of the same project can be superseded")
+	answers := o.Kind == BrainQuestion && (n.Kind == BrainDecision || n.Kind == BrainFinding)
+	if (o.Kind != BrainDecision && !answers) || IsBrainEntity(n.Kind) || n.Kind == BrainNote || n.Source.Project != o.Source.Project {
+		return brainInvalid("only a decision of the same project, or a question a decision or finding answers, can be superseded")
 	}
 	if err := LinkBrain(ctx, q, newer, older, EdgeSupersedes, 1, now); err != nil {
 		return err

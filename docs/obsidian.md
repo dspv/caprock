@@ -75,7 +75,8 @@ about three minutes after 2nd Brain changes; **Write now** does it at once.
 - `Memories/` holds one note per memory: its title, summary, kind, keywords,
   and links to the memories it relates to, replaces or follows. A memory a
   newer decision replaced stays, marked *Superseded*, with a link to the
-  newer one. The frontmatter carries `id`, `kind`, `project`, `date`,
+  newer one; a question that was answered links to its answer. The
+  frontmatter carries `id`, `kind`, `project`, `date`,
   `keywords`, `topics`, `people`, `superseded_by` and `source_session`, so
   Dataview and Bases can query them.
 - `Topics/`, `People/` and `Projects/` hold one note per topic, person and

@@ -8391,7 +8391,8 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   below) and may answer that a new decision supersedes one; a person can
   too, with `POST /v1/brain/links {from: newer, to: older, kind:
   "supersedes"}` — both must be memories of the same project and `to` a
-  decision, else `400`. **Undo** is `DELETE /v1/brain/links {from, to,
+  decision, or a question and `from` a decision or finding that answers it
+  (*Open questions*, below), else `400`. **Undo** is `DELETE /v1/brain/links {from, to,
   kind: "supersedes"}`: with a `kind`, the delete removes that one edge
   from `from` to `to` and leaves any other link between them; without
   one, every edge between the two in either direction, as before. A
@@ -8525,6 +8526,29 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
 - **Each pair asked about once.** Every pair a check after the reads or on
   use classes is recorded in `brain_conflict_checks` with both memories'
   `updated_at`; it is asked about again only once one of them changes.
+- **Open questions.** A question is open until a decision or finding of
+  its project answers it: a `supersedes` edge from the answer to the
+  question, so `superseded_by` names the answer, and the handoff, recall,
+  search order and `project_state` leave it out or rank it last as they do
+  a replaced decision. Two things make that edge besides a person. A read
+  (*A read*, below) answers `answers`. And at the end of a wake that had
+  calls to spare, after the check on use and on its terms (under 80% of the
+  daily limits, 30 minutes after its last), at most one **questions
+  check**: open questions with a project, not imported, kept at least 3
+  days ago, in id order from the last one checked,
+  each against at most 4 current decisions and findings of its project said
+  after it that share a topic or a named entity and at least two keywords
+  making up 25% of the question's by rarity; at most 8 questions with
+  something to compare a call. The reader classes each pair `answers` or
+  `open`, `open` when in doubt. Every pair classed is recorded in
+  `brain_conflict_checks`, so one undone by hand, or left open, is not
+  asked about again until one of the two changes. The check is a
+  `brain_runs` row with `session_id` `caprock:questions`,
+  `from_event_id`/`through_event_id` the first and last question it went
+  through (`skipped` when none had anything to compare, or after four
+  failures in a row), `nodes` the questions closed, its tokens counted in
+  the token line. Each of the user's computers that reads makes the check
+  over all of them.
 - **One or two at a time.** `GET /v1/brain/conflicts?turn=1` lists the
   open conflicts next in line, the lowest `used_at` first, at most
   `shown` (`store.BrainConflictsShown`, 2; `limit` may lower it); every
@@ -8576,7 +8600,8 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   read and a node's own read; absent while it is current.
 - **`BrainEdge`** — `{from, to, kind, weight}`; `kind` is `relates`,
   `follows`, `contradicts`, `part_of`, `supersedes` (from a newer
-  decision to the older one it replaces; migration 0069) or `mentions`
+  decision to the older one it replaces, or from an answer to the question
+  it settles; migration 0069) or `mentions`
   (from a memory to a named entity it names; migration 0099). One edge per `(from, to, kind)`;
   linking an existing pair again adds its weight, capped at 10. A memory
   hangs off its project and topics with `part_of`.
@@ -8969,10 +8994,13 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   `part_of` or `mentions`, at most 3 per entity (`#id kind [project]:
   title`), whose ids the answer may use in `related_ids` and
   `contradicts_ids` — never in `supersedes` (`store.BrainCrossFor`;
-  ADR-112). The listing is not counted against the 24,000 characters.
+  ADR-112). It also lists up to 15 open questions of the project the chunk
+  is about — two or more uncommon words of a question's title and keywords
+  are in it — none said after it, and none in a catch-up read. Neither
+  listing is counted against the 24,000 characters.
   The answer is `{memories: [{kind, title, summary, topics?,
   keywords, passage?, related?, contradicts?, supersedes?, related_ids?,
-  contradicts_ids?}], entities?: [{name, type, aliases?, what?,
+  contradicts_ids?, answers?}], entities?: [{name, type, aliases?, what?,
   memories?}]}`, at most 15 memories kept (8, with "fewer is better",
   until 2026-11-28): each a node with
   `run_id`, `manual: false`, its `keywords` (English, whatever the
@@ -8981,7 +9009,9 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
   `part_of` the project and its topics, `relates`/`contradicts` to the
   others named by index, and to the shown memories named by id
   (`related_ids`, `contradicts_ids`); a decision's `supersedes` ids become
-  `supersedes` edges from it to those shown current decisions. An id the
+  `supersedes` edges from it to those shown current decisions, and a
+  decision's or finding's `answers` ids to those shown open questions. An
+  id the
   read was not shown is ignored. A keyword that is a proper name is asked
   for as written in the session and, in another script, in Latin letters
   too.
@@ -13732,7 +13762,7 @@ ALTER TABLE sessions ADD COLUMN handoff_runes INTEGER NOT NULL DEFAULT 0;
   hand, until the extraction's re-tag gives them some (§ 2nd Brain,
   *Re-tag*; no migration of its own).
 - **`supersedes`** — an edge from a newer decision to the older one it
-  replaces. Nothing references `brain_edges`, so the rebuild is a copy
+  replaces, or from a decision or finding to the question it answers. Nothing references `brain_edges`, so the rebuild is a copy
   aside, a drop, a create and a copy back, inside the migration's
   transaction. The partial index answers "is this superseded" for the
   current-decisions read, the handoff and every search.

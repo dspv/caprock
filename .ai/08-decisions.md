@@ -5139,6 +5139,27 @@ asked for.
 Contract: [03-contracts.md § 2nd Brain](03-contracts.md#2nd-brain),
 *Conflicts*; DDL in § 2nd Brain conflict checks DDL (migration 0107).
 
+**Amended 2026-12-27: an open question closes once it is answered** (owner
+ask, 2026-12-27). A question was kept and stayed open for good, though its
+answer was often kept days later, in another session: agents were told of
+questions long settled.
+
+- **An answer is a `supersedes` edge**, from the decision or finding to the
+  question: no new edge kind and no migration, and everything that already
+  leaves out what no longer holds does so here too. The memory says
+  *answered* and *answered by*, and *Undo* opens it again.
+- **Found where it is said, at no extra call.** A read is shown the open
+  questions its passages are about and names those its new decision or
+  finding settles.
+- **The ones from before, slowly.** Every question is checked once, three
+  days after it was kept, against what was said later on its topic, from
+  what the daily limit leaves, at most eight a call and one call every 30
+  minutes.
+- **In doubt, it stays open.** A question wrongly closed is lost; one left
+  open only waits.
+- **Rejected:** closing by age (an old question is not an answered one), and
+  closing on word overlap alone (it cannot tell progress from an answer).
+
 ---
 
 ## ADR-064 — The Work board: a branch is the unit of work, columns derived and never stored, estimates only with a measured basis
