@@ -45,7 +45,7 @@ Percentages are deliberately coarse — they answer "is this track started, half
 ## What is true right now
 
 - **All three phases are built and green.** The Go module + `ui/` exist and are exercised by `make check` (Go tests, `go vet`, `golangci-lint`, docs gates, and the UI typecheck/vitest/build) on the 3-OS CI matrix. Phase 2's orchestration loop has been driven end to end by a real `claude` orchestrator (see the Phase 2 log entry). **every phase is tagged and published** (Homebrew formula in `dspv/homebrew-tap`).
-- The Python measurer (`~/dev/caprock-legacy`, PyPI `caprock` 0.3.0) is frozen ([ADR-007](08-decisions.md#adr-007--the-harness-is-caprock-new-go-codebase-in-dspvcaprock-python-measurer-frozen)); the Go binary shipped its first release as **v0.1.0** on 2026-08-19.
+- The Python measurer (`~/dev/caprock-legacy`, PyPI `caprock` up to 0.3.0; later versions there are this Caprock, [RELEASING.md](../docs/RELEASING.md)) is frozen ([ADR-007](08-decisions.md#adr-007--the-harness-is-caprock-new-go-codebase-in-dspvcaprock-python-measurer-frozen)); the Go binary shipped its first release as **v0.1.0** on 2026-08-19.
 - **Six agent sources share the observation screens.** Claude Code remains the
   full Observe → Control → Orchestrate path. Caprock can also start, type into,
   continue and stop Codex and OpenCode TUIs, linked to the record their own

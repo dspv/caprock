@@ -92,8 +92,8 @@ It is the search of the app's Memory screen: newest first, words and not meaning
 the question it answers. When a session cannot be resumed, because Claude Code has deleted its transcript or it is
 still running, the last line says so.
 
-Both commands ask the running Caprock and change nothing; nothing leaves the computer. Without one running they say
-how to start it.
+Both commands change nothing, and nothing leaves the computer. `caprock search` asks the running Caprock and says how to
+start it when there is none.
 
 ## Your numbers, ready to publish
 
