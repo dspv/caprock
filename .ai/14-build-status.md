@@ -81,7 +81,7 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ### 2026-12-27 — 0.250.4: less work for the same screens
 
-A patch the owner asked for, speed only. The window keeps its date formatters instead of building one per string (#1569), and the list of sessions keeps the name a session's prompts give it: 190 → 32 ms on a copy of the owner's database (#1570). Measured on one Mac ([10-infrastructure.md](10-infrastructure.md)); Windows and Linux by CI only.
+A patch the owner asked for, speed first. The window keeps its date formatters instead of building one per string (#1569), and the list of sessions keeps the name a session's prompts give it: 190 → 32 ms on a copy of the owner's database (#1570). The desktop app ships `caprock-hook`, which starts in about half the time of `caprock hook`, and an update moves the hooks to it; that brought out that our own hook was not recognised on a path with a space (#1572). The update was acted out on an isolated copy: ten hooks moved, both forms delivered. Measured on one Mac ([10-infrastructure.md](10-infrastructure.md)); Windows and Linux by CI only.
 
 ### 2026-12-27 — 0.250.3: a lighter window, and memory that outlives a compaction
 

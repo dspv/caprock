@@ -18,8 +18,10 @@ import (
 // the path every settings.json Caprock wrote runs on each hook event.
 //
 //   - A caprock-hook beside this executable (Homebrew, the release archives,
-//     `make build`) is copied in whenever the bytes differ.
-//   - With none beside it (the desktop app ships caprock alone), an existing
+//     `make build`, the desktop app since 2026-12-27) is copied in whenever
+//     the bytes differ. It starts in about half the time `caprock hook` does,
+//     and an agent's step runs two.
+//   - With none beside it (an app from before that), an existing
 //     data-dir shim is replaced by this binary itself, which runs as the shim
 //     when started under that name (cmd/caprock). Without this, a shim a
 //     Homebrew install put there months earlier kept feeding hooks to every

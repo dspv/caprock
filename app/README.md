@@ -41,9 +41,10 @@ make app-release TAG=vX.Y.Z       # macOS: the universal .dmg for a release (doc
 ```
 
 Each target first builds the daemon from this checkout into
-`src-tauri/binaries/caprock-<rust host triple>`, and the terminal holder into
-`src-tauri/binaries/caprock-pty-host-<rust host triple>`, which Tauri bundles
-as sidecars; the app installs both into its data directory's `bin/`. Bundle id `dev.caprock.app`, minimum macOS 13. Local builds are
+`src-tauri/binaries/caprock-<rust host triple>`, the terminal holder into
+`src-tauri/binaries/caprock-pty-host-<rust host triple>` and the hook program
+into `src-tauri/binaries/caprock-hook-<rust host triple>`, which Tauri bundles
+as sidecars; the app installs all three into its data directory's `bin/`. Bundle id `dev.caprock.app`, minimum macOS 13. Local builds are
 ad-hoc signed on macOS; releases carry the Developer ID (docs/RELEASING.md).
 
 On macOS the targets also wrap the holder in **Caprock Terminal.app**

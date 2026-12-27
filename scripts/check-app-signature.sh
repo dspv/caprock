@@ -54,7 +54,7 @@ fi
 codesign --verify --deep --strict "$APP" || die "the signature does not verify"
 
 HELPER="$APP/Contents/Helpers/Caprock Terminal.app"
-for bin in caprock-app caprock caprock-pty-host "Caprock Terminal.app"; do
+for bin in caprock-app caprock caprock-pty-host caprock-hook "Caprock Terminal.app"; do
   exe="$APP/Contents/MacOS/$bin"
   [[ "$bin" == *.app ]] && exe="$HELPER/Contents/MacOS/caprock-pty-host"
   [[ -f "$exe" ]] || die "no $bin in $APP"

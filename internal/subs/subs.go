@@ -330,6 +330,13 @@ func Prepare(agent, dir, shimCmd, statuslineCmd, defaultSettings string) error {
 		if _, err := hooks.Install(sp, shimCmd); err != nil {
 			return fmt.Errorf("hooks: %w", err)
 		}
+		// Install leaves a hook of ours that is there as it is; one that runs
+		// another binary than this install registers (`caprock hook`, from
+		// before the desktop app brought caprock-hook along) is moved, as the
+		// daemon does in ~/.claude/settings.json at its start.
+		if _, err := hooks.RepairPaths(sp, shimCmd, ""); err != nil {
+			return fmt.Errorf("hooks: %w", err)
+		}
 	}
 	if statuslineCmd != "" {
 		if _, present, err := hooks.StatuslineInstalled(sp, statuslineCmd); err == nil && !present {

@@ -396,3 +396,32 @@ func TestCredentialEnvSetNamesOnlyWhatIsSet(t *testing.T) {
 		t.Errorf("OPENAI_API_KEY is not a Codex sign-in: %v", got)
 	}
 }
+
+// A sign-in prepared while the hooks ran `caprock hook` moves to the small
+// program once this install has one: no event is left behind or fires twice.
+func TestPrepareMovesTheHooksToTheShim(t *testing.T) {
+	home := t.TempDir()
+	bin := filepath.Join(home, "Application Support", "caprock")
+	self, shim := filepath.Join(bin, "bin", "caprock"), filepath.Join(bin, "caprock-hook")
+	for _, p := range []string{self, shim} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(filepath.Base(p)), 0o700); err != nil { //nolint:gosec // stands in for a program
+			t.Fatal(err)
+		}
+	}
+	dir := filepath.Join(home, "profile")
+	for _, cmd := range []string{self + " hook", shim, shim} {
+		if err := Prepare(AgentClaude, dir, cmd, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, all := strings.Count(string(b), "caprock-hook"), strings.Count(string(b), `"command":`); n != len(hooks.Events) || all != n {
+		t.Fatalf("%d of %d hooks run the shim, want all %d:\n%s", n, all, len(hooks.Events), b)
+	}
+}
