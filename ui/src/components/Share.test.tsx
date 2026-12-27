@@ -7,7 +7,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const plan = vi.hoisted(() => ({ kind: '' as string, label: '', usd: 0 }))
-const asked = vi.hoisted(() => ({ periods: [] as string[], hang: false }))
+const asked = vi.hoisted(() => ({ periods: [] as string[], hang: false, fail: 0 }))
 // One week per period, so a card for the wrong period shows.
 const weekOf = vi.hoisted(() => (period: string) => period === '2026' ? ({
   // The year card's window: 1 January to 15 December, a day a week with PRs.
@@ -47,6 +47,7 @@ vi.mock('@/lib/api', async (orig) => {
       weekFor: async (period: string) => {
         asked.periods.push(period)
         if (asked.hang) return new Promise(() => {})
+        if (asked.fail > 0) { asked.fail--; throw new TypeError('Failed to fetch') }
         return weekOf(period)
       },
       settings: async () => ({ plan_kind: plan.kind, plan_label: plan.label, plan_usd_per_month: plan.usd }),
@@ -65,7 +66,7 @@ const cards = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/cardimage', () => ({ renderCardPNG: vi.fn(async () => new Blob(['png'], { type: 'image/png' })) }))
 
-import { FIGURES_WAIT_MS, ShareCard, ShareDialog, xIntent } from './Share'
+import { FIGURES_WAIT_MS, READ_AGAIN_MS, ShareCard, ShareDialog, xIntent } from './Share'
 import { ShareActions } from './ShareActions'
 import { DRAW_LIMIT_MS, DRAW_TIMEOUT_TEXT } from '@/lib/drawLimit'
 import { ApiError } from '@/lib/api'
@@ -77,6 +78,7 @@ beforeEach(() => {
   plan.kind = ''; plan.label = ''; plan.usd = 0
   asked.periods = []
   asked.hang = false
+  asked.fail = 0
   resetShareCache()
   localStorage.clear()
   URL.createObjectURL = vi.fn(() => 'blob:card')
@@ -360,6 +362,26 @@ describe('the year card', () => {
 // screen "from 08:56 · updating…"; Threads left Copy image on "Drawing…"
 // and every button off. The press waited on a month's count (28 s on his
 // database) with nothing said, and nothing bounded the wait.
+describe('a read that was cut off', () => {
+  it('is asked again by itself, and the card comes', async () => {
+    asked.fail = READ_AGAIN_MS.length
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    render(<ShareDialog onClose={() => {}} initialPeriod="2026" />)
+    for (const ms of READ_AGAIN_MS) await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+    expect(await screen.findByRole('img', { name: /My year with agents/ })).toBeTruthy()
+    expect(screen.queryByText(/Could not read the figures/)).toBeNull()
+  })
+
+  it('says so when it keeps failing, and Try again reads it', async () => {
+    asked.fail = READ_AGAIN_MS.length + 1
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    render(<ShareDialog onClose={() => {}} initialPeriod="2026" />)
+    for (const ms of READ_AGAIN_MS) await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('img', { name: /My year with agents/ })).toBeTruthy()
+  })
+})
+
 describe('a press never hangs', () => {
   it('waits for the current figures saying so, then sends the card as shown', async () => {
     localStorage.setItem('caprock-share-story-v2-30d', JSON.stringify({ value: weekOf('30d'), at: Date.now() - 55 * 60_000 }))

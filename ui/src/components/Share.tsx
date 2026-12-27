@@ -133,6 +133,13 @@ const settled = () => Promise.race([
  */
 export const FIGURES_WAIT_MS = 6000
 
+/**
+ * The waits before a failed read is asked again. Caprock restarting under the
+ * sheet (an update, a second) cut the count off, and the sheet stayed at
+ * "Could not read the figures" until it was closed (Windows, 2026-12-27).
+ */
+export const READ_AGAIN_MS = [1500, 4000]
+
 /** The period as the progress line says it. */
 const PERIOD_WORDS: Record<SharePeriod, string> = {
   today: 'today',
@@ -189,6 +196,8 @@ export function ShareDialog({ onClose, initialPeriod = '7d', now }: { onClose: (
   // What is on screen is the last reading, and the current one is on its way.
   const [stale, setStale] = useState<number>(0)
   const [failed, setFailed] = useState(false)
+  // Try again: the failed read, asked afresh.
+  const [tries, setTries] = useState(0)
   const [startedAt, setStartedAt] = useState(() => Date.now())
   const card = useRef<HTMLElement>(null)
   // The post's words: written from the figures until the person edits them,
@@ -205,11 +214,21 @@ export function ShareDialog({ onClose, initialPeriod = '7d', now }: { onClose: (
     setStartedAt(Date.now())
     if (kept && Date.now() - kept.at < FRESH_MS) { setStale(0); return () => { live = false } }
     setStale(kept ? kept.at : 0)
-    fetchStory(period)
-      .then((w) => { if (live) { setStory(w); setStale(0) } })
-      .catch(() => { if (live) { setStale(0); if (!kept) setFailed(true) } })
-    return () => { live = false }
-  }, [period])
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ask = (n: number) => {
+      fetchStory(period)
+        .then((w) => { if (live) { setStory(w); setStale(0) } })
+        .catch(() => {
+          if (!live) return
+          const wait = READ_AGAIN_MS[n]
+          if (wait !== undefined) { timer = setTimeout(() => ask(n + 1), wait); return }
+          setStale(0)
+          if (!kept) setFailed(true)
+        })
+    }
+    ask(0)
+    return () => { live = false; clearTimeout(timer) }
+  }, [period, tries])
 
   const size = year ? YEAR_CARD_SIZE : CARD_SIZE[layout]
   const fileName = () => cardFilename().replace('caprock-', `caprock-${period}-${size.w}x${size.h}-`)
@@ -305,8 +324,12 @@ export function ShareDialog({ onClose, initialPeriod = '7d', now }: { onClose: (
                     Nothing ran {words.when.replace('— ', '')} on this machine, so there is no card yet.
                   </div>
                 ) : failed ? (
-                  <div className="flex h-full items-center justify-center px-6 text-center text-[12px] text-fg-faint">
-                    Could not read the figures. Close and open the sheet to try again.
+                  <div className="flex h-full flex-col items-center justify-center gap-2.5 px-6 text-center text-[12px] text-fg-muted" role="alert">
+                    Could not read the figures.
+                    <button type="button" onClick={() => setTries((n) => n + 1)}
+                      className="rounded-md border border-border-strong px-2.5 py-1 text-[12px] text-fg hover:bg-panel">
+                      Try again
+                    </button>
                   </div>
                 ) : (
                   <Progress label={`Counting ${PERIOD_WORDS[period]}: PRs, sessions, agents`} startedAt={startedAt} />
