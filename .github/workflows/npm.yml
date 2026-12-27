@@ -15,6 +15,10 @@ on:
   schedule:
     - cron: "53 7 * * 1"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "A published release, vX.Y.Z. Empty: the one marked Latest."
+        default: ""
 
 permissions:
   contents: read
@@ -42,8 +46,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          ASKED: ${{ inputs.tag }}
         run: |
-          tag=$(gh release view -R "$REPO" --json tagName --jq .tagName)
+          [[ -z "$ASKED" || "$ASKED" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not vX.Y.Z"; exit 1; }
+          # The programs are on a release before its Mac app is, so a named tag
+          # need not wait for the Latest mark.
+          tag=$(gh release view ${ASKED:+"$ASKED"} -R "$REPO" --json tagName,isDraft,isPrerelease --jq 'select((.isDraft or .isPrerelease)|not).tagName')
+          [ -n "$tag" ] || { echo "::error::no published release"; exit 1; }
           code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "https://registry.npmjs.org/caprock/${tag#v}")
           case "$code" in
             200) new=false; echo "$tag is on npm already." ;;
