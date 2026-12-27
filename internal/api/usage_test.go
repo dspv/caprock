@@ -65,7 +65,7 @@ func TestUsageAndSearchRefuseWhatTheyCannotRead(t *testing.T) {
 		"/v1/usage?since=-3h":          "7d",
 		"/v1/usage?since=0d":           "7d",
 		"/v1/usage?since=2030-01-01":   "future",
-		"/v1/usage?by=week":            "project, session, agent, model, day",
+		"/v1/usage?by=week":            "project, session, agent, model, day, pr",
 		"/v1/search?q=%20":             "words",
 		"/v1/search?q=a&agent=nobody":  "unknown agent",
 		"/v1/search?q=a&since=forever": "2026-12-01",

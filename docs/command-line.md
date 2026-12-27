@@ -2,7 +2,7 @@
 
 Cost and search in one line, reports, exports, the health check, starting sessions from a script, and the MCP server.
 
-- [`caprock cost`](#what-did-it-cost): tokens and estimated cost per project, session, agent, model or day
+- [`caprock cost`](#what-did-it-cost): tokens and estimated cost per project, session, agent, model, day or pull request
 - [`caprock search`](#which-session-was-it): find the session where an agent said something, and resume it
 - [`caprock report`](#your-numbers-ready-to-publish): your numbers, ready to publish
 - [`caprock doctor`](#is-it-caprock): what Caprock itself costs your machine
@@ -36,6 +36,7 @@ caprock cost                                # each project, the last 30 days
 caprock cost --by day --since 7d
 caprock cost --by model --since 2026-12-01
 caprock cost --by session --project shop
+caprock cost --by pr --since 90d            # each pull request
 caprock cost --by agent --since all --json
 ```
 
@@ -51,8 +52,11 @@ An estimate at API list prices, not a bill. Counted from 2026-11-27; Caprock's r
 * Includes the agent's own cost figure (OpenCode, Hermes, Cursor), not worked out by Caprock.
 ```
 
-- **`--by`** is `project`, `session`, `agent`, `model` or `day`. The table shows the 40 dearest sessions and one line
-  for the rest; `--json` has every one.
+- **`--by`** is `project`, `session`, `agent`, `model`, `day` or `pr`. The table shows the 40 dearest sessions or pull
+  requests and one line for the rest; `--json` has every one.
+- **`--by pr`** has a table of its own: the pull request, its title, its state and what all the agent work recorded for it
+  cost, and a line for the sessions linked to none. The figures are the Pipeline's.
+  [How a session is linked to a pull request](cost-per-pull-request.md#how-a-sessions-cost-is-linked-to-a-pull-request)
 - **`--since`** takes days (`7d` is today and the six days before it, as in the app), hours (`12h`), `today`, `all`, or
   a day.
 - **`--project`** takes a name as the table prints it.

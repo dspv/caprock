@@ -75,10 +75,10 @@ Three things about Codex figures worth knowing:
   kind. Caprock counts that total as input, which is the unqualified rate — so
   for those turns the cost is an **upper bound**: any part of it that was really
   a cached read cost a tenth or less of what is shown.
-- OpenAI bills the gpt-6 models for writing to their cache, at 1.25x input, but
-  Codex does not report how many tokens were written. Those arrive as plain
-  input, so a gpt-6 figure can be low by up to a quarter of that unreported
-  share.
+- OpenAI bills the gpt-6 models for writing to their cache, at 1.25x input.
+  Where Codex's transcript says how many tokens were written, they are priced
+  so, once. Where it says none, any that were arrive as plain input, and the
+  figure can be low by up to a quarter of that share.
 
 **Codex's plan limits** sit on the Cost screen under Claude Code's, labelled as
 Codex's: the 5-hour and weekly windows as Codex last wrote them into a session

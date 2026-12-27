@@ -1,0 +1,3 @@
+-- callers: store.usagePlaces
+SELECT session_id, COALESCE(repo_root,''), COALESCE(git_branch,'') FROM sessions
+    SCAN sessions

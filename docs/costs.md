@@ -4,14 +4,20 @@ What each project cost, what a long context costs, how to stop at a limit, and t
 
 ## What each project cost
 
-The **Cost** screen has it by project, model and day. In a terminal:
+The **Cost** screen has it by project, model and day; Home shows one agent at a time or all of them. In a terminal:
 
 ```bash
 caprock cost                       # each project, the last 30 days
 caprock cost --by day --since 7d   # or by session, agent, model
+caprock cost --by pr               # each pull request
 ```
 
-Both are estimates at API list prices, not a bill. [All of the command's options](command-line.md#what-did-it-cost)
+Both are estimates at API list prices, not a bill. [All of the command's options](command-line.md#what-did-it-cost) ·
+[What each pull request cost](cost-per-pull-request.md)
+
+**Your limits in the menu bar.** The desktop app's menu bar item on macOS (the tray on Windows and Linux) lists how much of
+your Claude and Codex 5-hour and weekly limits is used and when each resets. On a Mac, a Claude limit that is 80% used also
+shows beside the icon.
 
 ## What your context is costing you
 

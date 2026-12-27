@@ -132,6 +132,7 @@ you choose. Linked computers share one 2nd Brain. You can bring your [Obsidian n
 
 See its checks and what the agents spent on it. If a check fails, press **Fix CI with agent**.
 You can also commit and push without leaving the app.
+[What each pull request cost](docs/cost-per-pull-request.md)
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/pipeline-light.webp">
@@ -142,10 +143,16 @@ You can also commit and push without leaving the app.
 
 ## Know your costs and limits
 
-See how much of your Claude and Codex plans is left, and get a warning before you reach a limit.
-See what each project costs.
+Caprock is also a usage tracker and dashboard for your coding agents. It counts the tokens of Claude Code, Codex,
+OpenCode, Cursor and the other agents it reads, and shows them with the estimated cost by project, model and day, for one
+agent or all of them. Sessions from before you installed it are included, as long as the agent still has them. Gemini CLI is
+counted when you start it in Caprock.
 
-Costs are estimates at API list prices, not a bill. [How costs are counted](docs/agents.md#opencode-codex-and-deepseek-harness)
+**Usage limits in the menu bar.** The desktop app's menu bar item on macOS (the tray on Windows and Linux) shows how much
+of your Claude and Codex 5-hour and weekly limits is used and when they reset. You get a warning before you reach one.
+
+In a terminal, `caprock cost` prints the same figures. Costs are estimates at API list prices, not a bill.
+[How costs are counted](docs/agents.md#opencode-codex-and-deepseek-harness)
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/readme/limits-light.webp">
