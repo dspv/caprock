@@ -196,6 +196,51 @@ class GeminiTest(unittest.TestCase):
         self.assertEqual(pw.exit_code(f), 0)
         self.assertTrue(f["announced"][0]["entered"])
 
+    def test_a_dated_change_with_no_row_is_drift_until_its_day_passes(self):
+        table = {"version": "t", "models": [row("gemini-4-carbon", 2, 0, 0, 0.1, 10)]}
+        results = [(source("google"), [self.m["gemini-4-carbon"]], "fixture", None)]
+        f = pw.compare(table, results, "2026-11-17")
+        self.assertEqual([i["model"] for i in f["dated"]], ["gemini-4-carbon"])
+        self.assertEqual(pw.exit_code(f), 1)
+        self.assertIn("Dated price not in the table", pw.report(f, table, results, "2026-11-17"))
+        f = pw.compare(table, results, "2026-12-02")
+        self.assertEqual((f["dated"], f["announced"]), ([], []))
+
+
+# The shape of Anthropic's page: today's figure in the table, the end of an
+# introductory price in a note under it. The model and the date are made up.
+OFFER_PAGE = """## Model pricing
+
+| Model | Base input tokens | 5m cache writes | 1h cache writes | Cache hits and refreshes | Output tokens |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| Claude Sonnet 9.5 | $2 / MTok<sup>1</sup> | $2.50 / MTok | $4 / MTok | $0.10 / MTok | $10 / MTok |
+| Claude Sonnet 9 | $2 / MTok | $2.50 / MTok | $4 / MTok | $0.20 / MTok | $10 / MTok |
+
+*<sup>1 Introductory pricing for Claude Sonnet 9.5 through February 28, 2027. From March 1, 2027 it is $3/$15.</sup>*
+
+*<sup>Cache reads on Claude Sonnet 9 are priced at 0.1x.</sup>*
+
+## Fast mode pricing
+
+Fast mode prices for Claude Sonnet 9 end on June 30, 2027.
+"""
+
+
+class AnthropicOfferTest(unittest.TestCase):
+    def check(self, rows, today):
+        f = pw.compare({"version": "t", "models": rows},
+                       [(source("anthropic"), pw.parse_anthropic(OFFER_PAGE), "fixture", None)], today)
+        return [i["model"] for i in f["dated"]], [i["model"] for i in f["announced"]], pw.exit_code(f)
+
+    def test_an_introductory_price_is_drift_until_its_end_is_entered(self):
+        now, later = row("claude-sonnet-9-5", 2, 2.5, 4, 0.1, 10), row("claude-sonnet-9-5", 3, 3.75, 6, 0.15, 15)
+        other = row("claude-sonnet-9", 2, 2.5, 4, 0.2, 10)
+        self.assertEqual(self.check([now, other], "2027-01-10"), (["claude-sonnet-9-5"], [], 1))
+        dated = {**now, "until": "2027-02-28"}
+        self.assertEqual(self.check([dated, later, other], "2027-01-10"), ([], ["claude-sonnet-9-5"], 0))
+        # After its last day the note is history.
+        self.assertEqual(self.check([now, other], "2027-03-02")[0], [])
+
 
 TABLE = {
     "version": "test.1",

@@ -179,6 +179,37 @@ describe('the quick chat choice', () => {
     expect(rememberedQuickChoice(['codex'])).toEqual({ agent: 'codex', model: '' })
   })
 
+  // The owner picked Opus 5.5 once and was still starting on it days after
+  // Opus 5.6 was the one in the list (2026-12-27).
+  it('moves a saved Claude model no longer offered to the newest of its family', () => {
+    const start = (model: string) => {
+      rememberQuickChoice({ agent: 'claude', model })
+      return rememberedQuickChoice(['claude']).model
+    }
+    for (const [id] of quickModels('claude')) expect(start(id)).toBe(id)
+    const newest = (family: string) => quickModels('claude').find(([v]) => v.startsWith(`claude-${family}-`))![0]
+    expect(start('claude-opus-5-5')).toBe(newest('opus'))
+    expect(start('claude-sonnet-5-5')).toBe(newest('sonnet'))
+    expect(start('claude-haiku-4-5-20251001')).toBe(newest('haiku'))
+    expect(start('claude-fable-5')).toBe(newest('fable'))
+    expect(start('opus')).toBe(newest('opus'))
+    // Of no family offered: the default, never the first and priciest row.
+    expect(start('claude-mythos-5-2')).toBe(newest('opus'))
+  })
+
+  it('opens the chooser on that model, not on the first row', () => {
+    rememberQuickChoice({ agent: 'claude', model: 'claude-sonnet-5-5' })
+    const onStart = vi.fn()
+    render(<QuickChatSheet agents={['claude']} onStart={onStart} onClose={() => {}} />)
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Enter' })
+    expect(onStart.mock.calls[0]![0]).toMatchObject({ agent: 'claude', model: 'claude-sonnet-5-6' })
+  })
+
+  it('moves a saved Gemini model no longer offered to the default', () => {
+    rememberQuickChoice({ agent: 'gemini', model: 'gemini-2.5-flash-lite' })
+    expect(rememberedQuickChoice(['gemini']).model).toBe('gemini-3.5-flash-lite')
+  })
+
   it('asks the daemon for a chat on that agent and model', () => {
     expect(quickChatRequest({ agent: 'claude', model: 'claude-haiku-5-5' })).toEqual({ chat: true, model: 'claude-haiku-5-5' })
     expect(quickChatRequest({ agent: 'codex', model: '' })).toEqual({ chat: true, agent: 'codex' })

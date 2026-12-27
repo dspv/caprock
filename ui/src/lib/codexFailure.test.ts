@@ -68,9 +68,8 @@ describe('a remembered chat model', () => {
     }
   })
 
-  it('stays as picked while the catalog is unread or lists nothing, and for Claude', () => {
+  it('stays as picked while the catalog is unread or lists nothing', () => {
     expect(availableChoice({ agent: 'codex', model: 'gpt-6.2-astra' }, undefined).model).toBe('gpt-6.2-astra')
     expect(availableChoice({ agent: 'codex', model: 'gpt-6.2-astra' }, codex([])).model).toBe('gpt-6.2-astra')
-    expect(availableChoice({ agent: 'claude', model: 'opus' }, { ...listed, id: 'claude' }).model).toBe('opus')
   })
 })

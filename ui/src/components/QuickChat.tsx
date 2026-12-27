@@ -37,6 +37,7 @@ import { BypassConsentNote, useBypassConsent } from './BypassConsent'
 import { isMacPlatform } from '@/lib/appmode'
 import { agentLabel, isCustomAgent, knownCatalogEntry, SPAWN_AGENTS, useAgentCatalog, type SpawnAgent } from './AgentPicker'
 import { AgentObservedNote, AgentSetupNote } from './AgentSetup'
+import { newestClaudeModel } from '@/lib/claudeModels'
 import { DEFAULT_MODELS, GEMINI_MODELS, listedModels, MODELS } from './SpawnDialog'
 import { Sheet, SheetButton } from './Sheet'
 import { AddSubscriptionFlow, SubscriptionNote, SubscriptionPicker, subscriptionsFor, useSubscriptionList } from './SubscriptionPicker'
@@ -112,11 +113,15 @@ export function quickModels(agent: SpawnAgent, entry?: CatalogEntry): [value: st
  * longer lists, or one its sign-in refused, falls back to the agent's own
  * default rather than being sent (2026-12-10: a phone sent a Codex model the
  * catalog had dropped, and the chat failed on its first request). Claude's
- * and Gemini's lists are Caprock's own, and an agent that lists nothing
- * keeps what was picked.
+ * and Gemini's lists are Caprock's own: a Claude model that left the list
+ * starts on the newest of its family, a Gemini one on the default. An agent
+ * that lists nothing keeps what was picked.
  */
 export function availableChoice(c: QuickChoice, entry?: CatalogEntry): QuickChoice {
-  if (!c.model || !entry?.models?.length || c.agent === 'claude' || c.agent === 'gemini') return c
+  if (!c.model) return c
+  if (c.agent === 'claude') return { ...c, model: newestClaudeModel(c.model) }
+  if (c.agent === 'gemini') return GEMINI_MODELS.some(([v]) => v === c.model) ? c : { ...c, model: DEFAULT_MODELS.gemini }
+  if (!entry?.models?.length) return c
   return quickModels(c.agent, entry).some(([v]) => v === c.model) ? c : { ...c, model: '' }
 }
 

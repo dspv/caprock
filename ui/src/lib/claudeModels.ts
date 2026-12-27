@@ -40,3 +40,18 @@ export const MODELS: [value: string, label: string][] = [
 export function modelFamily(id: string | undefined): string {
   return /^claude-(fable|opus|sonnet|haiku)-/.exec(id ?? '')?.[1] ?? ''
 }
+
+/** The model a Claude session starts on: the newest Opus offered. */
+export const DEFAULT_CLAUDE_MODEL = MODELS.find(([v]) => modelFamily(v) === 'opus')![0]
+
+/**
+ * A saved Claude pick as it starts today: itself while it is offered, else the
+ * newest of its family. A pick names an exact version, so without this someone
+ * who once picked Opus 5.5 stayed on it after Opus 5.6 took its place in the
+ * list (owner, 2026-12-27).
+ */
+export function newestClaudeModel(id: string): string {
+  if (MODELS.some(([v]) => v === id)) return id
+  const family = modelFamily(id) || id
+  return MODELS.find(([v]) => modelFamily(v) === family)?.[0] ?? DEFAULT_CLAUDE_MODEL
+}
