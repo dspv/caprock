@@ -144,6 +144,10 @@ const (
 	// prompt's cached part was counted twice were recounted
 	// (gemini.RepairTokens).
 	MetaGeminiTokensRepaired = "gemini_tokens_repaired"
+	// MetaCodexCacheWritesRepaired is "1" once the Codex turns stored while a
+	// prompt's cache writes were counted twice were recounted
+	// (codex.RepairCacheWrites).
+	MetaCodexCacheWritesRepaired = "codex_cache_writes_repaired"
 	// ToolLinkDone is the MetaToolLinkCursor value meaning "no rows left".
 	// A cursor alone cannot say so: the pass ends by reading a short batch, and
 	// new unlinked rows never appear behind the cursor.

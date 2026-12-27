@@ -1,0 +1,3 @@
+-- callers: codex.RepairCacheWrites.func1
+UPDATE events SET tokens_in = ?, cost_usd = ? WHERE id = ?
+    SEARCH events USING INTEGER PRIMARY KEY (rowid=?)

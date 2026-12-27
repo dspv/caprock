@@ -62,6 +62,15 @@ number rather than an error.
   `TokenDelta.In` means *fresh* input, billed separately from `CacheRead`, so
   the cached part is subtracted on import. Passing Codex's figure straight
   through would bill every cached token twice, once at full price.
+  `cache_write_input_tokens` is inside it too, beside the cached part: OpenAI
+  bills an input token at the uncached, the cached or the cache-write rate,
+  never two of them (its prompt caching guide and `openai/codex`
+  `codex-api/src/sse/responses.rs`, read 2026-12-27; 100 in, 40 read, 60
+  written leaves 0 fresh). Until then only the cached part came out. A turn
+  that wrote to the cache keeps Codex's total in its payload (`input_tokens`);
+  the turns stored without it are recounted once on start, with their session
+  and day (`codex.RepairCacheWrites`). No transcript here carries a cache
+  write, so how much it was over is not measured.
 
 - **Imported sessions are history, not live.** They are read out of files with
   no process to ask about, so `ownsItsProcess` excludes them exactly as it
