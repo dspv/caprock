@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-27 — 0.250.4: less work for the same screens
+
+A patch the owner asked for, speed only. The window keeps its date formatters instead of building one per string (#1569), and the list of sessions keeps the name a session's prompts give it: 190 → 32 ms on a copy of the owner's database (#1570). Measured on one Mac ([10-infrastructure.md](10-infrastructure.md)); Windows and Linux by CI only.
+
 ### 2026-12-27 — 0.250.3: a lighter window, and memory that outlives a compaction
 
 A patch by the owner's choice, though part of it is new. The window reads far less from the daemon and the 2nd Brain graph costs less to open; *Last 30 days* shows 30 and the Week card's buttons stay on screen (#1565). A session gets its memories back after Claude Code compacts it, and questions with known answers check the search (#1566). An open question closes once a later memory answers it (#1567). The last was tried with haiku on a copy of a real memory; a compaction in a live `claude` was not, only by tests. Windows and Linux by CI only.
