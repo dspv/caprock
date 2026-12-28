@@ -1721,6 +1721,13 @@ app had no reload command.
   other systems; there the sidebar's ⋯ → *Share your week* and ⌘K *Share my numbers*
   do the same (owner, 2026-10-25: from a session tab he could not find how to
   share).
+- **Teams by hand.** Help → *Caprock for Teams…* in the macOS menu, first in
+  Help, opens `https://caprock.dev/teams/?ref=help-menu` in the default
+  browser through `shell::open_link`. Always there, never shown by itself, no
+  key. Windows and Linux have no such menu: their tray menu has the same item,
+  just above *Check for Updates…*, opening `https://caprock.dev/teams/?ref=tray-menu`
+  (`tray.rs`, built off macOS only; loop hypothesis H420). The app's own Teams
+  lines are the rule-driven ones (loop hypothesis H418).
 
 ## A blank window recovers by itself
 

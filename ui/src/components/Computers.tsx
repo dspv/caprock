@@ -47,6 +47,8 @@ import { MachineReadiness } from './MachineReadiness'
 import { REVEAL_EVENT, Section, Toggle } from './SettingsParts'
 import { Copyable } from './ui'
 import { JoinWithKey } from './JoinKey'
+import { ComputersTeamLine } from './ComputersTeamLine'
+import { useEnrolledSeen } from '@/lib/teamsSeen'
 
 import { CONNECT_ROW_ID, addComputerAsked, onAddComputer, takeAddComputer } from '@/lib/addcomputer'
 
@@ -186,6 +188,7 @@ export function Computers() {
   }, [connecting])
   const onLinked = () => { list.refresh(); refreshPair() }
   const total = computers.length + here.length
+  const enrolledSeen = useEnrolledSeen()
   // A computer that joined another (it runs agents for it) opens on its own
   // checklist: Home's *Open the checklist* lands here.
   const [advancedOpen, setAdvancedOpen] = useState(() => readRole() === 'secondary')
@@ -201,6 +204,7 @@ export function Computers() {
           {computers.map((m) => <ComputerRow key={m.id} m={m} now={now} onChanged={list.refresh} />)}
           {here.map((d) => <ReachesHereRow key={d.id} d={d} now={now} sent={sentHere.get(d.id)} onChanged={refreshPair} />)}
         </ul>
+        {!connecting && <ComputersTeamLine computers={total + 1} enrolled={enrolledSeen !== false} now={now} />}
 
         <div ref={panelRef} id={CONNECT_ROW_ID} className="min-w-0 scroll-mt-[var(--settings-top,4rem)]" data-connect-row>
           {connecting

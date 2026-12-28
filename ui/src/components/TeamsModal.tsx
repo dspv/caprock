@@ -44,6 +44,16 @@ const PRICING = 'https://caprock.dev/pricing/?ref=app-modal'
 // The free server has a tag of its own: who came for it is told from who came
 // for the price or a call.
 const INSTALL = 'https://caprock.dev/teams/install/?ref=window-free'
+// "Send to my lead" opens a letter in the developer's own mail program, with no
+// address: they type their lead's. Nothing is sent from here. `ref=app-lead` is
+// its own attribution (H386): who reads the team page from a forwarded letter
+// is told from every other visit that starts in the app.
+const LEAD_URL = 'https://caprock.dev/teams/?ref=app-lead'
+const LEAD_MAIL =
+  `mailto:?subject=${encodeURIComponent('Caprock Teams for our team')}` +
+  `&body=${encodeURIComponent(
+    'We run coding agents across the team. Caprock Teams shows what they cost by repository and by pull request, ' +
+    `on a server we run ourselves. It is free for up to 5 developers. ${LEAD_URL}`)}`
 
 export interface TeamsFact {
   costUSD: number
@@ -210,6 +220,7 @@ function TeamsOffer({ fact, onClose }: { fact?: TeamsFact; onClose: () => void }
       footer={
         <div className="flex items-center gap-3">
           <a href={PRICING} target="_blank" title={extTitle()} rel="noreferrer" className="whitespace-nowrap text-fg-muted no-underline hover:text-fg">Pricing</a>
+          <a href={LEAD_MAIL} title={extTitle('Opens a letter in your mail program; nothing is sent from here')} className="whitespace-nowrap text-fg-muted no-underline hover:text-fg">Send to my lead</a>
           <span className="whitespace-nowrap text-fg-faint">links open a new tab</span>
           <button type="button" onClick={onClose} className="ml-auto text-fg-muted hover:text-fg">Close</button>
         </div>

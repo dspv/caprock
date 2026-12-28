@@ -239,6 +239,11 @@ mod menu {
     const CLOSE_WINDOW: &str = "close-window";
     const NEW_BROWSER_TAB: &str = "new-browser-tab";
     const SHARE: &str = "share";
+    const TEAMS: &str = "teams";
+
+    /// Help -> Caprock for Teams…: the Teams page in the default browser. The
+    /// tag says the visitor came from this menu item.
+    const TEAMS_URL: &str = "https://caprock.dev/teams/?ref=help-menu";
 
     /// What the page does on File -> Share Your Figures…: the share sheet
     /// over the tab in front (`SHARE_EVENT`, ui/src/components/Share.tsx).
@@ -319,9 +324,14 @@ mod menu {
         // File -> Share Your Figures…, under New Browser Tab (owner,
         // 2026-10-25: from a session tab he could not find how to share).
         let share = MenuItem::with_id(app, SHARE, "Share Your Figures…", true, None::<&str>)?;
+        // Help -> Caprock for Teams…, first. Always there, never shown by itself.
+        let teams = MenuItem::with_id(app, TEAMS, "Caprock for Teams…", true, None::<&str>)?;
         for kind in menu.items()? {
             if let MenuItemKind::Submenu(sub) = kind {
                 let text = sub.text()?;
+                if text == "Help" {
+                    sub.insert(&teams, 0)?;
+                }
                 if text == "View" {
                     sub.insert(&reload, 0)?;
                     sub.insert(&PredefinedMenuItem::separator(app)?, 1)?;
@@ -416,6 +426,12 @@ mod menu {
                 let _ = w.show();
                 let _ = w.set_focus();
                 let _ = w.eval(NEW_BROWSER_TAB_JS);
+            }
+            return;
+        }
+        if event.id() == TEAMS {
+            if let Ok(url) = TEAMS_URL.parse() {
+                shell::open_link(app, &url);
             }
             return;
         }
@@ -1150,6 +1166,21 @@ mod tests {
         assert!(
             menu.contains("caprock:open-browser"),
             "New Browser Tab no longer tells the page"
+        );
+        // Help -> Caprock for Teams…: first in Help, opens the tagged page.
+        let teams = menu.find("\"Caprock for Teams…\"").expect("Help item");
+        assert!(
+            menu[teams..].contains("sub.insert(&teams, 0)?"),
+            "Help -> Caprock for Teams… is no longer first"
+        );
+        assert!(
+            menu.contains(r#"text == "Help""#),
+            "the Help submenu is no longer looked for"
+        );
+        assert!(
+            menu.contains(r#""https://caprock.dev/teams/?ref=help-menu""#)
+                && menu.contains("shell::open_link(app, &url)"),
+            "Caprock for Teams… no longer opens the tagged page in the browser"
         );
     }
 }
