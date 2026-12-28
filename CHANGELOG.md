@@ -12,6 +12,20 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.250.15] - 2026-12-29
+
+### Added
+
+- **brain:** a link can open 2nd Brain Cloud's Subscribe dialog with the plan
+  already chosen: `#/settings/brain/subscribe-year` and `subscribe-month`.
+  Nothing is sent or paid until you press *Subscribe* there.
+
+### Changed
+
+- **ui:** arrows, boxes, blocks and the ⌘ ⇧ ⌥ keys in the terminal are drawn by
+  the terminal's own font instead of the system's, so they are the same on every
+  computer. The bundled fonts are updated to their latest release.
+
 ## [0.250.14] - 2026-12-28
 
 ### Added
