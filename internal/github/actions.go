@@ -253,7 +253,7 @@ func runnerOS(labels []string) string {
 		case os != "":
 		case strings.Contains(low, "windows"):
 			os = "windows"
-		case strings.Contains(low, "macos"), strings.HasPrefix(low, "mac"):
+		case strings.Contains(low, "macos"), strings.HasPrefix(low, "mac"), strings.HasPrefix(low, "xcode-"): // GitHub's macOS image, by its Xcode
 			os = "macos"
 		case strings.Contains(low, "ubuntu"), strings.Contains(low, "linux"):
 			os = "linux"

@@ -22,6 +22,9 @@ repos/dspv/caprock/actions/runs/{id}/attempts/1/jobs?per_page=100`, saved on
 - release-macos-no-runner.json: release-as-run.json with `app-latest`
   skipped, as release.yml's `if` now makes it when the macOS build was
   cancelled (made with jq).
+- ios-release-no-runner.json: ios-release.yml's run 52271812038 (v0.250.12),
+  saved on 2026-12-28, with the fields the others have: `archive, sign,
+  upload` on `xcode-27` cancelled with zero steps after 27 minutes queued.
 """
 
 import json
@@ -95,6 +98,13 @@ class RerunNoRunnerTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertDecision(out, "rerun")
         self.assertIn("app build (macos-latest) (cancelled, 0 steps, waited 988s)", out)
+
+    def test_an_iphone_build_without_a_runner_is_rerun(self):
+        # Its runner is `xcode-27`, not `macos-…`: kept red by mistake at v0.250.12.
+        code, out = decide("ios-release-no-runner.json", 1)
+        self.assertEqual(code, 0)
+        self.assertDecision(out, "rerun")
+        self.assertIn("archive, sign, upload (cancelled, 0 steps, waited 1610s)", out)
 
     def test_app_latest_failed_for_want_of_the_macos_app_is_rerun(self):
         # v0.214.0 and, although release.yml was to skip the job, v0.250.0.

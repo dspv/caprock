@@ -148,13 +148,29 @@ func (b *Bridge) collect(m *Message) {
 	b.armLocked()
 }
 
-// armLocked (re)starts the quiet timer. Caller holds b.mu.
+// batch holds the quiet timer while one answer's updates are handled: the
+// chat is not quiet while messages that already came wait their turn, however
+// slow the disk between them is (each saves its offset).
+func (b *Bridge) batch(open bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.inBatch = open
+	if b.burst != nil {
+		b.armLocked()
+	}
+}
+
+// armLocked (re)starts the quiet timer, or stops it for the rest of a batch.
+// Caller holds b.mu.
 func (b *Bridge) armLocked() {
 	bu := b.burst
 	if bu.timer != nil {
 		bu.timer.Stop()
 	}
 	bu.gen++
+	if b.inBatch {
+		return // armed when the batch is done
+	}
 	gen := bu.gen
 	bu.timer = time.AfterFunc(b.burstWait(), func() { b.flush(bu, gen) })
 }
