@@ -18,6 +18,16 @@ Click it: one waiting session opens in the Caprock dashboard in your browser, se
 
 When Caprock is not installed or not running, the item says so quietly, and a click takes you to the install page or starts it. Starting it from here does not change your agents' settings.
 
+## What the app adds
+
+The Caprock app is a GUI for Claude Code, Codex and other coding agents. These are in the app, not in this extension:
+
+- **All your sessions in one window,** also the ones you start in your own terminal.
+- **Several agents side by side,** each in its own terminal, and in its own git worktree if you want one.
+- **Search in past sessions:** what your agents wrote.
+- **[The diff of what an agent changed](https://github.com/dspv/caprock/blob/master/docs/review-agent-changes.md),** with your notes on its lines sent back to an agent.
+- **[A kanban board](https://github.com/dspv/caprock/blob/master/docs/agents-board.md)** that shows which agent works on which branch and how far it is.
+
 ## What it sends
 
 Nothing leaves your computer. The extension asks one local address, `127.0.0.1`, every 10 seconds while the window is in front and once a minute otherwise. No telemetry. It never asks another computer, whatever the settings say, and it does not show your prompts or the agents' replies: only a session's project, title and why it waits.

@@ -50,11 +50,16 @@ caprock mcp                   # let your agents look up past sessions, costs and
 
 ## What Caprock does
 
+- **All your sessions in one window.** Every Claude Code, Codex and OpenCode session on this computer, also the ones you
+  start in your own terminal.
 - **Several agents at once.** Each has its own terminal, and its own git worktree if you want one.
 - **Who is waiting for you.** Agents that need an answer come first. Answer Claude Code from the app or your phone.
 - **Usage and limits.** Tokens and estimated cost by project, model and day, and how much of your Claude and Codex plans is
   left.
 - **Past sessions.** Search what your agents wrote, also after Claude Code has deleted the old transcript.
+- **[A kanban board of the work](https://github.com/dspv/caprock/blob/master/docs/agents-board.md).** A card for each
+  branch, with the agents on it and how far it is: agent, pull request, CI, merged, released. Pull requests come from
+  GitHub, once you connect it.
 - **Pull requests.** Their checks, and what the agents spent on each.
 - **Your other computers.** Run agents on a Mac mini, a Windows PC or a server, and work with them from your laptop.
 
