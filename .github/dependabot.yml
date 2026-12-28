@@ -49,6 +49,12 @@ updates:
       # bytes of a jsdom Blob"), so every paste and drop test fails (#1471,
       # 2026-12-22). Held at 31.2.0 in ui/package.json until Vitest reads it.
       - dependency-name: jsdom
+      # html-to-image 2 came out 2026-12-21 and had 74 releases in its first
+      # eight days; bundled alone it is 93 KB gzipped against 5 KB for 1.11.13
+      # (#1600, 2026-12-28). 1.11.13 draws every shared picture we make, so the
+      # major waits until someone has a reason to move and compares pictures.
+      - dependency-name: html-to-image
+        update-types: ["version-update:semver-major"]
     groups:
       npm-dependencies:
         patterns:

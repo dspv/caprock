@@ -566,7 +566,8 @@ division checks out on sight. The raw token counts sit under the cache
 percentages: they are what those percentages are computed from, and they are the
 half of the cache story a reader can picture. Set your plan in
 the dashboard header first; with no plan stated, `caprock report` says so and
-shows no multiple rather than guessing one.
+shows no multiple rather than guessing one. The plain block and the table end
+with a link to caprock.dev, tagged `?ref=cli-report`; `--json` carries none.
 
 It reads from the running daemon and only issues GETs. Numbers move as you work,
 so re-running it is the point — a figure you pasted last month is a figure about
