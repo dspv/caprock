@@ -12,6 +12,14 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.250.11] - 2026-12-28
+
+### Added
+
+- **cli:** the introduction in `caprock --help` ends with one line pointing to the
+  shared Teams server, free for up to 5 developers.
+- **mcpb:** the Claude Desktop extension's description ends with one line pointing to the shared Teams server.
+
 ## [0.250.10] - 2026-12-28
 
 ### Fixed

@@ -5,7 +5,7 @@
  * button like 'More…'", and "a switch like 'group by projects' or not".
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Project } from '@/lib/projects'
 import type { SessionSummary, Summary } from '@/lib/api'
 import { buildSidebar } from '@/lib/sidebar'
@@ -390,6 +390,10 @@ describe('Recently closed', () => {
 
   // Owner, 2026-12-16: five rows of "new session" could not be told apart.
   it('names a tab that had no title yet by its project and the time it closed', () => {
+    // At noon: just after midnight a tab closed 3 minutes ago rightly carries
+    // yesterday's date, and the 0.250.10 release stopped on it.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 16, 12, 0) })
+    onTestFinished(() => { vi.useRealTimers() })
     const e = closed('c1', 'new session', 3)
     store([e])
     setup(mix(), [], { onReopenClosed: vi.fn() })
