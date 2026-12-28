@@ -78,9 +78,10 @@ func isShimName(arg0 string) bool {
 
 func newRoot() *cobra.Command {
 	root := &cobra.Command{
-		Use:           "caprock",
-		Short:         "All your coding agents in one window: Claude Code, Codex, OpenCode and more",
-		Long:          "Caprock watches every Claude Code session on this machine (hooks + transcripts), shows live activity, cost and loop alerts at http://127.0.0.1 on its configured port (22776 on a fresh install; `caprock url` prints it), and keeps all data local.",
+		Use:   "caprock",
+		Short: "All your coding agents in one window: Claude Code, Codex, OpenCode and more",
+		Long: "Caprock watches every Claude Code session on this machine (hooks + transcripts), shows live activity, cost and loop alerts at http://127.0.0.1 on its configured port (22776 on a fresh install; `caprock url` prints it), and keeps all data local.\n\n" +
+			"Running agents across a team? A shared server, free for up to 5 developers: https://caprock.dev/teams/?ref=cli-help",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       version.Version,

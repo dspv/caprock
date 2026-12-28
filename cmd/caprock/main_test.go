@@ -617,3 +617,13 @@ func TestStatuslineInstallLeavesAForeignLineAndNamesTheEdit(t *testing.T) {
 		t.Errorf("message points back at the command that printed it: %q", msg)
 	}
 }
+
+func TestRootHelpEndsWithTeamsLine(t *testing.T) {
+	out, err := runCLI(t, "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "\n\nRunning agents across a team? A shared server, free for up to 5 developers: https://caprock.dev/teams/?ref=cli-help\n") {
+		t.Errorf("root help has no Teams line: %q", out)
+	}
+}
