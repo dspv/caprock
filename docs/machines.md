@@ -536,6 +536,9 @@ each with the same bars.
 To rename a computer on the laptop, right-click it in the sidebar →
 **Rename**.
 
+The mic in such a chat is your laptop's: the laptop listens and recognises, and
+only the words go to the other computer.
+
 ### Give that session files and folders from your laptop
 
 Drag files or folders from Finder or Explorer onto the session's terminal.

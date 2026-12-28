@@ -2435,7 +2435,11 @@ tells a page where a file lives.
   goes into `dropped/` the same way, and so does whatever is dropped on the
   chat (`goesWhole`, `ChatView`; 2026-12-28). **A link in that frame** opens
   through the window around it (`shellWindow`, `lib/appmode.ts`): the frame
-  is a document of its own, and a Windows user could open no link there. A
+  is a document of its own, and a Windows user could open no link there. **The
+  mic in that frame** works the same way (`lib/deskvoice.ts`): this computer
+  listens, asked through the window around it, where the shell also says the
+  words (`caprock:dictation`), and *Open Settings* opens this computer's. On
+  Windows it used to show and hear nothing; on a Mac it did not show. A
   session on this machine types the path as before. The window's drop
   listener is installed by the frame's host too, not only by a terminal
   here: with only a remote tab open, nothing listened. Verified by

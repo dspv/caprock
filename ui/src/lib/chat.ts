@@ -290,7 +290,10 @@ function resultText(r: unknown): string {
 }
 
 /** XML-ish blocks Claude Code writes into the user's turn itself, not typed by anyone. */
-const HARNESS = /^\s*<(task-notification|system-reminder|local-command-stdout|local-command-stderr|command-name|command-message|bash-stdout|bash-input)>/
+const HARNESS = /^\s*<(task-notification|system-reminder|local-command-caveat|local-command-stdout|local-command-stderr|command-name|command-message|bash-stdout|bash-input)>/
+
+// eslint-disable-next-line no-control-regex -- terminal colours in a command's answer
+const ANSI = /\u001b\[[0-9;]*m/g
 
 function tag(text: string, name: string): string {
   const m = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(text)
@@ -306,6 +309,10 @@ function unescape(s: string): string {
  * reminder, a slash command's output — as one line, or null for a real
  * prompt. Shown as a speech bubble it read as the user pasting XML, a screen
  * long (owner, 2026-10-08).
+ *
+ * '' is one with nothing to show: the caveat written before every slash
+ * command. It read as a prompt, with Claude thinking about it, when a session's
+ * effort was changed (2026-12-28).
  */
 export function noticeLine(text: string): string | null {
   const m = HARNESS.exec(text)
@@ -320,8 +327,14 @@ export function noticeLine(text: string): string | null {
     case 'command-name':
     case 'command-message':
       return tag(text, 'command-name') || tag(text, 'command-message') || 'command'
+    case 'local-command-caveat':
+      return ''
     case 'local-command-stdout':
-    case 'local-command-stderr':
+    case 'local-command-stderr': {
+      // A short answer is its own line: "Set model to Opus 5.6 …".
+      const said = unescape(tag(text, m[1])).replace(ANSI, '').replace(/`/g, '').trim()
+      return said && !said.includes('\n') && said.length <= 160 ? said : 'command output'
+    }
     case 'bash-stdout':
       return 'command output'
     case 'bash-input':
@@ -407,6 +420,7 @@ export function toMessages(events: readonly Event[], opts: { ended?: boolean } =
     } else {
       const text = textOf(e)
       const notice = e.kind === 'turn.user' ? noticeLine(text) : null
+      if (notice === '') return
       if (notice !== null) out.push({ id: e.id, kind: 'notice', ts: e.ts, text: notice, raw: text })
       else if (e.kind === 'turn.user') {
         const via = payloadOf(e).via
