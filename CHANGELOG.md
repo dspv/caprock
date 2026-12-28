@@ -12,6 +12,25 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.250.13] - 2026-12-28
+
+### Added
+
+- **plugin:** the Claude Code plugin's description ends with one line pointing to the shared Teams server, free for up to 5 developers.
+
+### Fixed
+
+- **telegram:** several messages forwarded to the bot at once are asked about
+  together, also on a computer whose disk is slow at that moment.
+- **ci:** a job on one of GitHub's `xcode-` machines is known as a macOS job in
+  the CI view, and is started again like any other when GitHub never gave it a
+  machine.
+- **ui:** changing a session's model or effort no longer looks like two
+  messages you sent, with Claude thinking about them: the chat shows
+  the command and what was set.
+- **app:** voice input works in a session on another computer. On Windows the
+  mic listened and no word came; on a Mac it was not shown.
+
 ## [0.250.12] - 2026-12-28
 
 ### Added

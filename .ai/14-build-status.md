@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-28 — 0.250.13: voice in a session on another computer, and a model switch that is not a prompt
+
+Two more reports from the same Windows user (#1607). The mic in a session on a server listened, but the shell says the words to the app's window and the chat listened in its own frame; found by reading the code, not yet tried on a real Windows machine. The caveat Claude Code writes before a slash command showed as a message with Claude thinking about it; checked against that session's transcript. Also: an iPhone build GitHub gave no Mac is started again by itself, and messages forwarded to the Telegram bot together are one question on a slow disk too (#1606).
+
 ### 2026-12-28 — 0.250.12: sessions on another computer, and the iPhone app asks for a rating
 
 Three reports from a Windows user whose sessions run on a Linux server. Links in such a session now open through the app's window around its frame; Attach there takes any file up to 1 GB, and what is dropped on its chat is sent there; an older Caprock that cannot switch the model says so (#1603). The cause of the dead links was found by reading the code, not reproduced on Windows. The iPhone app has *Rate Caprock* and asks for a rating after a few days of answering from the phone (#1604); the sheet itself was not seen on a phone.
