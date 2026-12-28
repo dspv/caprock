@@ -5,11 +5,11 @@
  */
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { onTeamSeat, TeamSeatLine } from './TeamSeatLine'
+import { onCodexSeat, onTeamSeat, TeamSeatLine } from './TeamSeatLine'
 import { PlanLimitsPanel } from './PlanLimits'
 import { api, type Settings, type Subscription, type SubscriptionsResponse } from '@/lib/api'
 import { onAnswer, promptAt, resetPrompts } from '@/lib/prompts'
-import { TEAMS_SEAT_URL } from '@/lib/nudges'
+import { TEAMS_CODEX_SEAT_URL, TEAMS_SEAT_URL } from '@/lib/nudges'
 
 const NOW = Date.parse('2026-12-13T12:00:00Z')
 const DAY = 24 * 60 * 60 * 1000
@@ -40,6 +40,54 @@ describe('onTeamSeat', () => {
     expect(onTeamSeat([sub({ signed_in: false })], chosen('Team Premium'))).toBe(false)
     // The main plan is the own sign-in's, not an added one's.
     expect(onTeamSeat([sub({ id: 'b', default: false })], chosen('Team Premium'))).toBe(false)
+  })
+})
+
+const codex = (over: Partial<Subscription> = {}): Subscription => sub({ id: 'cx', agent: 'codex', label: 'Codex', ...over })
+
+describe('onCodexSeat', () => {
+  it.each(['ChatGPT Business', 'ChatGPT Enterprise'])('%s, by the report or by the sign-in’s own plan', (label) => {
+    expect(onCodexSeat([codex({ suggested_plan: label })])).toBe(true)
+    expect(onCodexSeat([codex({ plan: { kind: 'flat', label } })])).toBe(true)
+  })
+
+  it('is not one for ChatGPT Plus, a Claude sign-in, a signed-out one or the main plan', () => {
+    expect(onCodexSeat([codex({ suggested_plan: 'ChatGPT Plus' })])).toBe(false)
+    expect(onCodexSeat([sub({ suggested_plan: 'ChatGPT Business' })])).toBe(false)
+    expect(onCodexSeat([codex({ suggested_plan: 'ChatGPT Business', signed_in: false })])).toBe(false)
+    expect(onCodexSeat([codex()])).toBe(false)
+  })
+})
+
+describe('TeamSeatLine for Codex', () => {
+  const open = () => vi.spyOn(window, 'open').mockReturnValue(null)
+  const draw = (all: Subscription[], plan?: Settings) =>
+    render(<TeamSeatLine all={all} plan={plan} enrolled={false} now={NOW} />)
+
+  it.each(['ChatGPT Business', 'ChatGPT Enterprise'])('shows for a %s seat, with its own ref', (label) => {
+    const o = open()
+    const { container } = draw([codex({ suggested_plan: label })])
+    expect(container.textContent).toContain("These limits are yours alone. Caprock for Teams adds up the whole team's agent cost.")
+    fireEvent.click(screen.getByRole('button', { name: 'Free for up to 5 developers' }))
+    expect(TEAMS_CODEX_SEAT_URL).toBe('https://caprock.dev/teams/?ref=codex-seat#pricing')
+    expect(o).toHaveBeenCalledWith(TEAMS_CODEX_SEAT_URL, '_blank', 'noopener')
+  })
+
+  it('says nothing for a Codex Plus sign-in', () => {
+    expect(draw([codex({ suggested_plan: 'ChatGPT Plus' })]).container.textContent).toBe('')
+  })
+
+  it('keeps the Claude link when both are seats', () => {
+    const o = open()
+    draw([sub({ suggested_plan: 'Team Premium' }), codex({ suggested_plan: 'ChatGPT Business' })])
+    fireEvent.click(screen.getByRole('button', { name: 'Free for up to 5 developers' }))
+    expect(o).toHaveBeenCalledWith(TEAMS_SEAT_URL, '_blank', 'noopener')
+  })
+
+  it('hides with the same silence as the Claude seat line', () => {
+    draw([codex({ suggested_plan: 'ChatGPT Business' })])
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }))
+    expect(promptAt('teams-seat-hidden')).toBe(NOW)
   })
 })
 
