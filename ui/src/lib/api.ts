@@ -3171,6 +3171,13 @@ function withDevice(h: Record<string, string> = {}): Record<string, string> {
   return t ? { ...h, 'X-Caprock-Device': t } : h
 }
 
+/** Raised on the window once an answer reached a session: a message, a permission or a question answered here. The iPhone app counts them (native/rating). */
+export const ANSWERED_EVENT = 'caprock:answered'
+function answered<T>(r: T): T {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(ANSWERED_EVENT))
+  return r
+}
+
 async function post<T>(path: string, body: unknown, method = 'POST'): Promise<T> {
   const res = await fetch(path, { method, headers: withDevice({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) })
   if (!res.ok) {
@@ -4157,7 +4164,7 @@ export const api = {
   /** The Jarvis digest: what needs you, every live agent, the day so far (ADR-094); deterministic, no model. */
   jarvis: () => get<JarvisDigest>('/v1/jarvis'),
   /** The chat field's send: typed in now at the prompt, otherwise queued. */
-  queueSend: (id: string, text: string) => post<QueueSendResult>(`/v1/agents/${encodeURIComponent(id)}/queue`, { text }),
+  queueSend: (id: string, text: string) => post<QueueSendResult>(`/v1/agents/${encodeURIComponent(id)}/queue`, { text }).then(answered),
   queueEdit: (id: string, qid: number, text: string) => post<QueueView>(`/v1/agents/${encodeURIComponent(id)}/queue/${qid}`, { text }, 'PATCH'),
   queueCancel: (id: string, qid: number) => post<QueueView>(`/v1/agents/${encodeURIComponent(id)}/queue/${qid}`, {}, 'DELETE'),
   /** Type one in now, whatever the turn is doing; 409 while a prompt is on the screen. */
@@ -4189,12 +4196,12 @@ export const api = {
   permission: (id: string) => get<{ permission: Permission | null }>(`/v1/agents/${encodeURIComponent(id)}/permission`),
   /** Answer it: the daemon presses the key, while `promptId` is still the one waiting (409 otherwise). */
   answerPermission: (id: string, promptId: string, choice: PermissionChoice) =>
-    post<void>(`/v1/agents/${encodeURIComponent(id)}/permission`, { id: promptId, choice }),
+    post<void>(`/v1/agents/${encodeURIComponent(id)}/permission`, { id: promptId, choice }).then(answered),
   /** Answer the question dialog (AskUserQuestion) the session waits on: an
    *  option (0-based) or text on its Other row (ADR-096). 409 when that
    *  dialog is not on the screen, 422 for one only the terminal answers. */
   answerQuestion: (id: string, answer: { option: number } | { text: string }) =>
-    post<void>(`/v1/agents/${encodeURIComponent(id)}/answer`, answer),
+    post<void>(`/v1/agents/${encodeURIComponent(id)}/answer`, answer).then(answered),
   /** A session's permission mode and, for one Caprock started, what can change it (ADR-054). */
   permissionMode: (id: string) => get<PermissionModeView>(`/v1/sessions/${encodeURIComponent(id)}/permission-mode`),
   /** Switch an owned session's mode by Shift+Tab, or with `restart`, resume it in a new process in that mode. */

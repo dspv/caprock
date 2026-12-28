@@ -130,6 +130,12 @@ Files browser (`.ai/04-ui.md` § From a phone, *Attach*). A change to these
 strings reaches iPhones only with the next App Store build; check Photos
 (library and camera) and Files on a real iPhone before submitting.
 
+**The rating question** is a plugin of the app's own, in
+`App/SceneDelegate.swift` (`RatingPlugin`, registered by
+`CaprockViewController`), so it adds no package. When it is asked is decided
+by the page (`ui/src/native/rating.ts`, `.ai/04-ui.md` § The iOS app). A build
+run from Xcode shows the sheet every time it is asked; TestFlight never does.
+
 After changing a plugin, run `npx cap sync ios` and commit the rewritten
 `CapApp-SPM/Package.swift`; CI fails when the committed one is stale. The
 Swift packages the plugins pull in (`capacitor-swift-pm`, `keychain-swift`,
