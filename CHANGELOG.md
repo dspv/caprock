@@ -12,6 +12,46 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.250.14] - 2026-12-28
+
+### Added
+
+- **app:** a session's model and effort can be changed right in the message
+  field, in the chat and in the composer under a terminal.
+- **app:** a Codex session's model and reasoning effort can be changed while it
+  runs, as a Claude Code session's can, for that session only. The panel now
+  names the effort a Codex session runs at.
+- **ui:** Settings → Computers shows one quiet line at the foot of the list once two or more
+  computers are linked: Caprock for Teams shows every developer's agents on every machine, on a
+  server your company runs. It never shows on a computer in a Teams server, and Hide silences it
+  for 90 days.
+- **app:** the macOS Help menu has a "Caprock for Teams…" item that opens the Caprock for Teams
+  page in your browser.
+- **ui:** the Caprock Teams window has a "Send to my lead" link beside Pricing. It opens a
+  ready letter in your own mail program; you type your lead's address, and Caprock sends nothing.
+- **app:** the tray menu on Windows and Linux has a "Caprock for Teams…" item that opens the Caprock
+  for Teams page in your browser.
+
+### Changed
+
+- **app:** the line under Plan limits about Caprock for Teams now also shows for a Codex sign-in on a
+  ChatGPT Business or ChatGPT Enterprise seat, with the same words and the same Hide.
+- **mcpb:** the MCP Registry entry's website link now opens the Teams page,
+  so a visit that comes from the registry, or from a directory that copies
+  it, can be told from other visits.
+- **report:** the last line of `caprock report`'s block, in the plain and the `--markdown` form, now
+  carries a link to caprock.dev. `--json` is unchanged.
+- **app:** every tab has a number to type, past nine too: hold ⌘ (Ctrl+Shift on
+  Windows and Linux) and press 1, then 2, for the twelfth. The sidebar and the
+  tabs show it. ⌘9 is now the ninth tab, and the last one only with fewer than
+  nine open. The letters on ⇧⌘Space are gone.
+
+### Fixed
+
+- **cost:** a Codex session whose model was changed midway has each reply priced
+  at the model it ran on. Read again from its transcript, every reply was
+  priced at the last one.
+
 ## [0.250.13] - 2026-12-28
 
 ### Added

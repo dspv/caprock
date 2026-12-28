@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-28 — 0.250.14: a Codex session's model and effort, and a number on every tab
+
+The same Windows user asked where a Codex session's effort is: it is now picked beside the message field, as Claude Code's is, for that session only (#1610, [ADR-135](08-decisions.md) amended). Codex has no command for it, so Caprock walks its `/model` menu; tried against a real Codex on a Mac with a stand-in for its API, not by hand on Windows. The owner could not reach his tenth session: tabs past nine have numbers typed as two digits, and the letters on ⇧⌘Space, which showed nothing on his Mac, are gone (#1612). Also: quiet links to the Teams page in the tray, the Help menu, Computers and the report (#1609), and *Send to my lead* in the Teams window (#1539).
+
 ### 2026-12-28 — 0.250.13: voice in a session on another computer, and a model switch that is not a prompt
 
 Two more reports from the same Windows user (#1607). The mic in a session on a server listened, but the shell says the words to the app's window and the chat listened in its own frame; found by reading the code, not yet tried on a real Windows machine. The caveat Claude Code writes before a slash command showed as a message with Claude thinking about it; checked against that session's transcript. Also: an iPhone build GitHub gave no Mac is started again by itself, and messages forwarded to the Telegram bot together are one question on a slow disk too (#1606).
