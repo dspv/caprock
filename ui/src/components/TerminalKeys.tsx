@@ -171,7 +171,7 @@ export function heldLabel(h: { text: string; paths?: readonly string[] }): strin
   return h.text ? `${files} ${h.text}` : files
 }
 
-export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initial = '', state, isPromptWaiting, sessionId, chips = false, submitText, pickers = false, voice = false, deskVoice = false, foldKeys = false, placeholder, messenger = false, rawKeys = true, extraItem }: {
+export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initial = '', state, isPromptWaiting, sessionId, chips = false, submitText, pickers = false, voice = false, deskVoice = false, foldKeys = false, placeholder, messenger = false, rawKeys = true, extraItem, modelChip }: {
   send: (bytes: string) => void
   /** Set to a function that puts words back into the field (after what it
    *  holds), for a message that was not sent and is taken back to edit. */
@@ -219,6 +219,8 @@ export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initia
   rawKeys?: boolean
   /** One more row in the messenger's + menu, handed what the field holds:
    *  the words and the attached files' paths (the New chat's Save to Inbox). */
+  /** The session's model and effort, changed from the field (components/ModelChip); the messenger's one row has no room for it. */
+  modelChip?: React.ReactNode
   extraItem?: { title: string; note: string; icon: React.ReactNode; onPick: (text: string, paths: readonly string[]) => void }
 }) {
   // A started message, else what was in the field when the page went.
@@ -937,6 +939,7 @@ export function TerminalKeys({ send, attach, attachIn, fillIn, sendPaths, initia
             {attaching ? 'Adding…' : 'Attach'}
           </AttachPicker>
         )}
+        {modelChip}
         {voice && (
           <span className="relative shrink-0">
             <button

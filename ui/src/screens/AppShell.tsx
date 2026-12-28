@@ -2833,6 +2833,7 @@ export function AppShell() {
                           foldKeys
                           chat
                           agent={focusedSession?.agent}
+                          session={focusedSession}
                           subscription={focusedSession?.subscription}
                           prompt
                           desk
@@ -2852,6 +2853,7 @@ export function AppShell() {
                       canType={!!focusedSession && focusedSession.owned && focusedSession.status !== 'ended' && !focusedSession.detached}
                       ended={!!focusedSession && (focusedSession.status === 'ended' || !!focusedSession.detached)}
                       agent={focusedSession?.agent}
+                      session={focusedSession}
                       subscription={focusedSession?.subscription}
                       prompt
                       desk

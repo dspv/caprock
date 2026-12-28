@@ -17,6 +17,8 @@
  * - **Bottom-anchored.** A conversation shorter than the view sits at its
  *   bottom, next to the field, as in a messenger.
  */
+import { ModelChip } from './ModelChip'
+import type { ModelRow } from '@/lib/sessionModel'
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { PipelineHostContext } from '@/lib/pipelineHost'
 import { mayHaveMessages, neighbourRows, useNeighbours, withNeighbourRows } from '@/lib/neighbours'
@@ -129,8 +131,10 @@ async function base64Of(file: File): Promise<string> {
 const nextFrame: (fn: () => void) => void =
   typeof requestAnimationFrame === 'function' ? (fn) => { requestAnimationFrame(fn) } : (fn) => { setTimeout(fn, 16) }
 
-export function ChatView({ sessionId, earlier = NONE, canType, ended = false, className = '', phone = false, foldKeys, chat = false, footer, boxRef, scrollRef, topInset = 0, agent, subscription, prompt = false, desk = false, onOpenTerminal, onResent, background = '', remember = false, onSwitchModel }: {
+export function ChatView({ sessionId, earlier = NONE, canType, ended = false, className = '', phone = false, foldKeys, chat = false, footer, boxRef, scrollRef, topInset = 0, agent, subscription, prompt = false, desk = false, onOpenTerminal, onResent, background = '', remember = false, onSwitchModel, session }: {
   sessionId: string
+  /** The session's row, for its model and effort in the field (ModelChip). */
+  session?: ModelRow
   /** A request the agent's sign-in refused for its model: offered as
    *  Switch model under the failure (screens/Chat). Absent, the line alone. */
   onSwitchModel?: (m: ChatMessage) => void
@@ -999,13 +1003,17 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
       {showInput && (
         <div className={`shrink-0 ${desk ? DESK_COLUMN : ''}`}>
           {sendError && <div role="alert" className="px-3 pt-1.5 text-[12px] text-danger">{sendError}</div>}
-          <TerminalKeys send={send} attach={attachPhotos} attachIn={attachIn} sendPaths={sendPaths} state={inputState} sessionId={sessionId} submitText={submitText} fillIn={fillIn} chips pickers voice={voice} deskVoice={!voice} foldKeys={foldKeys ?? (phone || !touchScreen())} messenger={phone} placeholder={chat || phone || desk ? 'Message…' : undefined} />
+          <TerminalKeys send={send} attach={attachPhotos} attachIn={attachIn} sendPaths={sendPaths} state={inputState} sessionId={sessionId} submitText={submitText} fillIn={fillIn} chips pickers voice={voice} deskVoice={!voice} foldKeys={foldKeys ?? (phone || !touchScreen())} messenger={phone} placeholder={chat || phone || desk ? 'Message…' : undefined}
+            modelChip={session && !phone && <ModelChip field s={session} className={FIELD_CHIP} />} />
         </div>
       )}
       {!showInput && footer && <div className="shrink-0 border-t border-border px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] text-[13px] leading-snug text-fg-muted">{footer}</div>}
     </div>
   )
 }
+
+/** The model in the chat's row of 44px buttons. */
+const FIELD_CHIP = 'flex min-h-[44px] min-w-0 max-w-[15rem] items-center gap-1.5 whitespace-nowrap rounded-sm border border-border-strong bg-panel-2 px-3 text-[13px] text-fg-muted'
 
 const NONE: readonly string[] = []
 

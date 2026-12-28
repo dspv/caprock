@@ -942,6 +942,7 @@ function PaneView({ node, visible, ctx }: { node: PaneNode; visible: boolean; ct
     const owned = !!own && node.target.kind !== 'shell' && composerFits(own)
     const term = <PaneTerminal id={id} visible={visible} focused={focused} onPaneStatus={ctx.onPaneStatus} onPaneExit={ctx.onPaneExit} onPaneGone={ctx.onPaneGone} onPaneEarlyExit={ctx.onPaneEarlyExit}
       composer={withComposer} agent={cs?.agent} asking={withComposer && !!ctx.permissions?.has(id)}
+      status={cs?.status} model={cs?.model} modelName={cs?.model_display} effort={cs?.effort}
       inputBox={node.target.kind !== 'shell' && isClaude(ctx.sessions?.get(id)?.agent)} shellHint={node.target.kind === 'shell'}
       voiceRestart={node.target.kind === 'session' && voiceTab({ shell: false, agent: own?.agent, owned })} queue={owned} />
     // A session stopped at its plan's limit, or whose automatic move is held
@@ -1025,7 +1026,7 @@ function PaneView({ node, visible, ctx }: { node: PaneNode; visible: boolean; ct
  * callbacks are stable (TerminalStack), so a new session list — the sidebar's
  * dots moving — does not reach a terminal.
  */
-const PaneTerminal = memo(function PaneTerminal({ id, visible, focused, onPaneStatus, onPaneExit, onPaneGone, onPaneEarlyExit, composer = false, agent, asking = false, inputBox = false, shellHint = false, voiceRestart = false, queue = false }: {
+const PaneTerminal = memo(function PaneTerminal({ id, visible, focused, onPaneStatus, onPaneExit, onPaneGone, onPaneEarlyExit, composer = false, agent, asking = false, status, model, modelName, effort, inputBox = false, shellHint = false, voiceRestart = false, queue = false }: {
   id: string
   visible: boolean
   focused: boolean
@@ -1037,6 +1038,10 @@ const PaneTerminal = memo(function PaneTerminal({ id, visible, focused, onPaneSt
   composer?: boolean
   agent?: string
   asking?: boolean
+  status?: SessionSummary['status']
+  model?: string
+  modelName?: string
+  effort?: string
   /** A Claude Code session: the faint band behind its input box. */
   inputBox?: boolean
   /** A shell: the hint under its prompt while it is empty (lib/newshellhint). */
@@ -1050,7 +1055,10 @@ const PaneTerminal = memo(function PaneTerminal({ id, visible, focused, onPaneSt
   const onExit = useMemo(() => onPaneExit && ((_code: number, unexpected?: boolean, stopped?: boolean) => onPaneExit(id, unexpected, stopped)), [onPaneExit, id])
   const onGone = useMemo(() => onPaneGone && (() => onPaneGone(id)), [onPaneGone, id])
   const onEarlyExit = useMemo(() => onPaneEarlyExit && ((newId: string | null) => onPaneEarlyExit(id, newId)), [onPaneEarlyExit, id])
-  const box = useMemo<PaneComposer | undefined>(() => (composer ? { agent, asking } : undefined), [composer, agent, asking])
+  const box = useMemo<PaneComposer | undefined>(() => (composer
+    // composerFits: the session is owned, live and attached.
+    ? { agent, asking, model: status && model ? { session_id: id, agent, status, owned: true, detached: false, model, model_display: modelName, effort } : undefined }
+    : undefined), [composer, agent, asking, id, status, model, modelName, effort])
   return <TerminalPane sessionId={id} active={visible} focused={focused} onStatus={onStatus} onExit={onExit} onGone={onGone} onEarlyExit={onEarlyExit} composer={box} inputBox={inputBox} shellHint={shellHint} voiceRestart={voiceRestart} queue={queue} />
 })
 
