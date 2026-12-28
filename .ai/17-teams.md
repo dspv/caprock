@@ -1,22 +1,23 @@
 # Caprock for Teams
 
-**Status: specified, not built.** This is the design, the boundary and the open
-questions — written before any code so the shape is argued once rather than
-discovered halfway through. Nothing here has shipped.
+**Status: shipped.** Caprock for Teams is a server a company runs itself; each
+developer's Caprock reports to it. What it does, how to install it and what it
+costs today: [caprock.dev/teams](https://caprock.dev/teams/) and
+[caprock.dev/pricing](https://caprock.dev/pricing/).
 
-**Update 2026-12-01: the laptop side is being built** ([ADR-120](08-decisions.md)).
-`caprock team join|preview|status|leave` and the reporter in `internal/team`,
-inert until a computer joins; the contract is `teamapi`
-([03-contracts.md § Teams channel](03-contracts.md#teams-channel)). The
-server is a separate, closed product. Where this page and ADR-120 differ,
-ADR-120 holds: no activity phrase is sent, and enrolment trades the team
-token for a per-machine secret.
+This page is the design as argued in August and September 2026, before any
+code, kept as a record. Where it differs from the product, the product and
+[ADR-120](08-decisions.md) hold: no activity phrase is sent, and enrolment
+trades the team token for a per-machine secret. The laptop's side is
+`internal/team` and `caprock team`, inert until a computer joins; the contract
+is `teamapi` ([03-contracts.md § Teams channel](03-contracts.md#teams-channel)).
+The server is a separate, closed product.
 
-**Public copy is different, by owner decision (2026-09-30).** Every public
+**Public copy, by owner decision (2026-09-30).** Every public
 surface — caprock.dev, `/teams`, `/pricing`, `/press`, README — presents the team view as
-the product: no "pilot", no "not built", no "coming soon", no "mockup". This
-status line is for whoever builds it, not for readers of the site (CLAUDE.md
-rule 11). The dated account below of a page saying "not built yet" is history.
+the product: no "pilot", no "not built", no "coming soon", no "mockup"
+(CLAUDE.md rule 11). The dated account below of a page saying "not built yet"
+is history.
 
 ## What it is
 
@@ -184,19 +185,18 @@ styled like the utility links beside it rather than like the team offer. Two
 offers at equal weight in one footer read as a sales strip, which is the thing
 that footer is written not to become.
 
-## Open questions
+## Open questions, as they stood before the code
 
-These are decisions, not details, and each changes the work:
+These were decisions, not details, and each changed the work:
 
 - **What does a person's identity look like?** A machine name is what the agent
   knows; a person is what the buyer wants to see. Git author email is the
   obvious mapping and it is wrong on shared machines and CI.
 - **What happens to a developer who is offline?** Reports queue and catch up, or
   the gap shows as a gap. The second is more honest and looks broken.
-- ~~**How is it priced?**~~ Decided 2026-09-30 (owner): one flat price for the
-  team, never per person and never a share of AI spend — $6,000 a year with
-  setup included, or $1,000 a month plus $500 one-time setup. Enterprise is
-  custom. The figures live once, in caprock-web `src/content/pricing.ts`.
+- ~~**How is it priced?**~~ Decided by the owner: a flat price per team by its
+  size, never per person and never a share of AI spend. The figures live once,
+  on [caprock.dev/pricing](https://caprock.dev/pricing/).
 - **Does the free binary carry the reporter?** One binary is simpler to ship and
   means the free product contains code for a paid feature. A separate build
   avoids that and doubles the release matrix.
@@ -210,6 +210,5 @@ observe. What replaces it is stating the shape plainly enough that its costs are
 visible, so the argument happens now rather than in the middle of an
 implementation.
 
-The commercial decision — whether to build this at all — is still gated on
-demand, per [01-product.md](01-product.md). The form on `/teams` is what
-collects it.
+The commercial decision, whether to build this at all, waited for demand then.
+The owner took it on 2026-12-01 ([ADR-120](08-decisions.md)).
