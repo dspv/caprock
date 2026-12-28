@@ -75,22 +75,6 @@ export const PHONE_MODE_KEY = '⌥⌘R'
 export const FILES_KEY = '⇧⌘X'
 
 /**
- * ⇧⌘Space (Ctrl+Shift+Space off macOS): a letter on every open tab, the
- * letter brings it to the front (lib/tabjump.ts) — the tabs past ⌘1–9 have
- * no digit (owner, 2026-12-16). Space because it reads as "jump", and both
- * hands find it with ⌘ or Ctrl held. On a Mac ⌘Space is Spotlight, ⌥⌘Space
- * Finder's search, ⌃⌘Space the character viewer and ⌃Space the input
- * source; ⇧⌘Space is none of them, no item of Tauri's default menu, bound by
- * no Mac browser or terminal, and ⌘ never reaches a shell. Off macOS it has
- * no ⌘ twin among the app's keys, so it is plain Ctrl+Shift+Space: Ctrl+Space
- * stays the shell's set-mark and PSReadLine's MenuComplete, and bash's
- * readline, zsh's emacs keymap, PSReadLine and GNOME bind nothing to it with
- * Shift added. (Windows Terminal opens its new-tab menu on it, but Caprock
- * is its own window, not a tab in that one.)
- */
-export const JUMP_KEY = '⇧⌘Space'
-
-/**
  * ⌥⌘G (Ctrl+Alt+Shift+G off macOS): the highlight where you type — the band
  * on Claude Code's input box and the chat field's resting tint — on or off
  * (owner, 2026-10-17, translated: "a toggle to turn the input field
@@ -144,10 +128,11 @@ export type AppCommand =
   | { kind: 'reopen-tab' }
   | { kind: 'changes' }
   | { kind: 'sidebar' }
-  | { kind: 'dashboard' }
+  /** `zero`: pressed as ⌘0, which after a ⌘1 is the 0 of ⌘10 (typeTabNumber). */
+  | { kind: 'dashboard'; zero?: true }
   | { kind: 'next-tab' }
   | { kind: 'prev-tab' }
-  /** ⌘1–⌘9: a tab by its place in the strip, ⌘9 the last. */
+  /** ⌘1–⌘9: a tab by its place in the strip, or a digit of a two-digit place (typeTabNumber). */
   | { kind: 'tab'; index: number }
   /** The next or previous row under the project in front (⌥⌘↓ ⌥⌘↑). */
   | { kind: 'session'; delta: 1 | -1 }
@@ -168,8 +153,6 @@ export type AppCommand =
   | { kind: 'module'; index: number }
   /** ⇧⌘X: the Files tab of the project in front (FILES_KEY). */
   | { kind: 'files' }
-  /** ⇧⌘Space: a letter on every open tab, to jump to it (JUMP_KEY, lib/tabjump.ts). */
-  | { kind: 'jump-tabs' }
 
 /**
  * How many private modules have a key (ADR-076): lib/modules sets it from the
@@ -268,7 +251,7 @@ function arrowCommand(k: string): AppCommand | null {
   }
 }
 
-/** ⌘1–⌘9: the tab at that place in the strip, ⌘9 the last. */
+/** ⌘1–⌘9: the tab at that place in the strip; past nine, both digits in a row (typeTabNumber). */
 function digitCommand(k: string): AppCommand | null {
   return /^[1-9]$/.test(k) ? { kind: 'tab', index: Number(k) - 1 } : null
 }
@@ -446,8 +429,6 @@ export function matchAppShortcut(e: KeyLike, isMac: boolean): AppCommand | null 
         // own (ADR-057); it is bound to nothing now and reaches the page.
         // X: the Files tab (FILES_KEY).
         case 'x': return { kind: 'files' }
-        // Space: the jump letters (JUMP_KEY).
-        case ' ': return { kind: 'jump-tabs' }
         default: return null
       }
     }
@@ -464,8 +445,6 @@ export function matchAppShortcut(e: KeyLike, isMac: boolean): AppCommand | null 
     case 'd': return { kind: 'dashboard' }
     case 'g': return { kind: 'changes' }
     case 'x': return { kind: 'files' }
-    // Ctrl+Shift+Space: the jump letters (JUMP_KEY).
-    case ' ': return { kind: 'jump-tabs' }
     // Ctrl+Shift+H: no ⌘H twin among the app's keys, and bound by no
     // shell, readline, zsh's emacs keymap, PSReadLine or GNOME default (Ctrl+
     // Shift+U is GNOME's Unicode entry, so not U).
@@ -499,7 +478,7 @@ function plain(k: string): AppCommand | null {
     case '-': return { kind: 'zoom', step: -1 }
     // ⌘0, beside ⌘1–⌘9: the Dashboard is the tab before the first (owner,
     // 2026-10-11: ⇧⌘D was awkward to reach). ⇧⌘D still works.
-    case '0': return { kind: 'dashboard' }
+    case '0': return { kind: 'dashboard', zero: true }
     // Keys named after what they open (owner, 2026-10-15, translated: "bind
     // shortcuts to the names: ⌘D Dashboard (keep ⌘0 too) … ⌘P Pipeline").
     // ⌘D is no item of Tauri's default menu and reaches no shell (the
@@ -513,7 +492,7 @@ function plain(k: string): AppCommand | null {
     // PSReadLine's previous-line).
     case 'p': return { kind: 'pipeline' }
     default:
-      // ⌘1–⌘9 are the strip's tabs by place, ⌘9 the last, and the strip is
+      // ⌘1–⌘9 are the strip's tabs by place, ⌘1 then 2 the twelfth, and the strip is
       // in the order the tabs were opened (owner, 2026-10-14, translated:
       // "I just want to switch between them with key combos"). For a day
       // they were the sidebar's Nth item, a project or a session by
@@ -608,17 +587,49 @@ export function sharedModifiers(labels: readonly string[]): { prefix: string; re
   }
 }
 
-/** The digit that jumps to the tab at `index` of `count`: 1–8 by
- *  position, 9 the last one, else none. */
-export function tabDigit(index: number, count: number): number | null {
-  if (index === count - 1 && count > 8) return 9
-  return index < 8 ? index + 1 : null
+/** The most tabs with a number: two digits (owner, 2026-12-28). */
+const MAX_TAB_NUMBER = 99
+
+/** How long after a digit the next one still belongs to the same number. */
+export const TAB_NUMBER_MS = 800
+
+/** The number of the tab at `index`, drawn on it and typed with ⌘ to reach
+ *  it: its place in the strip, ⌘12 for the twelfth. */
+export function tabNumber(index: number): number | null {
+  return index < MAX_TAB_NUMBER ? index + 1 : null
 }
 
-/** A tab's jump key as the tab itself shows it: ⌘3 on a Mac, the whole
+/** A digit typed with ⌘ that a second one may still follow. */
+export interface HeldDigit { digit: number; at: number }
+
+/**
+ * A digit pressed with ⌘ (Ctrl+Shift off macOS), with `count` tabs open: the
+ * number of the tab it brings to the front, or null for none, and what to
+ * hold for the next press.
+ *
+ * Past nine tabs a number is typed as it reads, ⌘ held: 1, 2 is the twelfth
+ * (owner, 2026-12-28; it was ⌘9 for the last tab and letters on ⇧⌘Space
+ * for the rest, which he turned down). The first digit switches at once, so
+ * ⌘1 is never slower for it, and a second one within TAB_NUMBER_MS goes on
+ * to the two-digit tab when there is one; with eleven tabs 1 then 2 is still
+ * tab 1, then tab 2. ⌘9 with fewer than nine tabs is the last, as before.
+ * By the clock and not by ⌘ let go: a session on another computer is a frame
+ * that passes its key presses up, never a release.
+ */
+export function typeTabNumber(held: HeldDigit | null, digit: number, count: number, at: number): { number: number | null; held: HeldDigit | null } {
+  if (held && at - held.at <= TAB_NUMBER_MS) {
+    const both = held.digit * 10 + digit
+    if (both <= Math.min(count, MAX_TAB_NUMBER)) return { number: both, held: null }
+  }
+  if (digit === 0) return { number: null, held: null }
+  const number = digit === 9 && count < 9 ? count || null : digit <= count ? digit : null
+  return { number, held: { digit, at } }
+}
+
+/** A tab's key as the tab itself shows it: ⌘3 or ⌘12 on a Mac, the whole
  *  chord, Ctrl+Shift+3, elsewhere (see `stripKey`). */
-export function tabKey(digit: number, isMac = isMacPlatform()): string {
-  return stripKey(String(digit), isMac)
+export function tabKey(n: number, isMac = isMacPlatform()): string {
+  return stripKey(String(n), isMac)
 }
 
 /**
@@ -695,8 +706,7 @@ export const SHORTCUTS: [keys: string, does: string][] = [
   ['⌘J', 'Next session waiting on you'],
   [JARVIS_KEY, 'Jarvis: every agent, what needs you, one command line; there, back'],
   ['⇧⌘H', 'Add to 2nd Brain: keep a line of your own'],
-  ['⌘1–8, ⌘9', 'The Nth tab, in the order opened, as its badge says; ⌘9 the last'],
-  [JUMP_KEY, 'Jump to a tab: a letter on every open tab, type it; Esc puts them away'],
+  ['⌘1–9', 'The Nth tab, in the order opened, as its number says; past nine type both digits, 1 then 2 for the twelfth'],
   ['⌥⌘↓, ⌥⌘↑', 'Next and previous session of the project in front'],
   ['⌥⌘→, ⌥⌘←', 'Next and previous tab in the strip, shells and the Dashboard among them, round the end'],
   ['⌥⇧↑, ⌥⇧↓', 'Move the focused session row up or down in the sidebar or the Live pulse, or a right panel section by its grip'],

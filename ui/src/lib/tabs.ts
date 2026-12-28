@@ -469,8 +469,8 @@ function reduce(ws: Workspace, a: WorkspaceAction): Workspace {
     }
     case 'activate-index': {
       const list = numberedTabs(ws.tabs)
-      // Cmd+9 is the last tab, however many there are, as in a browser.
-      const tab = a.index === 8 ? list[list.length - 1] : list[a.index]
+      // ⌘9 with fewer than nine tabs is the last one (lib/appkeys typeTabNumber).
+      const tab = list[a.index] ?? (a.index === 8 ? list[list.length - 1] : undefined)
       return tab ? { ...withActive(ws, tab.projectId, tab.id), activeProject: tab.projectId } : ws
     }
     case 'cycle': {

@@ -1,12 +1,10 @@
 /**
- * The strip's ways past ⌘1–9 (owner, 2026-12-16: 10–20 sessions open, the
- * rest had no key):
+ * The strip's end, with more tabs than fit (owner, 2026-12-16: 10–20 sessions
+ * open). Every tab has a number to type (lib/appkeys typeTabNumber); these
+ * are for the ones not seen:
  *
- * - `JumpBadge` (its own file): a tab's jump letter, on its tab and its
- *   sidebar row, only while ⇧⌘Space has the letters shown (lib/tabjump.ts).
- * - `TabOverflow`: "+N ▾" at the strip's end when tabs have no digit or are
- *   cut off; its list puts what waits on you first, the one waiting longest
- *   on top.
+ * - `TabOverflow`: "+N ▾" when tabs are cut off; its list puts what waits on
+ *   you first, the one waiting longest on top.
  * - `WaitingChip`: "N waiting · ⌘J" beside it while anything waits; a click
  *   is Next waiting.
  *
@@ -16,7 +14,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Dot } from '@/lib/sidebar'
-import { JUMP_KEY, keys } from '@/lib/appkeys'
+import { keys, tabKey } from '@/lib/appkeys'
 import { StatusDot } from './ProjectRow'
 
 /** One row of the overflow list. */
@@ -26,14 +24,14 @@ export interface OverflowItem {
   /** Its project, or the folder on another computer. */
   project?: string
   dot: Dot
-  /** Its jump letter (lib/tabjump.ts), shown whether or not the letters are on. */
-  code?: string
+  /** Its number in the strip, ⌘12. */
+  number?: number
   /** It waits on you, or finished and was not looked at: listed first. */
   needs: boolean
 }
 
 /**
- * The tabs not reached by ⌘1–9, or cut off by the strip's end: what needs
+ * The tabs cut off by the strip's end: what needs
  * you first, the longest waiting on top, then the rest in strip order.
  * `since` is when each waiting tab began to wait (ms); one with no time sorts
  * after those with one.
@@ -107,7 +105,7 @@ export function TabOverflow({ items, onActivate }: { items: readonly OverflowIte
         ref={button}
         type="button"
         data-tab-overflow
-        title={`${label} — the tabs ${keys('⌘1')}–9 do not reach; ${keys(JUMP_KEY)} shows a letter on every tab`}
+        title={`${label}, past the end of the strip`}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -144,7 +142,7 @@ export function TabOverflow({ items, onActivate }: { items: readonly OverflowIte
               <span aria-hidden className="flex w-[10px] shrink-0 justify-center"><StatusDot dot={it.dot} /></span>
               <span className="min-w-0 flex-1 truncate">{it.title}</span>
               {it.project && <span className="max-w-[40%] shrink-0 truncate text-[11.5px] text-fg-faint">{it.project}</span>}
-              {it.code && <kbd aria-label={`letter ${it.code.toUpperCase()}`} className="app-kbd shrink-0 !text-[11px] uppercase">{it.code}</kbd>}
+              {it.number && <kbd className="app-kbd shrink-0 !text-[11px]">{tabKey(it.number)}</kbd>}
             </button>
           ))}
         </div>,

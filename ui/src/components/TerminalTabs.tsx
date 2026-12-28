@@ -39,7 +39,6 @@ import { voiceTab } from '@/lib/termvoice'
 import { TAB_COLORS, TabColorAllocator, type TabColor } from '@/lib/tabcolors'
 import type { Dot } from '@/lib/sidebar'
 import { TabOverflow, WaitingChip, orderOverflow, type OverflowItem } from './TabJump'
-import { JumpBadge } from './JumpBadge'
 
 /** The pinned Dashboard tab: the dashboard's screens, in the strip with the terminals. */
 export interface DashboardTab {
@@ -99,14 +98,12 @@ export interface TabStripProps {
   /** The + menu's rows; New agent and New terminal when absent. */
   newItems?: readonly NewMenuItem[]
   onToggleInspector: () => void
-  /** Each tab's ⌘1–⌘9, by its place: 1–8, and 9 on the last. */
+  /** Each tab's number, by its place: ⌘1, ⌘12. */
   digits?: ReadonlyMap<string, number>
   /** How the tab in front shows its session: its chat over the terminal, or the terminal (lib/sessionView). */
   view?: 'chat' | 'terminal'
   /** The Chat / Terminal switch; absent when the tab in front has no conversation: a shell. */
   onView?: (view: 'chat' | 'terminal') => void
-  /** Each tab's jump letter (lib/tabjump.ts), listed in the overflow menu. */
-  jumpCodes?: ReadonlyMap<string, string>
   /** When each session waiting on you (or finished, unseen) began to, by session id: the overflow list puts those first. */
   waitingSince?: ReadonlyMap<string, number>
   /** How many sessions wait on you: the "N waiting · ⌘J" chip, hidden at 0. */
@@ -256,9 +253,7 @@ export function TabStrip(props: TabStripProps) {
     for (const t of tabs) {
       const label = labels.get(t.id)
       const page = label?.page !== undefined
-      // No digit (a numbered tab past ⌘8 but the last), or cut off.
-      const undigited = !page && !props.digits?.has(t.id)
-      if (!undigited && !cut.has(t.id)) continue
+      if (!cut.has(t.id)) continue
       const sid = label?.inside?.session_id ?? label?.session?.session_id ?? namingLeaf(t).target.sessionId
       const since = sid ? props.waitingSince?.get(sid) : undefined
       if (since !== undefined) sinceBy.set(t.id, since)
@@ -268,13 +263,13 @@ export function TabStrip(props: TabStripProps) {
         title: label?.title ?? t.title,
         project: label?.machine !== undefined ? label.folder || label.machine : props.projectName?.(t.projectId),
         dot,
-        code: props.jumpCodes?.get(t.id),
+        number: props.digits?.get(t.id),
         // The inbox (⌘J's list: waiting, or finished and not looked at), or a permission asked here.
         needs: since !== undefined || dot === 'waiting',
       })
     }
     return orderOverflow(list, (id) => sinceBy.get(id))
-  }, [tabs, labels, clipped, props.digits, props.waitingSince, props.jumpCodes, props.projectName])
+  }, [tabs, labels, clipped, props.digits, props.waitingSince, props.projectName])
   const press = (id: string) => (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || (e.target as Element).closest('button')) return
     const el = e.currentTarget
@@ -506,7 +501,6 @@ export function TabStrip(props: TabStripProps) {
                   active ? 'app-tab-front min-w-[160px] bg-bg font-semibold text-fg' : 'min-w-[92px] text-fg-muted hover:text-fg'
                 }`}
               >
-                <JumpBadge tabId={t.id} />
                 <GlobeIcon size={13} className={active ? 'text-accent' : 'text-fg-faint'} />
                 <span data-row-title className="min-w-[4ch] flex-1 truncate">{title}</span>
                 <button
@@ -591,7 +585,6 @@ export function TabStrip(props: TabStripProps) {
                   active ? 'app-tab-front app-slab text-fg-muted' : 'app-tab-back text-fg-faint hover:text-fg-muted'
                 }`}
               >
-                <JumpBadge tabId={t.id} />
                 <span data-tab-shell-icon aria-hidden className="relative flex shrink-0">
                   <TerminalIcon size={13} className="text-fg-faint" />
                   {alert && <span data-tab-alert={alert} aria-hidden className={`absolute -right-[4px] -top-[3px] inline-block h-[7px] w-[7px] rounded-full ${ALERT_DOT[alert]}`} />}
@@ -649,7 +642,6 @@ export function TabStrip(props: TabStripProps) {
                 active ? (file !== undefined ? 'app-tab-front min-w-[232px] bg-bg font-semibold text-fg' : 'app-tab-front min-w-[232px] app-slab font-semibold text-fg') : 'app-tab-back min-w-[92px] text-fg-muted hover:text-fg'
               }`}
             >
-              <JumpBadge tabId={t.id} />
               {file !== undefined && <FileIcon size={13} className="text-fg-faint" />}
               {/* A shell's tab says so at a glance: >_ before its name, as
                 * faint as a file's icon (owner, 2026-12-07). An agent's tab
@@ -700,8 +692,7 @@ export function TabStrip(props: TabStripProps) {
           ]} />
         </div>
       </div>
-      {/* Past ⌘1–9 and the strip's end (owner, 2026-12-16): the tabs with no
-        * digit or cut off, behind "+N ▾", and what waits on you, a click
+      {/* Past the strip's end (owner, 2026-12-16): the tabs cut off, behind "+N ▾", and what waits on you, a click
         * from Next waiting. Outside the clipped row, so they never go. */}
       {(overflow.length > 0 || (props.waitingCount ?? 0) > 0) && (
         <div className="mb-[5px] ml-1 flex shrink-0 items-center gap-0.5">

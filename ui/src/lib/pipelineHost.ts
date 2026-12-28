@@ -27,7 +27,7 @@ export interface PipelineHost {
   onBack?: () => void
   /** Brings a session's tab forward, opening one if needed (Work, Home's Work strip). */
   onOpenSession?: (sessionId: string) => void
-  /** The ⌘N of the tab showing a session: null past ⌘9's reach, undefined
+  /** The ⌘N of the tab showing a session: null past the numbers' reach, undefined
    *  when no tab shows it (Home's live rows, lib/sessionJump.ts). */
   tabDigitOf?: (sessionId: string) => number | null | undefined
   /** Ends a session Caprock started, as *Close and end the agent* does
