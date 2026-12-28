@@ -1,0 +1,67 @@
+# Caprock Teams: a self-hosted dashboard for a team's coding agents
+
+Caprock Teams tracks Claude Code and Codex spend across a whole engineering team. It is a server your company runs: each
+developer's Caprock reports its usage counters to it, and the team sees the estimated cost per repository, per branch and
+per merged pull request.
+
+It is free for up to 5 developers. The server is a commercial product, not open source; the app that reads the sessions is
+Apache-2.0. [Product page and prices](https://caprock.dev/teams/?ref=gh-docs-teams)
+
+## What the team sees
+
+- **Pull requests and releases:** the estimated cost of each one merged or tagged, with its sessions and commits.
+- **Repositories, branches and models:** what each cost, by day and by week.
+- **Work that no merged pull request holds,** shown as *not linked*.
+- **Loops:** the repository, the agent, the tool and how many times it was called.
+- **Every computer that joined,** and when it last reported.
+
+It counts Claude Code, Codex, OpenCode and [the other agents Caprock reads](agents.md), and prices them the same way however
+the company pays: API keys, seats, Bedrock or Vertex. Costs are estimates at API list prices, not a bill.
+
+A computer reports every five minutes when something changed. This is a record of usage and cost, not a remote control: the
+server never connects to a developer's computer. The team can also write rules on the server; each developer's Caprock
+fetches them and gives them to the agents there, unless the developer turns that off.
+
+## What leaves a developer's computer
+
+- **Usage, per session, model and hour:** the agent, turns, tokens, cost, and loops by tool name.
+- **Where the work happened:** the repository's address, the branch, the folder's name, the Git email and commit hashes.
+- **From the developer's own git:** the numbers and times of merged pull requests, and release tags. The server needs no
+  access to GitHub.
+- **About the computer:** the Caprock version, the operating system, and two random codes: one for the computer, one that
+  counts a developer's computers as one person.
+
+Prompts, replies, code, diffs, commands, commit messages and full paths have no field in the report, so they stay on the
+computer.
+
+A computer sends nothing until its developer joins. Joining sums up what the first report would hold, and asks first:
+
+```bash
+caprock team join <address>   # the address and token come from the team's admin
+caprock team preview          # once joined: every byte the next report sends
+caprock team leave            # stop, and ask the server to delete this computer's data
+```
+
+A developer can hash branch and folder names, leave the email out, exclude a repository or folder, or turn reporting off.
+By default the server shows repositories, branches and models, never a person. If an admin turns the per-person view on,
+every screen says so.
+
+[Every field, one by one](https://caprock.dev/what-caprock-teams-records/)
+
+## Where the server runs
+
+On your own infrastructure: Docker Compose, a systemd service, Kubernetes with Helm, Terraform or Ansible. It keeps its data
+in one SQLite file. It sends no telemetry and checks its licence offline. It calls out only for what you turn on: single
+sign-on calls your identity provider, and automatic HTTPS calls Let's Encrypt.
+
+[Install it](https://caprock.dev/teams/install/) · [Kubernetes](https://caprock.dev/teams/kubernetes/) ·
+[Single sign-on](https://caprock.dev/teams/single-sign-on/) · [Click through a sample team](https://caprock.dev/teams/demo/)
+
+## When another tool fits better
+
+- **You need figures per person from one vendor.** Anthropic's and OpenAI's own admin consoles have them.
+- **You already send OpenTelemetry to Grafana or Datadog.** Claude Code can export its usage there.
+- **You need agents in a vendor's cloud or in CI.** Caprock reads the sessions on computers it is installed on.
+- **You work alone.** The free app shows the same costs for [your own pull requests](cost-per-pull-request.md).
+
+Questions: [hi@caprock.dev](mailto:hi@caprock.dev?subject=Caprock%20Teams%20question), subject `Caprock Teams question`.

@@ -211,7 +211,8 @@ func TestATalkAlternatesUntilACapHolds(t *testing.T) {
 	if bt.TheirCostUSD == nil || *bt.TheirCostUSD != 1.5 {
 		t.Fatalf("B shows A's total as %v", bt.TheirCostUSD)
 	}
-	if n := a.told(); len(n) != 1 || n[0].Hold != HoldCap {
+	waitTold(t, a, func(n Notice) bool { return n.Hold == HoldCap }, "the cap's notice")
+	if n := a.told(); len(n) != 1 {
 		t.Fatalf("A was told %+v", n)
 	}
 	// Both sides hold the same envelopes, byte for byte.
@@ -271,6 +272,7 @@ func TestARedactionHitHoldsUntilSend(t *testing.T) {
 	if bt.Hold != HoldRedaction || !strings.Contains(bt.DraftCaught, "never-share") || strings.Contains(strings.ToLower(bt.DraftRedacted), "pelican") {
 		t.Fatalf("held as %+v", bt)
 	}
+	waitTold(t, b, func(n Notice) bool { return n.Hold == HoldRedaction }, "the hold's notice")
 	if n := b.told(); len(n) != 1 || strings.Contains(strings.ToLower(n[0].Body), "pelican") {
 		t.Fatalf("the hold's notification: %+v", n)
 	}

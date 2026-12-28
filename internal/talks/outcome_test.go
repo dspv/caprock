@@ -84,14 +84,8 @@ func TestAnAgentsCardIsAgreedOnlyWhenBothAccept(t *testing.T) {
 		t.Fatalf("B's card: %+v", bc[0])
 	}
 	for _, s := range []*side{a, b} {
-		var got *Notice
-		for _, n := range s.told() {
-			if n.Hold == HoldOutcome {
-				n := n
-				got = &n
-			}
-		}
-		if got == nil || strings.Contains(got.Body, "3rd") || strings.Contains(got.Title, "3rd") || !strings.Contains(got.Body, "version 1") {
+		got := waitTold(t, s, func(n Notice) bool { return n.Hold == HoldOutcome }, "the card's notice")
+		if strings.Contains(got.Body, "3rd") || strings.Contains(got.Title, "3rd") || !strings.Contains(got.Body, "version 1") {
 			t.Fatalf("%s was told %+v", s.id, s.told())
 		}
 	}

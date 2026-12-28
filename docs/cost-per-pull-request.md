@@ -87,3 +87,4 @@ prices the tokens itself. [How each agent is counted](agents.md#opencode-codex-a
 shows the cost of each merged pull request and release, by repository and branch, whether the company pays by API key, seat,
 Bedrock or Vertex. It links by the commits in the developers' own git, so it needs no access to GitHub, and what it cannot
 link it shows as *not linked*. It is free for up to 5 developers. The server is a commercial product, not open source.
+[What the team sees, and what leaves a developer's computer](teams.md)

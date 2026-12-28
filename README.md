@@ -197,13 +197,15 @@ Do not share it. [What is stored](docs/overview.md#what-it-is)
 
 ## For teams
 
-[Caprock Teams](https://caprock.dev/?ref=gh-team) is a self-hosted dashboard for a team's coding agents: estimated cost
-per repository and per merged pull request, on a server your team runs. Free for up to 5 developers.
+[Caprock Teams](https://caprock.dev/?ref=gh-team) tracks Claude Code and Codex spend across a whole engineering team: a
+self-hosted dashboard with the estimated cost per repository and per merged pull request, on a server your team runs.
+Free for up to 5 developers.
 
 It adds up Claude Code, Codex, OpenCode and the other agents Caprock reads, on every computer that joins, however the
 company pays: API keys, seats, Bedrock or Vertex. Prompts and code stay on the laptops.
 Costs are estimates at API list prices, not a bill. The server is a commercial product, not open source; the app that
 reads the sessions is Apache-2.0.
+[What the team sees, and what leaves a developer's computer](docs/teams.md)
 
 If you have a question about your team's agents, write to me, Caprock's developer, at
 [hi@caprock.dev](mailto:hi@caprock.dev?subject=Caprock%20readme%20question)
