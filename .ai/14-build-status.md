@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-28 — 0.250.12: sessions on another computer, and the iPhone app asks for a rating
+
+Three reports from a Windows user whose sessions run on a Linux server. Links in such a session now open through the app's window around its frame; Attach there takes any file up to 1 GB, and what is dropped on its chat is sent there; an older Caprock that cannot switch the model says so (#1603). The cause of the dead links was found by reading the code, not reproduced on Windows. The iPhone app has *Rate Caprock* and asks for a rating after a few days of answering from the phone (#1604); the sheet itself was not seen on a phone.
+
 ### 2026-12-28 — 0.250.11: where a team's server is, in two quiet places
 
 The introduction in `caprock --help` and the Claude Desktop extension's description each end with one line about the shared Teams server, tagged so the site can tell which brought a reader (#1594). Also a test that failed only in the first minutes of a day and stopped the 0.250.10 build once at 00:00 UTC; that build was started again from the same tag.

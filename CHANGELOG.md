@@ -12,6 +12,27 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.250.12] - 2026-12-28
+
+### Added
+
+- **app:** **Attach** in a session on another computer takes any file, a `.zip`
+  included, up to 1 GB: it goes into the session's folder there.
+- **ios:** **Rate Caprock** in the app's Settings, and Apple's own rating
+  question after you have answered your agents from the phone for a few days.
+  iOS shows it at most three times a year, and you can turn such questions off
+  in the iPhone's Settings.
+
+### Fixed
+
+- **app:** links in a session on another computer open in your browser. On
+  Windows a click on one did nothing.
+- **app:** a server whose Caprock is too old to change a running session's
+  model or effort now says so, and what to update, instead of an answer about
+  pairing.
+- **app:** a file dropped on the chat of a session on another computer is sent
+  there. Its path on your own computer was attached instead.
+
 ## [0.250.11] - 2026-12-28
 
 ### Added
