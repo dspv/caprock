@@ -11,19 +11,28 @@ import (
 )
 
 // SetSessionModel is POST /v1/agents/{id}/model (ADR-135): an owned Claude
-// Code session put on another model or effort through its own /model menu,
-// for that session only (agents/modelswitch.go). A running turn is no
+// Code or Codex session put on another model or effort through its own
+// /model menu, for that session only (agents/modelswitch.go, codexmodel.go). A running turn is no
 // obstacle, a prompt or a question on the screen is. The session's queue is
 // held meanwhile, so no waiting message is typed into the menu.
-func (a *agentAdapter) SetSessionModel(ctx context.Context, id, family, effort string) (api.SessionModel, error) {
+func (a *agentAdapter) SetSessionModel(ctx context.Context, id, model, effort string) (api.SessionModel, error) {
 	ag, ok := a.m.Get(id)
 	if !ok || a.m.IsShell(id) {
 		return api.SessionModel{}, modeErr(http.StatusConflict, "not_owned",
 			"Caprock did not start this session, so its model changes only in its own terminal (/model).", "")
 	}
-	if ag.Kind != "" && ag.Kind != agents.AgentClaude {
+	switch ag.Kind {
+	case "", agents.AgentClaude:
+		family := agents.ModelFamily(model)
+		if model != "" && family == "" {
+			return api.SessionModel{}, modeErr(http.StatusBadRequest, "model",
+				"model is fable, opus, sonnet or haiku for a Claude Code session.", "")
+		}
+		model = family
+	case agents.AgentCodex:
+	default:
 		return api.SessionModel{}, modeErr(http.StatusUnprocessableEntity, "unsupported",
-			"Caprock changes the model of Claude Code sessions only.", "")
+			"Caprock changes the model of Claude Code and Codex sessions only.", "")
 	}
 	if q := a.d.queue; q != nil {
 		defer q.lock(q.resolve(id))()
@@ -35,7 +44,7 @@ func (a *agentAdapter) SetSessionModel(ctx context.Context, id, family, effort s
 	// Once a key is typed the menu must be seen through, page closed or not.
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	got, err := a.m.SwitchModel(sctx, id, family, effort)
+	got, err := a.m.SwitchModel(sctx, id, model, effort)
 	if err != nil {
 		code, status := "stuck", http.StatusUnprocessableEntity
 		switch {

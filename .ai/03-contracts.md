@@ -2568,6 +2568,7 @@ POST /v1/agents/{id}/permission-mode   {mode, restart?} → the same view, after
 ### Model of a running session
 
 ADR-135. Code: `internal/agents/modelswitch.go`,
+`internal/agents/codexmodel.go`,
 `internal/daemon/sessionmodel.go`, `internal/api/sessionmodel.go`,
 `ui/src/components/ModelChip.tsx`, `ui/src/lib/sessionModel.ts`.
 
@@ -2575,25 +2576,32 @@ ADR-135. Code: `internal/agents/modelswitch.go`,
 POST /v1/agents/{id}/model   {model?, effort?} → {session_id, model, effort?}
 ```
 
-- **The body** names one of the two at least. `model` is `fable`, `opus`,
-  `sonnet` or `haiku`, or a full id of that family (`claude-opus-5-6`): the
-  version is the one Claude Code's own menu has. `effort` is `low`, `medium`,
-  `high`, `xhigh` or `max`; absent, it is what Claude Code gives the model.
-- **The answer** is what Claude Code said it set: `model` with its version
-  (`Sonnet 5.6`), `effort` absent for a model that takes none. The session's
-  row (`model`, `effort`) changes with its next reply and hook.
-- **How.** `/model` typed at the prompt, the arrows to the row and the
-  effort, `s` (*use this session only*), and Enter on *Switch model?*, the
-  screen read after every key (3 s each at most). Nothing is saved as the
-  default for new sessions. The session's queue is held meanwhile. A running
-  turn does not refuse it: the request in flight ends on the old model.
-- **A restart** in another permission mode keeps what was picked here.
+- **The body** names one of the two at least. For a Claude Code session
+  `model` is `fable`, `opus`, `sonnet` or `haiku`, or a full id of that family
+  (`claude-opus-5-6`): the version is the one Claude Code's own menu has. For
+  a Codex session it is a model id its menu lists (`gpt-6.1-sol`; the catalog's
+  `models`). `effort` is `low`, `medium`, `high`, `xhigh` or `max`; absent, it
+  is what the agent gives the model.
+- **The answer** is what the agent said it set: `model` with its version
+  (`Sonnet 5.6`, `GPT-6.1-Sol`), `effort` absent for a model that takes none.
+  The session's row (`model`, `effort`) changes with its next reply (and, for
+  Claude Code, hook).
+- **How.** `/model` typed at the prompt, then, in Claude Code, the arrows to
+  the row and the effort, `s` (*use this session only*), and Enter on *Switch
+  model?*; in Codex, the arrows to the row, Enter, the arrows to the level
+  (`max` stands behind *More reasoning…*) and `s`. The screen is read after
+  every key (3 s each at most). Nothing is saved as the default for new
+  sessions. The session's queue is held meanwhile. A running turn does not
+  refuse it: the request in flight ends on the old model.
+- **A restart** of a Claude Code session in another permission mode keeps what
+  was picked here.
 - **Errors** are `{error, code}`, the menu closed and the session as it was:
-  400 for a body naming neither or an unknown word; 409 `not_owned`, `prompt`
+  400 for a body naming neither or an unknown word (`model` for a name Claude
+  Code has no family for); 409 `not_owned`, `prompt`
   (a permission prompt or question on the screen), `draft` (text in the
-  prompt, left there); 422 `unsupported` (not Claude Code), `unavailable`
-  (the model is not in the menu, or takes no such effort), `old` (a Claude
-  Code whose menu has no *this session only*), `stuck` (the menu did not open
+  prompt, left there); 422 `unsupported` (neither Claude Code nor Codex),
+  `unavailable` (the model is not in the menu, or takes no such effort), `old`
+  (an agent whose menu has no *this session only*), `stuck` (the menu did not open
   or the switch was not confirmed). 501 when the daemon has no switcher.
 - **Devices.** A controller's (ADR-034), as typing is.
 
@@ -5016,7 +5024,7 @@ POST   /v1/agents/{id}/queue         {text} → {sent, queued?, queue: QueueView
 POST   /v1/agents/{id}/queue/resend  {ids?} → {session_id, resumed, started, queue: QueueView}; messages an ended session never got, sent to a new session of the same agent in the same folder (§ Queued messages)
 GET    /v1/sessions/{id}/compaction  → CompactionView; the session's last compaction measured, its estimated cost and saving with a savings series, whether one runs or waits, and what this machine's keep (§ Compact context)
 GET    /v1/stats/compactions         ?range= | ?from=&to= → CompactionPeriod; a period's compactions: count, estimated cost, saved, net (§ Compact context)
-POST   /v1/agents/{id}/model         {model?, effort?} → {session_id, model, effort?}; an owned Claude Code session on another model or effort, for that session only (§ Model of a running session)
+POST   /v1/agents/{id}/model         {model?, effort?} → {session_id, model, effort?}; an owned Claude Code or Codex session on another model or effort, for that session only (§ Model of a running session)
 POST   /v1/agents/{id}/compact       → {sent, queued?, queue: QueueView}; /compact typed into an owned Claude Code session now or when its turn ends; 409 not owned, not Claude Code, or compacting already
 POST   /v1/agents/{id}/signal        {action: pause|resume|kill|end} → 204 (owned PTYs only; end = SIGTERM, SIGKILL after 5s)
 GET    /v1/agents/{id}/permission    → {permission: {id, tool, detail, always?, since, queued?, agent_id?, agent_type?, waiting?, from_screen?} | null}; the oldest prompt an owned session waits on, queued = how many more are outstanding, waiting = all of them when two or more, from_screen = read off the terminal (no hook reported it)
@@ -12906,8 +12914,14 @@ level replaces the stored one, since `/effort` and `/model` change it
 mid-session (`store.UpsertSession`, `COALESCE(NULLIF(excluded.effort, ''),
 sessions.effort)`). `Session` carries it as `effort`, omitted when empty, so
 `/v1/sessions`, `/v1/sessions/{id}` and the live `session` frame all have it;
-the Agent panel's model chip reads it ([04-ui.md](04-ui.md)). Other agents,
-and sessions observed from their transcript alone, have none.
+the Agent panel's model chip reads it ([04-ui.md](04-ui.md)). A Codex
+session's is read from its transcript: `turn_context.effort`, and
+`thread_settings_applied` when `/model` changes it, one of `none`, `minimal`,
+`low`, `medium`, `high`, `xhigh`, `max`, `ultra`. Codex writes none when it
+runs the model at its default, so for a session used in the last 24 hours
+`default_reasoning_level` from its `models_cache.json` stands in. Other
+agents, and Claude Code sessions observed from their transcript alone, have
+none.
 
 ### Limit returns DDL (migration 0081)
 

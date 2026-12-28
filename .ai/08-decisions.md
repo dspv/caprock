@@ -13920,9 +13920,24 @@ taken back.
 
 **Not chosen.** *Typing `/model sonnet`*: a click on one session would change
 every session started later. *Restarting with `--model`*: it ends what runs in
-the background and waits for the turn. *Codex*: its menu was not measured; its
-chip stays words. *Models outside the four families*: Claude Code's menu does
+the background and waits for the turn. *Models outside the four families*: Claude Code's menu does
 not name them.
+
+**Amended 2026-12-28: Codex too** (a user looked for Codex's reasoning level
+where Claude's is). Measured with Codex 0.178.0 against a local stand-in:
+
+- `/model` lists the models, then the chosen one's levels; Max and Ultra stand
+  behind *More reasoning…*. It opens during a turn.
+- `s` on a level takes model and level for the session: *Model changed to … for
+  this session only*, `config.toml` untouched. Enter on a level may save it for
+  every new session, so Caprock never presses it there.
+- Escape leaves one menu. With none open it interrupts the turn, so it is
+  pressed only while a menu is on the screen.
+- *Not chosen:* Alt+. and Alt+, step the level at once, but say the result only
+  in a status line the user can take out or rebind. *Ultra* is not offered: it
+  puts several agents to work, which is more than a level.
+- A Codex session can now change model midway, so each turn is priced at the
+  model its own `turn_context` names, never at the session's last.
 
 **Revisit if** Claude Code takes a session-only model by a command or an API,
 or its menu changes and the switch starts answering `stuck`.

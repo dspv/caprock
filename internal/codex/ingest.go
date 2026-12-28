@@ -748,7 +748,7 @@ func (in *Ingester) importSession(ctx context.Context, s *Session, delta bool) (
 		}
 		return true, nil
 	}
-	info := rollup.SessionInfo{Cwd: s.Cwd, Model: s.Model, Version: s.CLIVersion, Agent: Agent, Subscription: in.Subscription}
+	info := rollup.SessionInfo{Cwd: s.Cwd, Model: s.Model, Effort: runningEffort(s, time.Now()), Version: s.CLIVersion, Agent: Agent, Subscription: in.Subscription}
 	if s.Subagent {
 		// A subagent's events belong to its parent's session, as a Claude
 		// Code subagent's do, so the session is described by the parent's
@@ -1028,8 +1028,9 @@ func (in *Ingester) backfillText(ctx context.Context, files []Transcript, readNo
 // one: rule 6 prefers a missing number to an invented one. This is common, not
 // exceptional — most Codex Desktop transcripts carry no `turn_context` at all.
 func (in *Ingester) turn(ctx context.Context, s *Session, t Turn, info rollup.SessionInfo) error {
+	model := turnModel(s, t)
 	fields := map[string]any{
-		"model":      s.Model,
+		"model":      model,
 		"cwd":        s.Cwd,
 		"originator": s.Originator,
 		"reasoning":  t.Reasoning,
@@ -1060,7 +1061,7 @@ func (in *Ingester) turn(ctx context.Context, s *Session, t Turn, info rollup.Se
 		SessionID: s.ID,
 		Source:    event.SourceCodex,
 		Kind:      event.KindTurnAssistant,
-		Model:     s.Model,
+		Model:     model,
 		Payload:   payload,
 		Key:       t.Key,
 		MsgID:     turnMsgID(s, t.Key),
@@ -1083,9 +1084,17 @@ func (in *Ingester) turn(ctx context.Context, s *Session, t Turn, info rollup.Se
 		return fmt.Errorf("record codex turn: %w", err)
 	}
 	if res.Stored {
-		in.counted(s.Model == "")
+		in.counted(model == "")
 	}
 	return nil
+}
+
+// turnModel is the model t is priced at: its own, else the session's.
+func turnModel(s *Session, t Turn) string {
+	if t.Model != "" {
+		return t.Model
+	}
+	return s.Model
 }
 
 // fresh is the part of a prompt neither read from the cache nor written to it:
@@ -1596,9 +1605,9 @@ func (in *Ingester) repriceSession(ctx context.Context, s *Session) error {
 	}
 	// Only rows this file wrote. A subagent shares its parent's session id,
 	// and one file's model must not be stamped onto the other's turns.
-	mine := make(map[string]bool, len(s.Turns))
+	mine := make(map[string]string, len(s.Turns))
 	for _, t := range s.Turns {
-		mine[t.Key] = true
+		mine[t.Key] = turnModel(s, t)
 	}
 	db := in.rec.Store.DB()
 	rows, err := db.QueryContext(ctx,
@@ -1613,6 +1622,7 @@ func (in *Ingester) repriceSession(ctx context.Context, s *Session) error {
 	type row struct {
 		id     int64
 		ts     int64
+		model  string
 		tokens event.TokenDelta
 	}
 	var todo []row
@@ -1624,7 +1634,7 @@ func (in *Ingester) repriceSession(ctx context.Context, s *Session) error {
 			_ = rows.Close()
 			return err
 		}
-		if !mine[key] {
+		if r.model = mine[key]; r.model == "" {
 			continue
 		}
 		r.tokens = event.TokenDelta{In: in64.Int64, Out: out64.Int64, CacheRead: cr.Int64, CacheWrite: cw.Int64}
@@ -1649,7 +1659,7 @@ func (in *Ingester) repriceSession(ctx context.Context, s *Session) error {
 		// that has since changed was the real one for the work that ran under
 		// it.
 		at := time.UnixMilli(r.ts)
-		usd, ok := in.rec.Table.PriceAt(s.Model, r.tokens, at)
+		usd, ok := in.rec.Table.PriceAt(r.model, r.tokens, at)
 		if !ok {
 			continue
 		}
@@ -1660,7 +1670,7 @@ func (in *Ingester) repriceSession(ctx context.Context, s *Session) error {
 		err := in.rec.Store.WithTx(ctx, func(q store.Querier) error {
 			res, err := q.ExecContext(ctx,
 				`UPDATE events SET model = ?, cost_usd = ? WHERE id = ? AND COALESCE(model,'') = ''`,
-				s.Model, usd, r.id)
+				r.model, usd, r.id)
 			if err != nil {
 				return err
 			}
@@ -1676,7 +1686,7 @@ func (in *Ingester) repriceSession(ctx context.Context, s *Session) error {
 			if err := store.AddDaily(ctx, q, day, project, "", -tokens, 0, false); err != nil {
 				return err
 			}
-			return store.AddDaily(ctx, q, day, project, s.Model, tokens, usd, false)
+			return store.AddDaily(ctx, q, day, project, r.model, tokens, usd, false)
 		})
 		if err != nil {
 			return err

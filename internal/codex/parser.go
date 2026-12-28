@@ -45,7 +45,10 @@ type parser struct {
 	// request's first.
 	pending   []string
 	taskStart int64
-	seenMeta  bool
+	// runModel is the model of the turn running now (its turn_context), ""
+	// while none was named.
+	runModel string
+	seenMeta bool
 
 	callNames map[string]string
 	// open holds the calls of the current request still waiting for their
@@ -226,12 +229,12 @@ func (p *parser) feed(line []byte) {
 		// turn_context wins over the base-instructions provenance when both
 		// are present: provenance describes the prompt the session was
 		// built with, this describes the turn actually being run. They
-		// agreed in every transcript where both appear, and no model
-		// changed mid-session in any of the 100 checked — but if one ever
-		// does, the per-turn value is the truthful one.
+		// agreed in every transcript where both appear, and /model changes
+		// it mid-session, when the per-turn value is the truthful one.
 		if tc.Model != "" {
-			s.Model = tc.Model
+			s.Model, p.runModel = tc.Model, tc.Model
 		}
+		s.Effort = effortLevel(tc.Effort)
 		if s.Cwd == "" {
 			s.Cwd = tc.Cwd
 		}
@@ -339,6 +342,14 @@ func (p *parser) event(payload json.RawMessage, at time.Time, lineNo int64) {
 			}
 		}
 		return
+	case "thread_settings_applied":
+		// The next turn's settings: the tokens still to be reported for a
+		// running turn were its own model's.
+		var ts threadSettings
+		if json.Unmarshal(payload, &ts) == nil && ts.Settings.Model != "" {
+			s.Model, s.Effort = ts.Settings.Model, effortLevel(ts.Settings.Effort)
+		}
+		return
 	case "token_count":
 	default:
 		return
@@ -376,6 +387,7 @@ func (p *parser) event(payload json.RawMessage, at time.Time, lineNo int64) {
 	}
 	turn := Turn{
 		At:         at,
+		Model:      p.runModel,
 		Key:        keyFor(lineNo, "turn"),
 		Line:       lineNo,
 		In:         d.InputTokens,

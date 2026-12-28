@@ -94,3 +94,39 @@ for (const where of ['chat', 'composer'] as const) {
     await expect(field).toHaveValue('Fix the login bug')
   })
 }
+
+test('a Codex session has the menu too, with the models Codex lists', async ({ app, page }) => {
+  const asked: unknown[] = []
+  await page.route(/\/v1\/agents\/[^/]+\/model$/, async (r) => {
+    asked.push(r.request().postDataJSON())
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ session_id: 'x', model: 'GPT-6.1-Sol', effort: 'high' }) })
+  })
+  await page.route(/\/v1\/agents\/catalog$/, async (r) => {
+    const models = ['GPT-6.3-Astra', 'GPT-6.2-Sol', 'GPT-6.2-Astra', 'GPT-6.1 Terra', 'GPT-6.1-Sol', 'GPT-6-Astra', 'GPT-6-Sol', 'GPT-6-Luna', 'GPT-5.6-Sol', 'GPT-5.6-Terra']
+      .map((label) => ({ id: label.toLowerCase().replace(' ', '-'), label }))
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ agents: [{ id: 'codex', label: 'Codex', installed: true, ready: true, observed: true, prompt: true, models }] }) })
+  })
+  await page.route(/\/v1\/sessions(\?.*)?$/, async (r) => {
+    const res = await r.fetch()
+    const body = await res.json() as { sessions?: Record<string, unknown>[] } | Record<string, unknown>[]
+    for (const s of Array.isArray(body) ? body : body.sessions ?? []) Object.assign(s, { agent: 'codex', model: 'gpt-6-astra', model_display: 'GPT-6 Astra', effort: 'low' })
+    await r.fulfill({ response: res, json: body })
+  })
+  await page.addInitScript((id) => { localStorage.setItem('caprock.app.session-view', JSON.stringify({ [id]: 'chat' })) }, app.session('alpha').id)
+  await app.open()
+  await app.row('e2e alpha').first().click()
+  const chip = page.locator('button[data-field-model]')
+  await expect(chip).toContainText('GPT-6 Astra · low')
+  await chip.click()
+  const menu = page.getByRole('menu', { name: 'Model and effort' })
+  await expect(menu.locator('[data-model-row]')).toHaveCount(10)
+  await expect(menu.getByRole('menuitemradio', { name: /^GPT-6-Astra/ })).toHaveAttribute('aria-checked', 'true')
+  const [m, c] = [(await menu.boundingBox())!, (await chip.boundingBox())!]
+  expect(m.y).toBeGreaterThanOrEqual(0)
+  expect(m.y + m.height).toBeLessThanOrEqual(c.y)
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/codex.png` })
+  await menu.getByRole('menuitemradio', { name: 'high effort', exact: true }).click()
+  await expect(menu).toBeHidden()
+  await expect(chip).toContainText('GPT-6.1-Sol · high')
+  expect(asked).toEqual([{ effort: 'high' }])
+})

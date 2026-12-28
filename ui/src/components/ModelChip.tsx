@@ -1,21 +1,23 @@
 /**
- * The cockpit's model chip — *Opus 5.6 · high* — and, for a Claude Code
- * session Caprock started, the menu that changes both while it runs
- * (ADR-135): Claude Code's own /model, for this session only.
+ * The cockpit's model chip — *Opus 5.6 · high* — and, for a Claude Code or
+ * Codex session Caprock started, the menu that changes both while it runs
+ * (ADR-135): the agent's own /model, for this session only. Codex's models
+ * are the ones its own files list, asked for when the menu opens.
  *
  * The same menu stands in the message field (`field`: the chat's, and the
  * composer's under a terminal), where other tools have it and a user looked
  * for it (owner, 2026-12-28). There it opens upwards, and is absent where
  * nothing can be changed: the panel names the model.
  *
- * A pick acts at once. What Claude Code warns of is said in the menu before
+ * A pick acts at once. What the agent warns of is said in the menu before
  * the pick: the next reply on another model re-reads the whole conversation.
  */
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, errText } from '@/lib/api'
 import { MODELS, modelFamily } from '@/lib/claudeModels'
 import { EFFORT_SHORT, EFFORT_WORDS } from '@/lib/effort'
-import { CLAUDE_EFFORTS, modelSwitchable, notePick, useShownModel, type ModelRow } from '@/lib/sessionModel'
+import { SESSION_EFFORTS, modelSwitchable, notePick, useShownModel, type ModelRow } from '@/lib/sessionModel'
+import { useAgentCatalog } from './AgentPicker'
 import { machinePageId } from '@/lib/machinepage'
 import { useCanControl } from '@/lib/useCanControl'
 
@@ -104,25 +106,18 @@ export function ModelChip({ s, className, field = false }: { s: ModelRow; classN
         <span role="menu" aria-label="Model and effort" aria-busy={busy}
           style={at}
           className="fixed z-50 grid w-[min(264px,calc(100vw-32px))] content-start gap-0.5 overflow-y-auto whitespace-normal rounded-[10px] border border-border-strong bg-panel p-2 text-[13px] shadow-lg">
-          {MODELS.map(([id, label]) => {
-            const family = modelFamily(id)
-            const [name, says] = label.split(' · ')
-            const on = family === now
-            return (
-              <button key={id} type="button" role="menuitemradio" aria-checked={on} disabled={busy || on} data-model-row={family}
-                onClick={() => void pick({ model: family })}
-                className={`flex min-h-[30px] items-baseline gap-2 rounded-[7px] border-l-[3px] px-2 py-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-accent pointer-coarse:min-h-[40px] pointer-coarse:items-center ${
-                  on ? 'border-accent bg-accent/10' : 'border-transparent hover:bg-panel-2 disabled:opacity-50'}`}>
-                <span className="font-semibold text-fg">{on ? model : name}</span>
-                <span className="min-w-0 flex-1 truncate text-[12px] text-fg-muted">{says}</span>
-                {on && <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-accent">now</span>}
-              </button>
-            )
-          })}
+          {s.agent === 'codex'
+            ? <CodexRows model={model} busy={busy} onPick={(id) => void pick({ model: id })} />
+            : MODELS.map(([id, label]) => {
+              const family = modelFamily(id)
+              const [name, says] = label.split(' · ')
+              const on = family === now
+              return <Row key={id} id={family} name={on ? model : name!} says={says} on={on} busy={busy} onPick={() => void pick({ model: family })} />
+            })}
           <span role="group" aria-label="Effort" className="mt-1 grid gap-1 border-t border-border px-1 pt-2">
             <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-fg-muted">Effort</span>
             <span className="flex h-[28px] gap-[2px] rounded-[7px] border border-border bg-panel-2 p-[2px] pointer-coarse:h-[36px]">
-              {CLAUDE_EFFORTS.map((v) => (
+              {SESSION_EFFORTS.map((v) => (
                 <button key={v} type="button" role="menuitemradio" aria-checked={v === effort} aria-label={`${EFFORT_WORDS[v]} effort`} disabled={busy || v === effort} data-effort={v}
                   onClick={() => void pick({ effort: v })}
                   className={`flex min-w-0 flex-1 items-center justify-center rounded-[5px] text-[12px] leading-none outline-none focus-visible:ring-1 focus-visible:ring-accent ${
@@ -139,4 +134,29 @@ export function ModelChip({ s, className, field = false }: { s: ModelRow; classN
       )}
     </span>
   )
+}
+
+function Row({ id, name, says, on, busy, onPick }: { id: string; name: string; says?: string; on: boolean; busy: boolean; onPick: () => void }) {
+  return (
+    <button type="button" role="menuitemradio" aria-checked={on} disabled={busy || on} data-model-row={id}
+      onClick={onPick}
+      className={`flex min-h-[30px] items-baseline gap-2 rounded-[7px] border-l-[3px] px-2 py-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-accent pointer-coarse:min-h-[40px] pointer-coarse:items-center ${
+        on ? 'border-accent bg-accent/10' : 'border-transparent hover:bg-panel-2 disabled:opacity-50'}`}>
+      <span className="font-semibold text-fg">{name}</span>
+      <span className="min-w-0 flex-1 truncate text-[12px] text-fg-muted">{says}</span>
+      {on && <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-accent">now</span>}
+    </button>
+  )
+}
+
+/** A model's name and its id, compared as one: "GPT-6.1 Terra", gpt-6.1-terra. */
+const slug = (name: string) => name.trim().toLowerCase().replace(/\s+/g, '-')
+
+/** Codex's models, from its own list on this computer. One it refused on this
+ *  sign-in is left out; with no list read, the model now stands alone. */
+function CodexRows({ model, busy, onPick }: { model: string; busy: boolean; onPick: (id: string) => void }) {
+  const listed = useAgentCatalog().entries.find((e) => e.id === 'codex')?.models.filter((m) => !m.refused) ?? []
+  const isNow = (m: { id: string; label: string }) => slug(m.id) === slug(model) || slug(m.label) === slug(model)
+  const rows = listed.some(isNow) ? listed : [{ id: slug(model), label: model }, ...listed]
+  return rows.map((m) => <Row key={m.id} id={m.id} name={m.label} on={isNow(m)} busy={busy} onPick={() => onPick(m.id)} />)
 }
