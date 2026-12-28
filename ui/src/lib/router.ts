@@ -1,5 +1,5 @@
 // Hash router — zero dependencies, good enough for five screens.
-// Routes: #/ (Home; #/home and the older #/now are the same screen) · #/session/:id · #/cost · #/history · #/closed · #/week · #/tasks · #/queue · #/start · #/settings[/<card>|/all|/phone|/telegram|/computers|/servers|/voice|/brain|/other-apps] · #/mail · #/brain[?node=] · #/pipeline[?repo=&of=&pr=] · #/work · #/jarvis · #/chats[?archived=1] · #/chats/new · #/chats/:id · #/talks[?with=] · #/talks/:id · #/x/:id[?to=] · #/m · #/m/:machine[/session/:id]
+// Routes: #/ (Home; #/home and the older #/now are the same screen) · #/session/:id · #/cost · #/history · #/closed · #/week · #/tasks · #/queue · #/start · #/settings[/<card>|/all|/phone|/telegram|/computers|/servers|/voice|/brain|/other-apps] · #/settings/brain/subscribe-year|subscribe-month · #/mail · #/brain[?node=] · #/pipeline[?repo=&of=&pr=] · #/work · #/jarvis · #/chats[?archived=1] · #/chats/new · #/chats/:id · #/talks[?with=] · #/talks/:id · #/x/:id[?to=] · #/m · #/m/:machine[/session/:id]
 import { useEffect, useState } from 'react'
 
 export type Route =
@@ -24,7 +24,11 @@ export type Route =
   // card's page (#/settings/agents), or every section A–Z (#/settings/all).
   // `section` is an older deep link to one part (#/settings/phone,
   // #/settings/brain): it draws that part's card and lands on it.
-  | { name: 'settings'; section?: SettingsSection; card?: SettingsPage }
+  // `subscribe` (#/settings/brain/subscribe-year, -month) is caprock.dev's
+  // Subscribe buttons: the 2nd Brain Cloud dialog opens on that period, and
+  // nothing is sent until its own button is pressed. A version without it
+  // reads only the section, so it lands on 2nd Brain.
+  | { name: 'settings'; section?: SettingsSection; card?: SettingsPage; subscribe?: SubscribePeriod }
   // Caprock Mail (internal/mail), an app of its own (ADR-057): Mail alone in
   // the plain dashboard and the phone's page (App), opened outside in the app.
   | { name: 'mail' }
@@ -74,6 +78,9 @@ export type StartMode = 'clone' | 'new' | 'worktree'
 export type SettingsSection = 'phone' | 'telegram' | 'computers' | 'servers' | 'voice' | 'brain' | 'other-apps'
 
 const SETTINGS_SECTIONS: readonly SettingsSection[] = ['phone', 'telegram', 'computers', 'servers', 'voice', 'brain', 'other-apps']
+
+/** How 2nd Brain Cloud is paid for, as a link to its dialog names it. */
+export type SubscribePeriod = 'year' | 'month'
 
 /** Settings' six cards (lib/settingsRegistry.ts), each a page at #/settings/<card>. */
 export type SettingsCard = 'agents' | 'devices' | 'apps' | 'second-brain' | 'look' | 'updates'
@@ -126,6 +133,9 @@ export function parseHash(hash: string): Route {
     case 'notes':
       return { name: 'notes' }
     case 'settings':
+      if (parts[1] === 'brain' && (parts[2] === 'subscribe-year' || parts[2] === 'subscribe-month')) {
+        return { name: 'settings', section: 'brain', subscribe: parts[2] === 'subscribe-year' ? 'year' : 'month' }
+      }
       if ((SETTINGS_SECTIONS as readonly string[]).includes(parts[1] ?? '')) return { name: 'settings', section: parts[1] as SettingsSection }
       if (parts[1] === 'all' || (SETTINGS_CARDS as readonly string[]).includes(parts[1] ?? '')) return { name: 'settings', card: parts[1] as SettingsPage }
       return { name: 'settings' }
@@ -196,7 +206,7 @@ export function href(r: Route): string {
     case 'tasks': return r.view === 'queue' ? '#/queue' : '#/tasks'
     case 'graph': return '#/graph'
     case 'notes': return '#/notes'
-    case 'settings': return r.section ? `#/settings/${r.section}` : r.card ? `#/settings/${r.card}` : '#/settings'
+    case 'settings': return r.section ? `#/settings/${r.section}${r.section === 'brain' && r.subscribe ? `/subscribe-${r.subscribe}` : ''}` : r.card ? `#/settings/${r.card}` : '#/settings'
     case 'mail': return '#/mail'
     case 'brain': return r.node ? `#/brain?node=${r.node}` : '#/brain'
     case 'start': return r.mode ? `#/start?mode=${r.mode}` : '#/start'

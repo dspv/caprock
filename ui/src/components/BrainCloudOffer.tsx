@@ -299,8 +299,8 @@ export function subscribeLabel(period: Period): string {
   return period === 'year' ? `Subscribe · $${BRAIN_CLOUD_PRICE.year} a year` : `Subscribe · $${BRAIN_CLOUD_PRICE.month} a month`
 }
 
-export function BrainCloudDialog({ memories, backupOn = false, onClose }: { memories?: number; backupOn?: boolean; onClose: () => void }) {
-  const [period, setPeriod] = useState<Period>('year')
+export function BrainCloudDialog({ memories, backupOn = false, startPeriod = 'year', onClose }: { memories?: number; backupOn?: boolean; startPeriod?: Period; onClose: () => void }) {
+  const [period, setPeriod] = useState<Period>(startPeriod)
   const co = useBrainCloudCheckout()
   const perMonth = BRAIN_CLOUD_PRICE.year / 12
   const title = co.phase === 'active'

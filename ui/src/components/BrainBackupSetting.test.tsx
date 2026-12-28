@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   restore: vi.fn(),
   del: vi.fn(),
   refresh: vi.fn(),
+  subscribe: vi.fn(),
 }))
 vi.mock('@/lib/api', async (orig) => {
   const actual = await orig<typeof import('@/lib/api')>()
@@ -17,7 +18,7 @@ vi.mock('@/lib/api', async (orig) => {
     ...actual,
     api: {
       ...actual.api, brainBackup: m.status, brainBackupOn: m.on, brainBackupConfirm: m.confirm, brainBackupOff: m.off,
-      brainBackupList: m.list, brainBackupRestore: m.restore, brainBackupDelete: m.del, brainCloudRefresh: m.refresh,
+      brainBackupList: m.list, brainBackupRestore: m.restore, brainBackupDelete: m.del, brainCloudRefresh: m.refresh, brainCloudSubscribe: m.subscribe,
     },
   }
 })
@@ -113,6 +114,31 @@ describe('2nd Brain cloud backup', () => {
     expect(screen.queryByText(/No backup yet/)).toBeNull()
     // Restore stays.
     expect(screen.getByText('Restore 2nd Brain from the cloud…')).toBeTruthy()
+  })
+
+  describe('opened by a Subscribe link on caprock.dev', () => {
+    const cloud = { active: false, on_sale: true, has_token: false }
+    afterEach(() => { location.hash = '' })
+
+    it.each([['month', 'Subscribe · $4 a month'], ['year', 'Subscribe · $36 a year']])('opens the dialog on %s, once, and asks for nothing', async (period, label) => {
+      location.hash = `#/settings/brain/subscribe-${period}`
+      m.status.mockResolvedValue(st({ cloud }))
+      render(<BrainBackupSetting />)
+      expect(await screen.findByRole('button', { name: label })).toBeTruthy()
+      expect(location.hash).toBe('#/settings/brain')
+      expect(m.subscribe).not.toHaveBeenCalled()
+      fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!)
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    })
+
+    it.each([['active', { ...cloud, active: true, period: 'year' as const }], ['waiting for a payment', { ...cloud, waiting: true }]])('shows the setting alone when %s', async (_, c) => {
+      location.hash = '#/settings/brain/subscribe-year'
+      m.status.mockResolvedValue(st({ cloud: c }))
+      render(<BrainBackupSetting />)
+      await screen.findByLabelText(/Back up 2nd Brain to the cloud/)
+      await waitFor(() => expect(location.hash).toBe('#/settings/brain'))
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
   })
 
   it('says how long ended copies stay', async () => {

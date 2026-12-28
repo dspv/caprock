@@ -26,6 +26,7 @@ import { BrainCloudDialog, BRAIN_CLOUD_PRICE } from '@/components/BrainCloudOffe
 import { extProps } from '@/lib/externalLinks'
 import type { BrainCloudStatus } from '@/lib/api'
 import { dateWords } from '../lib/dateformat'
+import { href, useRoute, type SubscribePeriod } from '@/lib/router'
 
 /** What turning it on sends, and where (rule 4). */
 export function backupDisclosure(server: string, gapHours: number): string {
@@ -50,9 +51,20 @@ export function cloudLine(c: BrainCloudStatus): string {
 
 /** The subscription's block: active, awaited, ended, or the offer. */
 function CloudBlock({ st, onChanged }: { st: BrainBackupStatus; onChanged: () => void }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState<SubscribePeriod | null>(null)
   const [busy, setBusy] = useState(false)
   const c = st.cloud
+  // caprock.dev's Subscribe buttons (#/settings/brain/subscribe-year): the
+  // dialog opens on that period, once — the address becomes #/settings/brain,
+  // so a reload does not open it again. Nothing is sent before its button.
+  const route = useRoute()
+  const asked = route.name === 'settings' ? route.subscribe : undefined
+  const canSubscribe = !!c && !c.active && !c.waiting
+  useEffect(() => {
+    if (!asked || !location.hash.includes('/subscribe-')) return
+    history.replaceState(history.state, '', href({ name: 'settings', section: 'brain' }))
+    if (canSubscribe) setOpen(asked)
+  }, [route, asked, canSubscribe])
   if (!c) return null
   if (c.active) {
     return (
@@ -85,10 +97,10 @@ function CloudBlock({ st, onChanged }: { st: BrainBackupStatus; onChanged: () =>
               ? <>2nd Brain Cloud ended. Sync stopped; your cloud copies stay {c.restore_promised_until ? <>until at least {cloudDate(c.restore_promised_until)}</> : 'for at least 30 days'}. Subscribe again to keep them. This computer keeps everything.</>
               : <>Copies of 2nd Brain for each of the last 30 days, and sync between your computers through the cloud: 2nd Brain Cloud, ${BRAIN_CLOUD_PRICE.month} a month or ${BRAIN_CLOUD_PRICE.year} a year. {st.on ? 'Nothing is uploaded until it is active.' : ''}</>}
           </p>
-          <div><button type="button" className={primary} onClick={() => setOpen(true)} data-brain-cloud-open-settings>Subscribe…</button></div>
+          <div><button type="button" className={primary} onClick={() => setOpen('year')} data-brain-cloud-open-settings>Subscribe…</button></div>
         </>
       )}
-      {open && <BrainCloudDialog backupOn={st.on} onClose={() => { setOpen(false); onChanged() }} />}
+      {open && <BrainCloudDialog backupOn={st.on} startPeriod={open} onClose={() => { setOpen(null); onChanged() }} />}
     </div>
   )
 }
