@@ -26,7 +26,7 @@ import type { SessionSummary } from './api'
 import { navigate } from './router'
 
 export type SessionJump =
-  /** A tab shows it: `digit` is its ⌘N, null past ⌘9's reach. */
+  /** A tab shows it: `digit` is its ⌘N, null past the numbers' reach. */
   | { kind: 'tab'; digit: number | null; typeable: boolean }
   /** Caprock's own, with a terminal, no tab yet: opening one. */
   | { kind: 'open' }

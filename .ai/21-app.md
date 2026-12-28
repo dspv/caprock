@@ -169,7 +169,8 @@ One window, three regions:
   could not read the rows) — the tooltip and the accessible name say it. **Tabs are the navigation**
   (owner, 2026-10-14, translated: "I sometimes work with 5 projects at
   once, sometimes 2. I just want to switch between them with key combos"):
-  ⌘1–⌘9 (Ctrl+Shift+1–9 off macOS) is the strip's Nth tab, ⌘9 the last,
+  ⌘1–⌘9 (Ctrl+Shift+1–9 off macOS) is the strip's Nth tab, past nine
+  both digits in a row (⌘1 then 2, the twelfth; 2026-12-28),
   and the strip is in the order the tabs were opened — a new tab goes last
   with the next number, except the user's own ⌘T, which opens right after
   the tab in front (2026-12-07; ⇧⌘N went back to last on 2026-12-11); otherwise only a close or a drag

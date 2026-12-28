@@ -78,6 +78,7 @@ export function forwardAppKeys(w: Window = window, isMac = isMacPlatform()): () 
   const onKey = (e: KeyboardEvent) => {
     const c = matchAppShortcut(e, isMac)
     if (!c) return
+    // A digit held repeats up to the window, which keeps it from the terminal.
     if (e.repeat && c.kind !== 'tab' && !isArrowCommand(c)) return
     if (isArrowCommand(c) && isTextField(e.target)) return
     e.preventDefault()

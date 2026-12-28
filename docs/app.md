@@ -597,14 +597,12 @@ others. Installing it: [install-app.md](install-app.md).
   a tab or drag one; they are the same after a restart. Closing the tab in
   front takes you back to the tab you were on before it. A shell's tab
   is just a faint `>_`, with its name or what runs in it (`ssh`, a tunnel)
-  beside it; the project and key are in its tooltip. ⌘1–⌘9 still reach it. ⌘1–⌘9 bring the Nth tab to the front (⌘9 the
-  last), and every tab shows its key, the one in front too, as does its
-  row in the sidebar. Past nine tabs, ⇧⌘Space (Ctrl+Shift+Space on
-  Windows and Linux) shows a letter on every tab and its sidebar row; type
-  it and that tab comes to the front, Esc puts them away. A tab keeps its
-  letter until you close it, the home row first. "+N ▾" at the strip's end
-  lists the tabs ⌘1–9 do not reach or the strip cuts off, what waits on
-  you first, and "N waiting · ⌘J" beside it jumps to the next one waiting. A tab reads its session's name (double-click to
+  beside it; the project and key are in its tooltip. ⌘1–⌘9 still reach it. ⌘1–⌘9 bring the Nth tab to the front, and
+  every tab shows its number, the one in front too, as does its row in the
+  sidebar. Past nine, hold ⌘ and type both digits: ⌘ with 1, then 2, is the
+  twelfth tab (Ctrl+Shift with the digits on Windows and Linux). With fewer
+  than nine tabs ⌘9 is the last. "+N ▾" at the strip's end lists the tabs
+  the strip cuts off, what waits on you first, and "N waiting · ⌘J" beside it jumps to the next one waiting. A tab reads its session's name (double-click to
   rename it) and, after it, its project's dot and short name. ⌥⌘↓ / ⌥⌘↑ go to the next / previous session of
   that project and ⌥⌘→ / ⌥⌘← to the next / previous tab in the strip —
   agents, shells, pages and the Dashboard alike, in the order shown — both
@@ -1137,8 +1135,7 @@ On macOS:
 | ⇧⌘N         | New agent session                                                                   |
 | ⌥⌘N         | Quick chat, at once on the model used last                                          |
 | ⌘O          | Add a project: one repository or several (clone, new: in its footer)                |
-| ⌘1–8, ⌘9    | The Nth tab, in the order opened; the last                                          |
-| ⇧⌘Space     | Jump to a tab: a letter on every open tab, type it; Esc puts them away              |
+| ⌘1–9        | The Nth tab, as its number says; past nine both digits, 1 then 2 for the twelfth    |
 | ⌥⌘↓, ⌥⌘↑    | Next and previous session of the project in front                                   |
 | ⌥⌘→, ⌥⌘←    | Next and previous tab in the strip, shells and the Dashboard among them             |
 | ⌥⇧↑, ⌥⇧↓    | Move the focused sidebar or Live pulse row, or right panel section grip, up or down |
@@ -1175,7 +1172,7 @@ On Windows and Linux each is Ctrl+Shift with the same letter or arrow
 Ctrl+Alt+Shift+W and Reopen closed tab Ctrl+Alt+Shift+T, since Ctrl+Shift+F, W and T
 are Find, Close and New terminal; the theme is Ctrl+Alt+Shift+P; the Dashboard is Ctrl+Shift+D, never Ctrl+D,
 which stays the shell's end of input; tabs are
-Ctrl+Shift+1–9; jump letters are Ctrl+Shift+Space; Add to 2nd Brain is Ctrl+Shift+H; Files is Ctrl+Shift+X and
+Ctrl+Shift+1–9, both digits in a row past nine; Add to 2nd Brain is Ctrl+Shift+H; Files is Ctrl+Shift+X and
 its actions Alt+3–Alt+8 (F3–F8 too); a link opens on
 Ctrl+click and its browser chooser on Ctrl+Shift+click). The arrow
 chords are Alt+Shift there (Alt+Shift+↓ ↑ sessions, Alt+Shift+→ ←

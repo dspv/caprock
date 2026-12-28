@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { DASHBOARD_KEY, INPUT_HIGHLIGHT_KEY, PIPELINE_KEY, THEME_KEY, heldClass, sharedModifiers, isPlainKeyLabel, keyChipMode, matchAppShortcut, moveKeysLine, ownsTerminalKey, revealClass, stripKey, type KeyLike, keys, tabDigit, tabKey, moduleKey, macTakenModuleKey, setModuleKeyCount } from './appkeys'
+import { DASHBOARD_KEY, INPUT_HIGHLIGHT_KEY, PIPELINE_KEY, THEME_KEY, heldClass, sharedModifiers, isPlainKeyLabel, keyChipMode, matchAppShortcut, moveKeysLine, ownsTerminalKey, revealClass, stripKey, type KeyLike, keys, tabNumber, typeTabNumber, type HeldDigit, tabKey, moduleKey, macTakenModuleKey, setModuleKeyCount } from './appkeys'
 import { browserKey } from './browsertab'
 
 const k = (key: string, mods: Partial<KeyLike> = {}): KeyLike => ({
@@ -205,11 +205,45 @@ describe('the folded footer keys off macOS', () => {
 })
 
 describe('the jump key on a tab', () => {
-  it('numbers the first eight and gives ⌘9 to the last, as the keys do', () => {
-    expect([0, 1, 2].map((i) => tabDigit(i, 3))).toEqual([1, 2, 3])
-    expect(tabDigit(8, 12)).toBeNull()
-    expect(tabDigit(11, 12)).toBe(9)
-    expect(tabDigit(8, 9)).toBe(9)
+  it('is its place in the strip, past nine too', () => {
+    expect([0, 8, 9, 11, 98, 99].map(tabNumber)).toEqual([1, 9, 10, 12, 99, null])
+    expect(tabKey(12, true)).toBe('⌘12')
+    expect(tabKey(12, false)).toBe('Ctrl+Shift+12')
+  })
+
+  // Owner, 2026-12-28 (translated): "not a letter". Pressed one after
+  // another: each step is [digit, ms since the last], the tabs it brought.
+  const type = (count: number, ...presses: Array<[digit: number, after: number]>) => {
+    let held: HeldDigit | null = null
+    let at = 1000
+    return presses.map(([digit, after]) => {
+      at += after
+      const r = typeTabNumber(held, digit, count, at)
+      held = r.held
+      return r.number
+    })
+  }
+  it('takes two digits in a row for a tab past nine, the first one switching at once', () => {
+    expect(type(12, [1, 0], [2, 200])).toEqual([1, 12])
+    expect(type(12, [1, 0], [0, 200])).toEqual([1, 10])
+    expect(type(25, [2, 0], [5, 200])).toEqual([2, 25])
+    // A third digit starts over: 1, 2, 1 is tab 12, then tab 1.
+    expect(type(12, [1, 0], [2, 200], [1, 200])).toEqual([1, 12, 1])
+  })
+  it('is two presses, not one number, when no tab has it or the second came late', () => {
+    expect(type(11, [1, 0], [2, 200])).toEqual([1, 2])
+    expect(type(12, [1, 0], [2, 801])).toEqual([1, 2])
+    expect(type(12, [2, 0], [1, 200])).toEqual([2, 1])
+    // And that second press may begin a number of its own.
+    expect(type(11, [3, 0], [1, 200], [1, 200])).toEqual([3, 1, 11])
+  })
+  it('leaves ⌘0 the Dashboard, and ⌘9 the last with fewer than nine', () => {
+    expect(type(12, [0, 0])).toEqual([null])
+    expect(type(9, [1, 0], [0, 200])).toEqual([1, null])
+    expect(type(5, [9, 0])).toEqual([5])
+    expect(type(12, [9, 0])).toEqual([9])
+    expect(type(5, [7, 0])).toEqual([null])
+    expect(type(0, [9, 0])).toEqual([null])
   })
   // The pinned tab's ⌘0 and ⌘, are drawn as a tab's ⌘N is, and the
   // form off macOS is the chord that works there.
@@ -218,7 +252,7 @@ describe('the jump key on a tab', () => {
     expect(stripKey(',', false)).toBe('Ctrl+Shift+,')
     for (const [ch, code, kind] of [['0', 'Digit0', 'dashboard'], [',', 'Comma', 'settings']] as const) {
       expect(stripKey(ch, false)).toBe(keys(`⌘${ch}`, false))
-      expect(matchAppShortcut({ key: ch, code, ctrlKey: true, shiftKey: true, altKey: false, metaKey: false }, false)).toEqual({ kind })
+      expect(matchAppShortcut({ key: ch, code, ctrlKey: true, shiftKey: true, altKey: false, metaKey: false }, false)).toMatchObject({ kind })
     }
   })
   it('is ⌘N on a Mac and the whole chord elsewhere', () => {
@@ -234,7 +268,7 @@ describe('zoom keys', () => {
     expect(matchAppShortcut(k('+', 'Equal', { metaKey: true, shiftKey: true }), true)).toEqual({ kind: 'zoom', step: 1 })
     expect(matchAppShortcut(k('-', 'Minus', { metaKey: true }), true)).toEqual({ kind: 'zoom', step: -1 })
     expect(matchAppShortcut(k(')', 'Digit0', { metaKey: true, shiftKey: true }), true)).toEqual({ kind: 'zoom', step: 0 })
-    expect(matchAppShortcut(k('0', 'Digit0', { metaKey: true }), true)).toEqual({ kind: 'dashboard' })
+    expect(matchAppShortcut(k('0', 'Digit0', { metaKey: true }), true)).toEqual({ kind: 'dashboard', zero: true })
     expect(matchAppShortcut(k('D', 'KeyD', { metaKey: true, shiftKey: true }), true)).toEqual({ kind: 'dashboard' })
   })
   it('opens the diff of the session in front on ⇧⌘G, Ctrl+Shift+G elsewhere', () => {
@@ -369,7 +403,7 @@ describe('every listed shortcut, on every OS', () => {
 
   it('has chords to check, the arrow chords among them', () => {
     expect(chords.length).toBeGreaterThan(10)
-    expect(chords).toEqual(expect.arrayContaining(['⌘9', '⇧⌘Space', '⌥⌘↓', '⌥⌘↑', '⌥⌘→', '⌥⌘←']))
+    expect(chords).toEqual(expect.arrayContaining(['⌥⌘↓', '⌥⌘↑', '⌥⌘→', '⌥⌘←']))
     expect(chords.some((c) => c.startsWith('⌃⌘'))).toBe(false)
   })
 
@@ -415,7 +449,7 @@ describe('every listed shortcut, on every OS', () => {
     })
   }
 
-  // The ranges list one chord each (⌘1–8); every digit in them is pressed.
+  // The range is one row (⌘1–9); every digit in it is pressed.
   it('⌘1–⌘9 reach the same tab as Ctrl+Shift+1–9', () => {
     for (let d = 1; d <= 9; d++) {
       const mac = matchAppShortcut(event(`Digit${d}`, String(d), { metaKey: true }), true)
@@ -458,7 +492,7 @@ describe('every listed shortcut, on every OS', () => {
     expect(SHORTCUTS.find(([k]) => k === '⌘D, ⌘0')?.[1]).toMatch(/^Dashboard/)
     expect(keys('⌘D, ⌘0', false)).toBe('Ctrl+Shift+D, Ctrl+Shift+0')
     expect(matchAppShortcut(event('KeyD', 'd', { metaKey: true }), true)).toEqual({ kind: 'dashboard' })
-    expect(matchAppShortcut(event('Digit0', '0', { metaKey: true }), true)).toEqual({ kind: 'dashboard' })
+    expect(matchAppShortcut(event('Digit0', '0', { metaKey: true }), true)).toEqual({ kind: 'dashboard', zero: true })
     expect(matchAppShortcut(event('KeyD', 'D', { metaKey: true, shiftKey: true }), true)).toEqual({ kind: 'dashboard' })
     expect(matchAppShortcut(event('KeyD', 'D', { ctrlKey: true, shiftKey: true }), false)).toEqual({ kind: 'dashboard' })
     expect(matchAppShortcut(event('KeyD', 'd', { ctrlKey: true }), false)).toBeNull()

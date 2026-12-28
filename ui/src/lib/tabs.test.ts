@@ -273,7 +273,7 @@ describe('workspace tabs', () => {
     expect(bad.recent).toEqual([ws.tabs[1]!.id])
   })
 
-  it('⌘1–8 pick by position and ⌘9 is always the last tab', () => {
+  it('⌘1–9 pick by position and ⌘9 is the last tab with fewer than nine', () => {
     let ws = run(open('a'), open('b'), open('c'))
     ws = workspaceReducer(ws, { type: 'activate-index', index: 0 })
     expect(activeTab(ws)!.title).toBe('a')
