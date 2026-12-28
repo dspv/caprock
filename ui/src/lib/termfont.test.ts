@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_CELL_RETRIES, cellRatio, checkTerminalCell, clearGlyphAtlas, implausibleCell, loadTerminalFont, terminalFontSamples, watchTerminalFont, TERMINAL_FONT_FAMILY } from './termfont'
 import type { Terminal as Xterm } from '@xterm/xterm'
@@ -36,8 +38,23 @@ describe('termfont', () => {
     expect(calls).toHaveLength(terminalFontSamples().length * 2)
     expect(calls.every(([f]) => f.endsWith(TERMINAL_FONT_FAMILY))).toBe(true)
     expect(new Set(calls.map(([f]) => f.split(' ')[0]))).toEqual(new Set(['400', '700']))
-    // Six subsets, one sample each; the Cyrillic two are built at run time.
-    expect(terminalFontSamples().map((s) => s.codePointAt(0))).toEqual([0x41, 0x101, 0x42b, 0x462, 0x3a9, 0x1ebf])
+  })
+
+  it('has exactly one sample for every subset the font package ships', () => {
+    // A subset with no sample is fetched by the first line that needs it, and
+    // the terminal shows that line on the fallback face first.
+    const css = readFileSync(createRequire(import.meta.url).resolve('@fontsource-variable/jetbrains-mono/index.css'), 'utf8')
+    const subsets = [...css.matchAll(/files\/jetbrains-mono-([a-z-]+)-wght-normal\.woff2[^}]*?unicode-range:\s*([^;]+);/g)].map(([, name, ranges]) => ({
+      name,
+      has: (c: number) => ranges!.split(',').some((part) => {
+        const [from, to] = part.trim().slice(2).split('-').map((h) => parseInt(h, 16))
+        return c >= from! && c <= (to ?? from!)
+      }),
+    }))
+    expect(subsets.length).toBeGreaterThan(1)
+    // Where ranges overlap, the face declared last is the one the browser takes.
+    const asked = terminalFontSamples().map((s) => subsets.filter((x) => x.has(s.codePointAt(0)!)).at(-1)?.name)
+    expect([...asked].sort()).toEqual(subsets.map((x) => x.name).sort())
   })
 
   it('re-measures, drops the atlas and refits once the faces land', async () => {

@@ -28,17 +28,18 @@ export const TERMINAL_FONT_FAMILY = '"JetBrains Mono Variable"'
 
 /**
  * One character per subset the face ships: latin, latin-ext, cyrillic,
- * cyrillic-ext, greek, vietnamese. A subset is fetched only when a character
- * in its range is asked for. CJK, Arabic, Hebrew and Thai are not in the face
+ * cyrillic-ext, greek, vietnamese, and extra: arrows, box drawing, blocks, the
+ * keys' symbols. A subset is fetched only when a character in its range is
+ * asked for; termfont.test.ts holds this list to the font package. CJK, Arabic, Hebrew and Thai are not in the face
  * at all; they fall through to the system monospace at the end of the stack.
  *
- * The two Cyrillic samples (U+042B, U+0462) are built at run time, through map
+ * The two Cyrillic samples (U+042B, U+04AE) are built at run time, through map
  * so the minifier cannot fold them back: the repository and its bundle hold no
  * Cyrillic (`make lang-check`).
  */
 export function terminalFontSamples(): string[] {
-  const cyrillic = [0x42b, 0x462].map((code) => String.fromCharCode(code))
-  return ['A', 'ā', ...cyrillic, 'Ω', 'ế']
+  const cyrillic = [0x42b, 0x4ae].map((code) => String.fromCharCode(code))
+  return ['A', 'ā', ...cyrillic, 'Ω', 'ẻ', '─']
 }
 
 /**
