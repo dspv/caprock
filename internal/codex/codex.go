@@ -98,10 +98,13 @@ const EnvDir = "CAPROCK_CODEX_DIR"
 
 // Session is one Codex rollout transcript, parsed.
 type Session struct {
-	ID         string
-	Path       string
-	Cwd        string
+	ID   string
+	Path string
+	Cwd  string
+	// Model and Effort are what the session is set to now: its newest turn's,
+	// or what /model set after it. Effort is "" at the model's own default.
 	Model      string
+	Effort     string
 	CLIVersion string
 	// Originator is what launched the session ("Codex Desktop", "codex_cli_rs").
 	// Kept because a desktop session and a terminal session are different
@@ -199,6 +202,9 @@ type RunEnd struct {
 // Turn is one assistant turn's token usage, already reduced to a delta.
 type Turn struct {
 	At time.Time
+	// Model is the model the turn ran on, "" when no turn_context named one
+	// before it (the session's stands in): /model changes it mid-session.
+	Model string
 	// Key is stable across re-reads: the transcript is append-only, so the
 	// line of the record that produced the turn identifies it forever.
 	Key string
@@ -352,6 +358,31 @@ type sessionMeta struct {
 type turnContext struct {
 	Model string `json:"model"`
 	Cwd   string `json:"cwd"`
+	// Effort is absent when the turn ran at the model's own default. Raw, as
+	// base_instructions is: another shape must not cost the model.
+	Effort json.RawMessage `json:"effort"`
+}
+
+// threadSettings is a `thread_settings_applied` event, which Codex writes
+// when /model changes the session (0.178.0, 2026-12-28).
+type threadSettings struct {
+	Settings struct {
+		Model  string          `json:"model"`
+		Effort json.RawMessage `json:"reasoning_effort"`
+	} `json:"thread_settings"`
+}
+
+// effortLevel is raw when it is a level Codex has, else "".
+func effortLevel(raw json.RawMessage) string {
+	var v string
+	if json.Unmarshal(raw, &v) != nil {
+		return ""
+	}
+	switch v {
+	case "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra":
+		return v
+	}
+	return ""
 }
 
 type usage struct {

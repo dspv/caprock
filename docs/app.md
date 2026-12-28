@@ -464,8 +464,8 @@ others. Installing it: [install-app.md](install-app.md).
   the menu: change it there with Shift+Tab.
 - **The model, while it runs.** The model in the inspector (*Opus 5.6 · high*),
   and the same words in the chat's message field and in the composer, are a
-  menu for a Claude Code session Caprock started: pick another model or
-  another effort and the session goes on with it, conversation and all. It is
+  menu for a Claude Code or Codex session Caprock started: pick another model
+  or another effort and the session goes on with it, conversation and all. It is
   for that session only; new sessions start as before. You can do it while
   the agent works: the reply under way ends on the old model. On another
   model the next reply re-reads the whole conversation, so that one costs

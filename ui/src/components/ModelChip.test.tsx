@@ -8,10 +8,10 @@ import { ApiError, type SessionSummary } from '@/lib/api'
 import { ModelChip } from './ModelChip'
 import { HAIKU, OPUS, SONNET } from '@/test-models'
 
-const h = vi.hoisted(() => ({ set: vi.fn(), canControl: true }))
+const h = vi.hoisted(() => ({ set: vi.fn(), catalog: vi.fn(), canControl: true }))
 vi.mock('@/lib/api', async (orig) => {
   const actual = await orig<typeof import('@/lib/api')>()
-  return { ...actual, api: { ...actual.api, setSessionModel: h.set } }
+  return { ...actual, api: { ...actual.api, setSessionModel: h.set, agentCatalog: h.catalog } }
 })
 vi.mock('@/lib/useCanControl', () => ({ useCanControl: () => h.canControl }))
 
@@ -97,7 +97,7 @@ describe('the model chip', () => {
       expect(menu.style.top).toBe('')
       expect(menu.style.maxHeight).toBe('580px')
       cleanup()
-      for (const s of [session({ owned: false }), session({ status: 'ended' }), session({ agent: 'codex', model: 'gpt-6.2' }), session({ model: '', model_display: '' })]) {
+      for (const s of [session({ owned: false }), session({ status: 'ended' }), session({ agent: 'opencode', model: 'gpt-6.2' }), session({ model: '', model_display: '' })]) {
         expect(render(<ModelChip field s={s} className="" />).container).toBeEmptyDOMElement()
         cleanup()
       }
@@ -106,10 +106,33 @@ describe('the model chip', () => {
     }
   })
 
+  it('switches a Codex session among the models Codex lists, and its effort', async () => {
+    h.catalog.mockResolvedValue({ agents: [{ id: 'codex', label: 'Codex', installed: true, ready: true, observed: true, prompt: true, models: [
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' }, { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' }, { id: 'gpt-6-astra', label: 'GPT-6-Astra · refused', refused: true },
+    ] }] })
+    h.set.mockResolvedValue({ session_id: 'x', model: 'GPT-6.1 Terra', effort: 'medium' })
+    const s = session({ agent: 'codex', model: 'gpt-6.2-sol', model_display: 'GPT-6.2 Sol', effort: 'low' })
+    render(<ModelChip field s={s} className="" />)
+    fireEvent.click(chip())
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /^GPT-6\.1 Terra/ }))
+    await waitFor(() => expect(h.set).toHaveBeenCalledWith(s.session_id, { model: 'gpt-6.1-terra' }))
+    await waitFor(() => expect(chip()).toHaveTextContent('GPT-6.1 Terra · medium'))
+
+    fireEvent.click(chip())
+    const now = await screen.findByRole('menuitemradio', { name: /^GPT-6\.1 Terra/ })
+    expect(now).toHaveAttribute('aria-checked', 'true')
+    // None of Claude's models, and not the one this sign-in was refused.
+    expect([...document.querySelectorAll('[data-model-row]')].map((r) => r.getAttribute('data-model-row'))).toEqual(['gpt-6.2-sol', 'gpt-6.1-terra'])
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'max effort' }))
+    await waitFor(() => expect(h.set).toHaveBeenLastCalledWith(s.session_id, { effort: 'max' }))
+  })
+
   it('is words alone where the model cannot be changed from here', () => {
     for (const s of [
       session({ owned: false }), session({ detached: true }), session({ status: 'ended' }),
-      session({ agent: 'codex', model: 'gpt-6.2', model_display: 'GPT-6.2' }),
+      session({ agent: 'opencode', model: 'gpt-6.2', model_display: 'GPT-6.2' }),
+      session({ agent: 'codex', model: 'openai/gpt-6.2', model_display: 'GPT-6.2' }),
+      session({ agent: 'codex', model: 'gpt-oss:20b', model_display: 'gpt-oss' }),
       session({ model: 'deepseek-v4', model_display: 'DeepSeek V4' }),
     ]) {
       render(<ModelChip s={s} className="" />)

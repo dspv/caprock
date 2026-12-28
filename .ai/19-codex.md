@@ -32,6 +32,11 @@ rather than a pipeline.
 - **`turn_context`** carries the model, the effort level and the workspace
   roots — when it is present at all, which is only 4 transcripts in 100. The
   model of the other 96 is in `session_meta.base_instructions.provenance`.
+  `/model` changes both mid-session: each turn is priced at the model of the
+  `turn_context` before it. No level is written when the model runs at its
+  default.
+- **`thread_settings_applied`** (an `event_msg`, 0.178.0) names the model and
+  level `/model` just set, before the next turn runs on them.
 - **`token_count`** carries input, cached input, cache-write, output and
   reasoning tokens, plus **the plan-limit windows** — each with
   `window_minutes`, `used_percent` and `resets_at`. Which window sits in

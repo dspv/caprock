@@ -3,7 +3,6 @@ package agents
 import (
 	"context"
 	"errors"
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -59,7 +58,7 @@ type PickedModel struct {
 var (
 	ErrModelDraft   = errors.New("there is text in the session's prompt; send it or clear it first")
 	ErrModelStuck   = errors.New("the model menu did not open; look at the session")
-	ErrModelOld     = errors.New("this Claude Code cannot change the model for one session only; update it, or type /model in the session")
+	ErrModelOld     = errors.New("this version of the agent cannot change the model for one session only; update it, or type /model in the session")
 	ErrModelMissing = errors.New("that model is not in this session's /model menu")
 	ErrModelEffort  = errors.New("that model does not take this effort")
 	ErrModelUnsure  = errors.New("the switch was not confirmed; look at the session")
@@ -172,17 +171,18 @@ func asksSwitch(screen []string) bool {
 		strings.Contains(strings.Join(screen, "\n"), "Switch model?")
 }
 
-// SwitchModel puts an owned Claude Code session on another model, another
-// effort, or both, for this session only. family is one of ModelFamilies or
-// "" to keep the model; effort is a level of Claude Code's or "" to leave it
-// to the model. Nothing is typed into a session showing a prompt.
-func (m *Manager) SwitchModel(ctx context.Context, sessionID, family, effort string) (PickedModel, error) {
+// SwitchModel puts an owned Claude Code or Codex session on another model,
+// another effort, or both, for this session only. model is one of
+// ModelFamilies, or a Codex model id for a Codex session, or "" to keep the
+// model; effort is a level or "" to leave it to the model. Nothing is typed
+// into a session showing a prompt.
+func (m *Manager) SwitchModel(ctx context.Context, sessionID, model, effort string) (PickedModel, error) {
 	a, ok := m.Get(sessionID)
 	if !ok {
 		return PickedModel{}, errNotOwned(sessionID)
 	}
-	if a.Kind != "" && a.Kind != AgentClaude {
-		return PickedModel{}, fmt.Errorf("caprock switches the model of Claude Code sessions only")
+	if a.Kind != "" && a.Kind != AgentClaude && a.Kind != AgentCodex {
+		return PickedModel{}, errModelAgent(a.Kind)
 	}
 	if _, waiting := m.PendingPermission(sessionID); waiting {
 		return PickedModel{}, ErrModeMenu
@@ -191,6 +191,10 @@ func (m *Manager) SwitchModel(ctx context.Context, sessionID, family, effort str
 	if _, menu := readMenu(screen); menu {
 		return PickedModel{}, ErrModeMenu
 	}
+	if a.Kind == AgentCodex {
+		return m.switchCodexModel(ctx, a, model, effort)
+	}
+	family := model
 	_, _, said := readSetModel(screen)
 
 	menu, err := m.openModelMenu(ctx, a)

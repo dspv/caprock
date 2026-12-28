@@ -7,7 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Model is one model the Codex CLI offers in its own picker.
@@ -245,4 +248,40 @@ func topLevelString(name string) string {
 		return ""
 	}
 	return ""
+}
+
+// effortFresh is how recent a session's last word must be for the model's
+// default level today to be the one it runs at.
+const effortFresh = 24 * time.Hour
+
+// runningEffort is the level s runs at: the one its transcript names, else
+// the model's own default as Codex lists it now, for a session still used.
+func runningEffort(s *Session, now time.Time) string {
+	if s.Effort != "" || s.Model == "" || len(s.Turns) == 0 || now.Sub(s.Turns[len(s.Turns)-1].At) > effortFresh {
+		return s.Effort
+	}
+	return defaultEfforts.of(s.Model, now)
+}
+
+// effortCache keeps ListedModels' defaults, so a growing transcript does not
+// have the catalog read again at every reply.
+type effortCache struct {
+	mu   sync.Mutex
+	home string
+	at   time.Time
+	by   map[string]string
+}
+
+var defaultEfforts effortCache
+
+func (c *effortCache) of(model string, now time.Time) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if home := Home(); c.by == nil || c.home != home || now.Sub(c.at) > 10*time.Minute {
+		c.by, c.home, c.at = map[string]string{}, home, now
+		for _, m := range ListedModels() {
+			c.by[m.ID] = effortLevel(json.RawMessage(strconv.Quote(m.DefaultEffort)))
+		}
+	}
+	return c.by[model]
 }

@@ -1,16 +1,19 @@
 /**
  * A running session's model and effort, changed from its chip (ADR-135).
  *
- * Claude Code reports the model with a reply and the effort with a hook, so
- * after a switch the daemon's row still names the old ones until the next
- * turn. What was picked is kept here until the row moves on.
+ * Claude Code reports the model with a reply and the effort with a hook, and
+ * Codex writes both to its transcript, so after a switch the daemon's row
+ * still names the old ones for a while. What was picked is kept here until
+ * the row moves on.
  */
 import { useSyncExternalStore } from 'react'
 import type { SessionModel, SessionSummary } from './api'
 import { modelFamily } from './claudeModels'
 
-/** Claude Code's levels, lowest first (internal/agents/effort.go). */
-export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+/** The levels a running session is switched to, lowest first: Claude Code's
+ *  (internal/agents/effort.go), and Codex's without Ultra, which puts several
+ *  agents to work besides (internal/agents/codexmodel.go). */
+export const SESSION_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
 type Row = Pick<SessionSummary, 'session_id' | 'model' | 'model_display' | 'effort'>
 
@@ -40,11 +43,17 @@ export function useShownModel(s: Row): { model: string; effort?: string } {
   return { model: s.model_display || s.model || '', effort: s.effort }
 }
 
+/** A model of OpenAI's own, which Codex's menu names: not one it reaches
+ *  through OpenRouter (`openai/…`) or runs on this computer (`gpt-oss:20b`). */
+const codexModel = (model: string | undefined) => /^(gpt|codex)-(?!oss)[\w.-]+$/.test(model ?? '')
+
 /**
- * Whether the model can be changed from here: a live Claude Code session
- * Caprock started and holds (rule 7), on a Claude model — DeepSeek and Kimi
- * run Claude Code on models its menu does not name.
+ * Whether the model can be changed from here: a live Claude Code or Codex
+ * session Caprock started and holds (rule 7), on a model of the agent's own
+ * maker. DeepSeek and Kimi run Claude Code on models its menu does not name.
  */
 export function modelSwitchable(s: Omit<ModelRow, keyof Row> & Pick<Row, 'model'>, canControl: boolean): boolean {
-  return canControl && (s.agent ?? 'claude') === 'claude' && s.status !== 'ended' && !!s.owned && !s.detached && modelFamily(s.model) !== ''
+  const agent = s.agent ?? 'claude'
+  const named = agent === 'claude' ? modelFamily(s.model) !== '' : agent === 'codex' && codexModel(s.model)
+  return canControl && named && s.status !== 'ended' && !!s.owned && !s.detached
 }
