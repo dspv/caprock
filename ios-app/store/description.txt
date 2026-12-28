@@ -22,5 +22,3 @@ Tap "Try it without a Mac" on the first screen to use the whole app on sample da
 
 WHAT YOU NEED
 Caprock running on a Mac, Windows or Linux computer (free, open source, from caprock.dev). It works with Claude Code, Codex, OpenCode, Gemini CLI and the other agents Caprock shows on your computer.
-
-The app is free and sells nothing. Features your computer's Caprock has turned on work here too.

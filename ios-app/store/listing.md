@@ -52,5 +52,4 @@ Limits are Apple's; `scripts/check-store.mjs` checks every field against them.
 - *Mac or PC*: Caprock runs on macOS, Windows and Linux, and the phone pairs
   the same way with each.
 - Nothing is for sale in the app and nothing in the listing points to a
-  purchase (ADR-083); Premium is mentioned only as something the computer may
-  have turned on.
+  purchase (ADR-083).
