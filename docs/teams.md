@@ -10,10 +10,18 @@ Apache-2.0. [Product page and prices](https://caprock.dev/teams/?ref=gh-docs-tea
 ## What the team sees
 
 - **Pull requests and releases:** the estimated cost of each one merged or tagged, with its sessions and commits.
-- **Repositories, branches and models:** what each cost, by day and by week.
+- **Repositories, branches, agents and models:** what each cost, by day and by week.
 - **Work that no merged pull request holds,** shown as *not linked*.
 - **Loops:** the repository, the agent, the tool and how many times it was called.
 - **Every computer that joined,** and when it last reported.
+- **A monthly budget, if you set one:** an alert goes to the team's chat when the month's spend passes 75% of the amount,
+  and again at 100%. It is only a message: no session is stopped.
+- **A summary in the chat every Monday:** last week's spend, the pull requests merged and the costliest repository.
+
+The chat can be Slack, Microsoft Teams or Discord, through an incoming webhook. The messages hold totals and one
+repository's name, never a person, a branch or a prompt.
+
+Developers can have a view-only sign-in. It opens these figures and none of the settings.
 
 It counts Claude Code, Codex, OpenCode and [the other agents Caprock reads](agents.md), and prices them the same way however
 the company pays: API keys, seats, Bedrock or Vertex. Costs are estimates at API list prices, not a bill.
@@ -30,6 +38,8 @@ fetches them and gives them to the agents there, unless the developer turns that
   access to GitHub.
 - **About the computer:** the Caprock version, the operating system, and two random codes: one for the computer, one that
   counts a developer's computers as one person.
+- **Only when a developer confirms who they are in a teammate's shared session:** a hash of that session's link. The server
+  learns neither the link nor anything in the session.
 
 Prompts, replies, code, diffs, commands, commit messages and full paths have no field in the report, so they stay on the
 computer.
@@ -43,8 +53,9 @@ caprock team leave            # stop, and ask the server to delete this computer
 ```
 
 A developer can hash branch and folder names, leave the email out, exclude a repository or folder, or turn reporting off.
-By default the server shows repositories, branches and models, never a person. If an admin turns the per-person view on,
-every screen says so.
+By default the figures are for repositories, branches, agents and models, never a person. If an admin turns the per-person
+view on, every screen says so. An admin can also write whose computer each one is, so that person can work in a teammate's
+shared session; that name shows on the list of computers, not in the figures.
 
 [Every field, one by one](https://caprock.dev/what-caprock-teams-records/)
 
@@ -52,7 +63,8 @@ every screen says so.
 
 On your own infrastructure: Docker Compose, a systemd service, Kubernetes with Helm, Terraform or Ansible. It keeps its data
 in one SQLite file. It sends no telemetry and checks its licence offline. It calls out only for what you turn on: single
-sign-on calls your identity provider, and automatic HTTPS calls Let's Encrypt.
+sign-on calls your identity provider, automatic HTTPS calls Let's Encrypt, and messages to the chat go to the webhook you
+gave.
 
 [Install it](https://caprock.dev/teams/install/) · [Kubernetes](https://caprock.dev/teams/kubernetes/) ·
 [Single sign-on](https://caprock.dev/teams/single-sign-on/) · [Click through a sample team](https://caprock.dev/teams/demo/)
