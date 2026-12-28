@@ -308,6 +308,23 @@ func TestForwardVoiceAndRefusedFile(t *testing.T) {
 	}
 }
 
+// Messages that came in one answer are one burst however long each takes to
+// handle: with no quiet time at all, a slow disk between them (a loaded
+// Windows runner, 2026-12-28) would otherwise ask about the first one alone.
+func TestOneBatchIsOneBurst(t *testing.T) {
+	h := newHost()
+	h.chat, h.chatOn = "777", true
+	s := newStand(t, h, func(b *telegram.Bridge) { b.BurstWait = time.Nanosecond })
+	s.bot.Together(func() {
+		for _, text := range []string{"one", "two", "three"} {
+			s.bot.Send(owner, fwdFrom("Alice", text))
+		}
+	})
+	if p := s.picker(); !strings.Contains(p.Text, "3 messages") {
+		t.Fatalf("picker = %q", p.Text)
+	}
+}
+
 // A forward from any chat but the paired one is not asked about.
 func TestForwardFromAnotherChatIsIgnored(t *testing.T) {
 	s := talking(t, nil)

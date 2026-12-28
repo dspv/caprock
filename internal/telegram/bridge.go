@@ -198,6 +198,7 @@ type Bridge struct {
 	// the newest one, and queued forwards by their queue id.
 	BurstWait  time.Duration
 	burst      *burst
+	inBatch    bool // one answer's updates are being handled (batch)
 	pickers    map[int64]*picker
 	lastPicker int64
 	queuedFwd  map[int64]queuedFwd
@@ -305,7 +306,7 @@ func (b *Bridge) Run(ctx context.Context) {
 		b.since = b.now()
 		b.mu.Unlock()
 		b.setPolling(true)
-		p := &Poller{Client: b.client(token), Wait: b.PollWait, OnError: b.recordPollError}
+		p := &Poller{Client: b.client(token), Wait: b.PollWait, OnError: b.recordPollError, OnBatch: b.batch}
 		_, err := p.Run(pctx, b.Store.Get().Offset, func(u Update) bool {
 			_ = b.Store.Update(func(st *State) {
 				if u.UpdateID >= st.Offset {

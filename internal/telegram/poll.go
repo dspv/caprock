@@ -24,6 +24,9 @@ type Poller struct {
 	// OnError hears every failure (scrubbed of the token), and nil when a
 	// call succeeds again, so a screen can show "no network" and clear it.
 	OnError func(error)
+	// OnBatch brackets the handling of one answer's updates: true before the
+	// first, false after the last.
+	OnBatch func(open bool)
 }
 
 // ErrStopped is Run's result when the token was refused: polling with a
@@ -78,16 +81,31 @@ func (p *Poller) Run(ctx context.Context, offset int64, handle func(Update) bool
 			}
 		}
 		backoff = minB
+		if len(ups) == 0 {
+			continue
+		}
+		p.batch(true)
+		stop := false
 		for _, u := range ups {
 			if u.UpdateID >= offset {
 				offset = u.UpdateID + 1
 			}
-			if handle(u) {
-				return offset, nil
+			if stop = handle(u); stop {
+				break
 			}
+		}
+		p.batch(false)
+		if stop {
+			return offset, nil
 		}
 	}
 	return offset, ctx.Err()
+}
+
+func (p *Poller) batch(open bool) {
+	if p.OnBatch != nil {
+		p.OnBatch(open)
+	}
 }
 
 // CodeDigits is the length of a pairing code.
