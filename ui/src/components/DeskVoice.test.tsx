@@ -72,6 +72,53 @@ async function mountComposer() {
   return screen.findByTestId('desk-mic')
 }
 
+// 2026-12-28: a Windows user's mic in a session on a server heard nothing.
+// Such a session is a frame of the app; the shell says the words to the
+// window around it.
+describe('voice input in another computer\'s session, a frame of the app', () => {
+  const real = window.parent
+  let around: EventTarget & Record<string, unknown>
+  const said = (detail: Record<string, unknown>) => act(() => { around.dispatchEvent(new CustomEvent(DICTATION_EVENT, { detail })) })
+  beforeEach(() => {
+    around = Object.assign(new EventTarget(), { location: { origin: location.origin, hash: '' }, __TAURI_INTERNALS__: { invoke } }) as unknown as typeof around
+    Object.defineProperty(window, 'parent', { value: around, configurable: true })
+  })
+  afterEach(() => { Object.defineProperty(window, 'parent', { value: real, configurable: true }) })
+
+  it('asks through that window and hears the words there, with a bridge of its own or without', async () => {
+    const own = vi.fn(() => Promise.reject(new Error('the frame\'s own bridge')))
+    for (const bridged of [true, false]) {
+      if (bridged) (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = { invoke: own }
+      else delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
+      resetDeskVoice()
+      const mic = await mountComposer()
+      const id = nextId
+      fireEvent.click(mic, { detail: 0 })
+      await waitFor(() => expect(invoke).toHaveBeenCalledWith('dictation_start', { lang: 'en-US' }))
+      await waitFor(() => expect(mic).toHaveAttribute('data-phase', 'listening'))
+      said({ kind: 'partial', id, text: 'hello' })
+      expect(box().value).toBe('hello')
+      said({ kind: 'final', id, text: 'hello there' })
+      said({ kind: 'end', id })
+      expect(box().value).toBe('hello there')
+      cleanup()
+    }
+    expect(own).not.toHaveBeenCalled()
+  })
+
+  it('offers the voice model in this computer\'s Settings, and listens once it is in', async () => {
+    status = { supported: false, reason: 'no-model', engine: 'whisper' }
+    const mic = await mountComposer()
+    fireEvent.click(mic, { detail: 0 })
+    fireEvent.click(await screen.findByTestId('desk-voice-settings'))
+    expect((around.location as { hash: string }).hash).toBe('#/settings/voice')
+    expect(location.hash).toBe('')
+    status = { supported: true, engine: 'whisper' }
+    act(() => { around.dispatchEvent(new Event('caprock:desk-voice')) })
+    await waitFor(() => expect(mic.title).toMatch(/Hold to talk/))
+  })
+})
+
 describe('voice input in the composer', () => {
   it('hold to talk: partial words show live after what was typed, the release keeps them in the box, nothing is sent', async () => {
     const mic = await mountComposer()

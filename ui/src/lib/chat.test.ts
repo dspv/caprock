@@ -1,3 +1,4 @@
+import { openTurn } from './chatActivity'
 import { describe, expect, it } from 'vitest'
 import type { Event } from './api'
 import { codexScript, compareEvents, mergeEvents, noticeLine, toMessages, toolCommand, toolInputText, toolLine } from './chat'
@@ -105,6 +106,19 @@ describe('what Claude Code writes into the user turn', () => {
   it('leaves a real prompt alone, even one that mentions a tag', () => {
     expect(noticeLine('why does <task-notification> show up in the chat?')).toBeNull()
     expect(noticeLine('Fix the login bug')).toBeNull()
+  })
+  // 2026-12-28, as Claude Code 2.1.358 writes a model switch: changing the
+  // effort in a new chat showed two messages from the user and Claude thinking.
+  it('shows a model switch as its command and its answer, and never as a prompt', () => {
+    const switched = ['<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request.</local-command-caveat>',
+      '<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args></command-args>',
+      '<local-command-stdout>Set model to `Opus 5.6` for this session only with `\u001b[1mhigh\u001b[22m` effort</local-command-stdout>',
+    ].map((prompt, i) => ev(i + 1, { kind: 'turn.user', payload: { prompt } }))
+    expect(toMessages(switched).map((m) => [m.kind, m.text])).toEqual([
+      ['notice', '/model'], ['notice', 'Set model to Opus 5.6 for this session only with high effort'],
+    ])
+    expect(openTurn(switched)).toBeNull()
+    expect(noticeLine('<local-command-stdout>line one\nline two</local-command-stdout>')).toBe('command output')
   })
   it('names a slash command by its command', () => {
     expect(noticeLine('<command-name>/clear</command-name>\n<command-message>clear</command-message>')).toBe('/clear')

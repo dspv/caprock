@@ -10,12 +10,17 @@
  *   Before that the status says `no-model` (or `downloading`), and the mic
  *   is still shown: a press says where to get the model.
  *
+ * In another computer's session, a frame of the app, this computer listens all
+ * the same: the page asks through the window around it, and hears the words
+ * there, where the shell says them. On Windows the mic used to show in such a
+ * chat and no word ever came (2026-12-28).
+ *
  * A browser tab and an app too old for it have no such command: the status
  * is null there and the button is hidden. The phone keeps its own voice
  * (lib/speech.ts).
  */
 import { useEffect, useState } from 'react'
-import { isTauri } from './appmode'
+import { shellWindow } from './appmode'
 import { shell, type DictationStatus } from './shell'
 
 /** The DOM event the shell dispatches (dictate.rs EVENT). */
@@ -29,6 +34,9 @@ export type DictationEvent =
   | { kind: 'final'; id: number; text: string }
   | { kind: 'end'; id: number; error?: string }
 
+/** Raised on the app's window when the voice model came in or went: a frame keeps an answer of its own. */
+const CHANGED_EVENT = 'caprock:desk-voice'
+
 export type VoiceEngine = 'apple' | 'whisper'
 
 let asked: Promise<DictationStatus | null> | null = null
@@ -36,7 +44,7 @@ const listeners = new Set<() => void>()
 
 /** The shell's dictation status, asked once per page until refreshed; null where there is no shell or no such command. */
 export function deskVoiceStatus(): Promise<DictationStatus | null> {
-  if (!isTauri()) return Promise.resolve(null)
+  if (!shellWindow()) return Promise.resolve(null)
   asked ??= shell.dictationStatus().then((s) => (s && typeof s.supported === 'boolean' ? s : null), () => null)
   return asked
 }
@@ -50,6 +58,7 @@ export function deskVoiceAvailable(): Promise<boolean> {
 export function refreshDeskVoice(): void {
   asked = null
   for (const f of listeners) f()
+  window.dispatchEvent(new Event(CHANGED_EVENT))
 }
 
 /** For tests: forget the answer. */
@@ -80,7 +89,8 @@ export function useDeskVoiceStatus(on = true): DictationStatus | null {
     const ask = () => { void deskVoiceStatus().then((v) => { if (live) setS(v) }) }
     ask()
     listeners.add(ask)
-    return () => { live = false; listeners.delete(ask) }
+    const offAround = onAround(CHANGED_EVENT, () => { asked = null; ask() }, true)
+    return () => { live = false; listeners.delete(ask); offAround() }
   }, [on])
   return on ? s : null
 }
@@ -96,14 +106,30 @@ function isEvent(d: unknown): d is DictationEvent {
   return typeof e.id === 'number' && (e.kind === 'asking' || e.kind === 'listening' || e.kind === 'partial' || e.kind === 'final' || e.kind === 'end')
 }
 
+/**
+ * Listens on the window the shell speaks to: this one, or the app's around
+ * this frame (`onlyAround`: nothing unless this is a frame). A frame that is
+ * taken away runs no cleanup of its own, so it lets go when it is hidden.
+ */
+function onAround(name: string, h: (ev: Event) => void, onlyAround = false): () => void {
+  const w = shellWindow() ?? window
+  if (onlyAround && w === window) return () => {}
+  const off = () => {
+    w.removeEventListener(name, h)
+    window.removeEventListener('pagehide', off)
+  }
+  w.addEventListener(name, h)
+  if (w !== window) window.addEventListener('pagehide', off)
+  return off
+}
+
 /** Calls `fn` with each dictation event; returns the unsubscribe. */
 export function onDictation(fn: (e: DictationEvent) => void): () => void {
   const h = (ev: Event) => {
     const d = (ev as CustomEvent).detail
     if (isEvent(d)) fn(d)
   }
-  window.addEventListener(DICTATION_EVENT, h)
-  return () => window.removeEventListener(DICTATION_EVENT, h)
+  return onAround(DICTATION_EVENT, h)
 }
 
 export const deskVoice = {

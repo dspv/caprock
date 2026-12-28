@@ -14,6 +14,7 @@
  * instead. A browser tab never shows it.
  */
 import { useEffect, useReducer, useRef, useState } from 'react'
+import { shellWindow } from '@/lib/appmode'
 import { deskVoice, micShown, onDictation, refreshDeskVoice, useDeskVoiceStatus, voiceEngine, type VoiceEngine } from '@/lib/deskvoice'
 import { releaseStops, VOICE_IDLE, voiceActive, voiceErrorOpensSettings, voiceFieldText, voiceMessage, voiceReducer, type VoiceState } from '@/lib/dictation'
 import { COMMON_SPEECH_LANGS, baseLang, langChip, langName, myLangs, nextSpeechLang, setSpeechLang, speechLang } from '@/lib/speechlang'
@@ -303,7 +304,11 @@ export function DeskVoiceLine({ v, className = '' }: { v: DeskVoice; className?:
           {' '}
           <button type="button" data-testid="desk-voice-settings"
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => { v.dismiss(); location.hash = VOICE_SETTINGS_HASH }}
+            onClick={() => {
+              v.dismiss()
+              // This computer's Settings, also from a frame of another's session.
+              ;(shellWindow() ?? window).location.hash = VOICE_SETTINGS_HASH
+            }}
             className="font-medium text-accent underline-offset-2 hover:underline">
             Open Settings
           </button>

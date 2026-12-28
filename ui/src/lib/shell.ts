@@ -101,6 +101,11 @@ function shellInvoke<T>(cmd: string, args?: Args, w: Window = window): Promise<T
   return internals.invoke<T>(cmd, args ?? {})
 }
 
+/** `shellInvoke` for what a frame of the app may ask for too — another computer's session — through the window around it. */
+function fromFrame<T>(cmd: string, args?: Args): Promise<T> {
+  return shellInvoke<T>(cmd, args, shellWindow() ?? window)
+}
+
 export const shell = {
   setTray: (view: TrayView) => shellInvoke<void>('set_tray', { view }),
   setBadge: (count: number) => shellInvoke<void>('set_badge', { count }),
@@ -129,7 +134,7 @@ export const shell = {
   /** What the app's own first-launch welcome answered, once; null when it was not shown in this run. */
   welcome: () => shellInvoke<{ updates: boolean; link: boolean } | null>('app_welcome'),
   /** Open an http, https or mailto link in the default browser or mail app; rejects on any other scheme. From a frame of the app too (another computer's session), through the window around it. */
-  openExternal: (url: string) => shellInvoke<void>('open_external', { url }, shellWindow() ?? window),
+  openExternal: (url: string) => fromFrame<void>('open_external', { url }),
   /** The system's folder chooser (New project): the folder picked, or null when cancelled. Opens at `start` when it is a folder. */
   pickFolder: (start?: string) => shellInvoke<string | null>('pick_folder', { start: start ?? null }),
   /** A PNG onto the system clipboard, through the shell rather than the webview (app/src-tauri/src/capture.rs). */
@@ -151,11 +156,11 @@ export const shell = {
   /** One line in the app's own log on this machine (`app.log` in the data directory), never sent anywhere: why the window had to recover. */
   appLog: (message: string) => shellInvoke<void>('app_log', { message }),
   /** Whether the chat's voice input works here, and who listens: Apple on a Mac from the app bundle (ADR-102), whisper.cpp on Windows and Linux once the voice model is in (ADR-104); app/src-tauri/src/dictate.rs. */
-  dictationStatus: () => shellInvoke<DictationStatus>('dictation_status'),
+  dictationStatus: () => fromFrame<DictationStatus>('dictation_status'),
   /** Listen for `lang` (BCP-47), on this computer only; its words come as `caprock:dictation` events with the id returned. */
-  dictationStart: (lang: string) => shellInvoke<number>('dictation_start', { lang }),
+  dictationStart: (lang: string) => fromFrame<number>('dictation_start', { lang }),
   /** Stop listening: the final words follow; with `cancel`, only the end. */
-  dictationStop: (id: number, cancel = false) => shellInvoke<void>('dictation_stop', { id, cancel }),
+  dictationStop: (id: number, cancel = false) => fromFrame<void>('dictation_stop', { id, cancel }),
   /** Settings → Look & input → Voice input on Windows and Linux (ADR-104, app/src-tauri/src/voicemodel.rs): the voice model's state. */
   voiceModelStatus: () => shellInvoke<VoiceModelStatus>('voice_model_status'),
   /** Downloads `model` from huggingface.co, SHA-256 checked; returns at once and the status follows it. Only on the user's click (rule 4). */
