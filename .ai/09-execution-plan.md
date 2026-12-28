@@ -347,8 +347,9 @@ owned by the file linked, which is the home for the details.
   - no purchase, price or buy link anywhere in the app;
   - `m.caprock.dev` on an iPhone offers **Get the app** and keeps working;
   - the owner has submitted 1.0 in App Store Connect.
-- **Teams tier.** Specified in [17-teams.md](17-teams.md), not built, gated on
-  demand from the `/teams` form. **DoD:** a second mode (or a second binary)
+- **Teams tier.** Shipped: [17-teams.md](17-teams.md) and
+  [ADR-120](08-decisions.md), which changed some of what follows. The **DoD** as
+  first written: a second mode (or a second binary)
   receives aggregate reports from more than one machine — session identity,
   totals, activity phrase, and never prompts, replies or tool output — stores
   them, and serves the existing dashboard with a person column; enrolment is a

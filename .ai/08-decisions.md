@@ -332,7 +332,7 @@ A security audit found five defects sharing one root cause: **Caprock treated fi
 
 ## ADR-021 — The team tier is self-hosted, and the free product is not carved up
 
-**Decided 2026-08-25. Specified, not built.**
+**Decided 2026-08-25. Built since:** the laptop's side is ADR-120, the server a separate, closed product.
 
 A team version aggregates what the single-machine product already computes:
 cost per person and per repository across every machine, one live screen, loop
@@ -360,8 +360,7 @@ request that is cheaper to add once asked for than to guess at now — and
 killing a colleague's session from a dashboard is the kind of feature that gets
 a tool banned rather than adopted.
 
-Full shape and the open questions are in [17-teams.md](17-teams.md). Whether to
-build it at all is still gated on demand.
+Full shape and the questions open then are in [17-teams.md](17-teams.md).
 
 ## ADR-022 — The licence key is an offline string with an expiry, and nothing more
 

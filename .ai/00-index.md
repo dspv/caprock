@@ -20,7 +20,7 @@ Caprock is a local, open-source **mission control for Claude Code**: a single st
 | [13-testing.md](13-testing.md)                     | Coverage per package, what it does not mean, known gaps              | Writing tests, judging risk                            |
 | [14-build-status.md](14-build-status.md)           | What is built, what is not, next action, log                         | Checking progress                                      |
 | [16-opencode.md](16-opencode.md)                   | OpenCode support: what it gives us, decisions, traps, plan           | Adding or changing OpenCode support                    |
-| [17-teams.md](17-teams.md)                         | The team tier: shape, boundary, open questions (not built)           | Working on anything paid                               |
+| [17-teams.md](17-teams.md)                         | The team tier's design record: shape, boundary (shipped)             | Working on anything paid                               |
 | [18-postmortem.md](18-postmortem.md)               | The ~0% compression finding that closed the prior direction          | Before reopening token optimisation (FB-031)           |
 | [19-codex.md](19-codex.md)                         | Codex support: what it gives us, what it cannot price, plan          | Adding or changing Codex support                       |
 | [20-deepseek.md](20-deepseek.md)                   | DeepSeek Harness support: what it gives us, what is not built        | Adding or changing DeepSeek Harness support            |
