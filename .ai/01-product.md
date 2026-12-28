@@ -6,11 +6,7 @@ What Caprock is, who it is for, what it promises, and what it deliberately is no
 
 ## One-liner
 
-What Caprock is today, for which agents and for whom, is the [README](../README.md)'s to say; this is the line the product started from in August 2026.
-
-A local, open-source **mission control for Claude Code**: spawn and orchestrate multiple real `claude` sessions, watch them work through a live, *useful* dashboard (activity, plan progress, diffs, token burn, cost), intervene with one click, and accumulate statistics across every session you ever run.
-
-Utility first. The fun layer (avatars, office floor) is a skin added later on top of the same event stream.
+A free, open-source desktop app that runs **Claude Code, Codex, OpenCode, Gemini CLI, Cursor** and other coding agents side by side in one window: it shows which agent is waiting for you, keeps and searches past sessions, and shows what each project and pull request cost, estimated at API list prices. For a company, [Caprock for Teams](17-teams.md) adds that up across every developer on a server the team runs.
 
 ## The core loop
 
@@ -134,9 +130,7 @@ Full definitions of done per phase: [09-execution-plan.md](09-execution-plan.md)
 
 ## Free tier / limits
 
-Free OSS through Phases 0–1. The open-core decision is taken in principle —
-self-hosted team tier, free product never carved up ([ADR-021](08-decisions.md),
-[17-teams.md](17-teams.md)) — and the team tier has shipped since ([ADR-120](08-decisions.md)). **Solo/local mode stays free permanently** ([ADR-005](08-decisions.md#adr-005--monetization-free-oss-through-phases-01-open-core-deferred-solo-mode-free-forever)). There is no cap to enforce: nothing phones home, nothing is metered.
+Caprock is free and open source for one person, all of it, permanently ([ADR-005](08-decisions.md#adr-005--monetization-free-oss-through-phases-01-open-core-deferred-solo-mode-free-forever)). Companies pay for [Caprock for Teams](17-teams.md), a self-hosted server that adds up what every developer's agents cost, by repository, pull request and release; no free feature is moved into it ([ADR-021](08-decisions.md)). There is no cap to enforce: nothing phones home, nothing is metered.
 
 ## Trust contract
 
@@ -174,7 +168,7 @@ Promises enforced by code, each with the test that proves it:
 - Driving non-Claude agents (start, steer, stop, the task runner) — DeepSeek Harness is observed only; Codex, OpenCode, Gemini and Hermes Agent can be started in a terminal tab and observed, and the task runner is Claude Code's alone.
 - Cloud anything, permanently: a hosted tier would mean shipping prompts,
   replies and tool output off the machine, which is the one thing this product
-  exists not to do. Team features are no longer out of scope: Caprock for Teams
-  has shipped, self-hosted only ([17-teams.md](17-teams.md)).
+  exists not to do. [Caprock for Teams](17-teams.md) runs on the team's own
+  server for the same reason.
 - Semantic memory index — plain markdown memory per agent is enough.
 - Phase 0 non-goals specifically: spawning agents, typing into sessions, tasks/kanban, mailboxes, approvals, avatars.
