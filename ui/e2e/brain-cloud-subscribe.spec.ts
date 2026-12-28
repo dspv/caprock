@@ -59,3 +59,44 @@ test('Subscribe opens the payment link, waits, and turns 2nd Brain Cloud on', as
   await expect(block.locator('[data-brain-cloud-receipt]')).toBeVisible()
   await expect(offer).toHaveCount(0)
 })
+
+// The stand is shared and the test above may have paid on it, so this one
+// answers for the subscription itself.
+test('a Subscribe link from caprock.dev opens the dialog on its period and starts nothing', async ({ app, page }) => {
+  let active = false
+  const asked: string[] = []
+  page.on('request', (r) => { if (r.url().includes('/brain/backup/subscribe')) asked.push(r.url()) })
+  await page.route('**/v1/brain/backup', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const r = await route.fetch()
+    const cloud = active
+      ? { active: true, status: 'active', period: 'year', renews_at: 1827532800, on_sale: true, has_token: true }
+      : { active: false, on_sale: true, has_token: false }
+    await route.fulfill({ response: r, json: { ...(await r.json()), cloud } })
+  })
+  await app.open()
+  const origin = new URL(page.url()).origin
+  const dialog = page.getByRole('dialog', { name: '2nd Brain Cloud' })
+  // A fresh load each time, as a link opened in a new tab is.
+  const follow = async (query: string, tail: string) => {
+    // The tab forgets it was the app's window; about:blank has no storage.
+    await page.evaluate(() => sessionStorage.clear())
+    await page.goto('about:blank')
+    await page.goto(`${origin}/${query}#/settings/brain/${tail}`)
+  }
+  // No query is the plain dashboard a browser shows, ?app=1 the app's window.
+  for (const [query, tail, label] of [['', 'subscribe-month', 'Subscribe · $4 a month'], ['?app=1', 'subscribe-year', 'Subscribe · $36 a year']] as const) {
+    await follow(query, tail)
+    await expect(dialog.getByRole('button', { name: label })).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('tablist', { name: 'Terminals' })).toHaveCount(query ? 1 : 0)
+    await expect.poll(() => new URL(page.url()).hash).toBe('#/settings/brain')
+    await dialog.getByRole('button', { name: 'Close' }).last().click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('[data-brain-cloud-offer]')).toBeInViewport()
+  }
+  active = true
+  await follow('?app=1', 'subscribe-year')
+  await expect(page.locator('[data-brain-cloud-line]')).toBeInViewport({ timeout: 20_000 })
+  await expect(dialog).toHaveCount(0)
+  expect(asked).toEqual([])
+})

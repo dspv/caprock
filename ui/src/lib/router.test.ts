@@ -70,6 +70,12 @@ describe('the settings route', () => {
     }
     expect(parseHash('#/settings')).toEqual({ name: 'settings' })
     expect(parseHash('#/settings/printer')).toEqual({ name: 'settings' })
+    for (const subscribe of ['year', 'month'] as const) {
+      expect(href({ name: 'settings', section: 'brain', subscribe })).toBe(`#/settings/brain/subscribe-${subscribe}`)
+      expect(parseHash(`#/settings/brain/subscribe-${subscribe}`)).toEqual({ name: 'settings', section: 'brain', subscribe })
+    }
+    // Any other tail lands on the section, as every version since the section does.
+    expect(parseHash('#/settings/brain/subscribe-week')).toEqual({ name: 'settings', section: 'brain' })
   })
 })
 
