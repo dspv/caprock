@@ -8,7 +8,7 @@ readme = "PYPI.md"
 requires-python = ">=3.8"
 license = "Apache-2.0"
 authors = [{name = "Cybrix LLC"}]
-keywords = ["claude-code", "codex", "opencode", "gemini-cli", "cursor", "coding-agents", "ai-agents", "claude-code-usage", "token-usage", "cost-tracking", "usage-tracker", "git-worktree", "mcp", "dashboard", "cli"]
+keywords = ["claude-code", "codex", "opencode", "gemini-cli", "cursor", "coding-agents", "ai-agents", "claude-code-usage", "claude-code-sessions", "claude-code-gui", "kanban", "token-usage", "cost-tracking", "usage-tracker", "git-worktree", "mcp", "dashboard", "cli"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Environment :: Console",
