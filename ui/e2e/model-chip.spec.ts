@@ -3,6 +3,9 @@
  * every panel width, a pick is sent for this session, and the chip names what
  * the daemon answered. The daemon's half, Claude Code's own /model menu, is
  * internal/agents/modelswitch_test.go; here its answer is stubbed.
+ *
+ * The same menu stands in the chat's field and in the composer under a
+ * terminal (owner, 2026-12-28), opening upwards.
  */
 import { expect, test } from './fixtures'
 
@@ -54,3 +57,40 @@ test('the model chip switches a running session’s model and effort', async ({ 
   await expect(actions.getByRole('button', { name: 'Close the tab' })).toBeVisible()
   if (process.env.SHOT) { await actions.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${process.env.SHOT}/2.png` }) }
 })
+
+for (const where of ['chat', 'composer'] as const) {
+  test(`the ${where}'s field has the model menu, and keeps what is typed`, async ({ app, page }) => {
+    const asked: unknown[] = []
+    await page.route(/\/v1\/agents\/[^/]+\/model$/, async (r) => {
+      asked.push(r.request().postDataJSON())
+      await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ session_id: 'x', model: 'Opus 5.6', effort: 'low' }) })
+    })
+    await page.route(/\/v1\/sessions(\?.*)?$/, async (r) => {
+      const res = await r.fetch()
+      const body = await res.json() as { sessions?: Record<string, unknown>[] } | Record<string, unknown>[]
+      for (const s of Array.isArray(body) ? body : body.sessions ?? []) Object.assign(s, { model: 'claude-opus-5-6', model_display: 'Opus 5.6', effort: 'high' })
+      await r.fulfill({ response: res, json: body })
+    })
+    if (where === 'composer') await page.addInitScript(() => { localStorage.setItem('caprock.app.composer', '1') })
+    else await page.addInitScript((id) => { localStorage.setItem('caprock.app.session-view', JSON.stringify({ [id]: 'chat' })) }, app.session('alpha').id)
+    await app.open()
+    if (where === 'chat') await app.row('e2e alpha').first().click()
+    else await app.openSession('alpha')
+    const field = where === 'chat' ? page.getByPlaceholder('Message…') : page.locator('[data-composer]').getByRole('textbox', { name: /^Message / })
+    await field.fill('Fix the login bug')
+    const chip = page.locator('button[data-field-model]')
+    await expect(chip).toContainText('Opus 5.6 · high')
+    await chip.click()
+    const menu = page.getByRole('menu', { name: 'Model and effort' })
+    const [m, c, view] = [(await menu.boundingBox())!, (await chip.boundingBox())!, page.viewportSize()!]
+    expect(m.y).toBeGreaterThanOrEqual(0)
+    expect(m.y + m.height).toBeLessThanOrEqual(c.y)
+    expect(m.x + m.width).toBeLessThanOrEqual(view.width)
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/${where}.png` })
+    await menu.getByRole('menuitemradio', { name: 'low effort' }).click()
+    await expect(menu).toBeHidden()
+    await expect(chip).toContainText('Opus 5.6 · low')
+    expect(asked).toEqual([{ effort: 'low' }])
+    await expect(field).toHaveValue('Fix the login bug')
+  })
+}

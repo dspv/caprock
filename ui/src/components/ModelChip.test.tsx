@@ -85,6 +85,27 @@ describe('the model chip', () => {
     }
   })
 
+  it('in the message field opens upwards, and is absent where nothing can be changed', () => {
+    const at = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 600, bottom: 644, left: 300, right: 420, width: 120, height: 44, x: 300, y: 600, toJSON: () => ({}) })
+    try {
+      render(<ModelChip field s={session()} className="" />)
+      // The words being typed keep the keyboard.
+      expect(fireEvent.mouseDown(chip())).toBe(false)
+      fireEvent.click(chip())
+      const menu = screen.getByRole('menu', { name: 'Model and effort' })
+      expect(menu.style.bottom).toBe(`${window.innerHeight - 596}px`)
+      expect(menu.style.top).toBe('')
+      expect(menu.style.maxHeight).toBe('580px')
+      cleanup()
+      for (const s of [session({ owned: false }), session({ status: 'ended' }), session({ agent: 'codex', model: 'gpt-6.2' }), session({ model: '', model_display: '' })]) {
+        expect(render(<ModelChip field s={s} className="" />).container).toBeEmptyDOMElement()
+        cleanup()
+      }
+    } finally {
+      at.mockRestore()
+    }
+  })
+
   it('is words alone where the model cannot be changed from here', () => {
     for (const s of [
       session({ owned: false }), session({ detached: true }), session({ status: 'ended' }),

@@ -100,6 +100,7 @@
  *   Downloads, iCloud Drive, cloud storage or a drive gets a strip naming
  *   the System Settings entry to switch on, *Open Settings*, ×.
  */
+import type { ModelRow } from '@/lib/sessionModel'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Terminal as Xterm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -264,6 +265,8 @@ export interface PaneComposer {
   agent?: string
   /** A permission prompt is open in the terminal. */
   asking: boolean
+  /** What the session runs on, changed from the composer. */
+  model?: ModelRow
 }
 
 export interface PaneStatus {
@@ -1297,6 +1300,7 @@ export function TerminalPane({
         sessionId={sessionId}
         agent={composer.agent}
         asking={composer.asking}
+        model={composer.model}
         onFiles={(files) => { void filesRef.current?.(files) }}
         onBack={() => api.current?.focus()}
       />

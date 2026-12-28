@@ -3,14 +3,19 @@
  * session Caprock started, the menu that changes both while it runs
  * (ADR-135): Claude Code's own /model, for this session only.
  *
+ * The same menu stands in the message field (`field`: the chat's, and the
+ * composer's under a terminal), where other tools have it and a user looked
+ * for it (owner, 2026-12-28). There it opens upwards, and is absent where
+ * nothing can be changed: the panel names the model.
+ *
  * A pick acts at once. What Claude Code warns of is said in the menu before
  * the pick: the next reply on another model re-reads the whole conversation.
  */
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError, errText, type SessionSummary } from '@/lib/api'
+import { api, ApiError, errText } from '@/lib/api'
 import { MODELS, modelFamily } from '@/lib/claudeModels'
 import { EFFORT_SHORT, EFFORT_WORDS } from '@/lib/effort'
-import { CLAUDE_EFFORTS, modelSwitchable, notePick, useShownModel } from '@/lib/sessionModel'
+import { CLAUDE_EFFORTS, modelSwitchable, notePick, useShownModel, type ModelRow } from '@/lib/sessionModel'
 import { machinePageId } from '@/lib/machinepage'
 import { useCanControl } from '@/lib/useCanControl'
 
@@ -28,7 +33,7 @@ function switchRefusal(e: unknown): string {
   return errText(e)
 }
 
-export function ModelChip({ s, className }: { s: SessionSummary; className: string }) {
+export function ModelChip({ s, className, field = false }: { s: ModelRow; className: string; field?: boolean }) {
   const canControl = useCanControl()
   const { model, effort } = useShownModel(s)
   const [open, setOpen] = useState(false)
@@ -36,7 +41,7 @@ export function ModelChip({ s, className }: { s: SessionSummary; className: stri
   const [note, setNote] = useState('')
   const ref = useRef<HTMLSpanElement>(null)
   // Fixed under the chip, as the permission-mode menu is: the panel scrolls.
-  const [at, setAt] = useState({ top: 0, left: 0 })
+  const [at, setAt] = useState<{ left: number; top?: number; bottom?: number; maxHeight: string }>({ left: 0, maxHeight: '' })
   useEffect(() => {
     if (!open) return
     const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
@@ -49,11 +54,13 @@ export function ModelChip({ s, className }: { s: SessionSummary; className: stri
     }
   }, [open])
 
+  if (field && !modelSwitchable(s, canControl)) return null
   if (!model) {
+    if (field) return null
     return effort ? <span data-hero-effort className={className} aria-label={`${effort} reasoning effort`}>{effort} effort</span> : null
   }
   const words = (
-    <span className="font-semibold text-fg">{model}{effort ? <span data-hero-effort className="font-normal text-fg-muted" aria-label={`${effort} reasoning effort`}> · {effort}</span> : null}</span>
+    <span className={field ? 'truncate font-medium text-fg' : 'font-semibold text-fg'}>{model}{effort ? <span data-hero-effort={field ? undefined : true} className="font-normal text-fg-muted" aria-label={`${effort} reasoning effort`}> · {effort}</span> : null}</span>
   )
   if (!modelSwitchable(s, canControl)) return <span data-hero-model className={className}>{words}</span>
 
@@ -74,13 +81,18 @@ export function ModelChip({ s, className }: { s: SessionSummary; className: stri
   }
 
   return (
-    <span ref={ref} className="inline-flex">
-      <button type="button" data-hero-model aria-haspopup="menu" aria-expanded={open} disabled={busy && !open}
+    <span ref={ref} className="inline-flex min-w-0">
+      <button type="button" {...(field ? { 'data-field-model': true } : { 'data-hero-model': true })} aria-haspopup="menu" aria-expanded={open} disabled={busy && !open}
         aria-label={`Model: ${model}${effort ? `, ${effort} effort` : ''}. Change it`}
+        // In the field, the words being typed keep the keyboard.
+        onMouseDown={field ? (e) => e.preventDefault() : undefined}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect()
           const width = Math.min(MENU_W, window.innerWidth - 32)
-          setAt({ top: r.bottom + 4, left: Math.max(16, Math.min(r.left, window.innerWidth - width - 16)) })
+          const left = Math.max(16, Math.min(r.left, window.innerWidth - width - 16))
+          setAt(field
+            ? { left, bottom: window.innerHeight - r.top + 4, maxHeight: `${Math.max(160, Math.round(r.top) - 20)}px` }
+            : { left, top: r.bottom + 4, maxHeight: `max(160px, calc(100vh - ${Math.round(r.bottom + 4)}px - 16px))` })
           setOpen((o) => !o)
           setNote('')
         }}
@@ -90,7 +102,7 @@ export function ModelChip({ s, className }: { s: SessionSummary; className: stri
       </button>
       {open && (
         <span role="menu" aria-label="Model and effort" aria-busy={busy}
-          style={{ top: at.top, left: at.left, maxHeight: `max(160px, calc(100vh - ${Math.round(at.top)}px - 16px))` }}
+          style={at}
           className="fixed z-50 grid w-[min(264px,calc(100vw-32px))] content-start gap-0.5 overflow-y-auto whitespace-normal rounded-[10px] border border-border-strong bg-panel p-2 text-[13px] shadow-lg">
           {MODELS.map(([id, label]) => {
             const family = modelFamily(id)

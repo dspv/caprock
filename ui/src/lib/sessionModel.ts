@@ -14,6 +14,9 @@ export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
 type Row = Pick<SessionSummary, 'session_id' | 'model' | 'model_display' | 'effort'>
 
+/** What the chip needs of a session: a terminal's pane passes these alone, so it is not drawn again with every row. */
+export type ModelRow = Row & Pick<SessionSummary, 'status' | 'owned' | 'detached'> & { agent?: string }
+
 interface Picked { model: string; effort?: string; before: string }
 
 let picks: ReadonlyMap<string, Picked> = new Map()
@@ -42,6 +45,6 @@ export function useShownModel(s: Row): { model: string; effort?: string } {
  * Caprock started and holds (rule 7), on a Claude model — DeepSeek and Kimi
  * run Claude Code on models its menu does not name.
  */
-export function modelSwitchable(s: Pick<SessionSummary, 'agent' | 'status' | 'owned' | 'detached' | 'model'>, canControl: boolean): boolean {
+export function modelSwitchable(s: Omit<ModelRow, keyof Row> & Pick<Row, 'model'>, canControl: boolean): boolean {
   return canControl && (s.agent ?? 'claude') === 'claude' && s.status !== 'ended' && !!s.owned && !s.detached && modelFamily(s.model) !== ''
 }

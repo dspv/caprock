@@ -1958,6 +1958,8 @@ and `ui/src/lib/composer.ts`.
   rule 7, it never types into a session from another terminal. App
   workspace only (`TerminalPane`); the phone and the dashboard's terminal
   are unchanged.
+- **Model and effort** (2026-12-28): the panel's menu (`ModelChip`, `field`)
+  stands beside the mic, for a session whose model can be changed.
 - **Sending** is the chat's queue path, `POST /v1/agents/{id}/queue`
   (ADR-053): typed in at once at the prompt, otherwise held and typed when
   the turn ends. The daemon types each line break as ESC CR and Enter after

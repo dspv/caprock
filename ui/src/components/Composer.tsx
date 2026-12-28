@@ -24,6 +24,8 @@
  * - **Voice** (the Mac app only, ADR-102): a microphone beside the box —
  *   hold to talk, or click to start and again to stop; the words land in the
  *   box, not sent, recognised on this Mac (components/DeskVoice.tsx).
+ * - **Model and effort**: the panel's menu, opening upwards
+ *   (components/ModelChip.tsx).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, errText } from '@/lib/api'
@@ -33,6 +35,8 @@ import { keys } from '@/lib/appkeys'
 import { historyStep, loadHistory, pushHistory, setComposerEnabled } from '@/lib/composer'
 import { ChatPickerList, useChatPicker } from './ChatPicker'
 import { MoreIcon } from './AppIcons'
+import { ModelChip } from './ModelChip'
+import type { ModelRow } from '@/lib/sessionModel'
 import { DeskMic, DeskVoiceLine, useDeskVoice } from './DeskVoice'
 
 /** Six lines of 20px, the padding and the border: past this the box scrolls. */
@@ -55,9 +59,11 @@ export function composerAgentName(agent?: string): string {
   }
 }
 
-export function Composer({ sessionId, agent, asking, onFiles, onBack }: {
+export function Composer({ sessionId, agent, asking, model, onFiles, onBack }: {
   sessionId: string
   agent?: string
+  /** The session's model and effort, changed from here (components/ModelChip). */
+  model?: ModelRow
   /** A permission prompt is open in the terminal (the live permissions set). */
   asking: boolean
   /** Pasted files: the terminal's own paste path (xtermInput sendFiles). */
@@ -264,6 +270,7 @@ export function Composer({ sessionId, agent, asking, onFiles, onBack }: {
             {status.text}
           </span>
         )}
+        {model && <ModelChip field s={model} className="mb-[5px] flex h-[24px] min-w-0 max-w-[11rem] items-center gap-1 whitespace-nowrap rounded-[6px] px-1.5 text-[12px] text-fg-muted" />}
         <DeskMic v={voice} compact />
         {saved.length > 0 && (
           <button type="button" aria-haspopup="menu" aria-expanded={menu === 'saved'} title={menu === 'saved' ? undefined : 'Saved prompts: put one in the box'}
