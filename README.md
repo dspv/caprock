@@ -210,7 +210,8 @@ It adds up Claude Code, Codex, OpenCode and the other agents Caprock reads, on e
 company pays: API keys, seats, Bedrock or Vertex. Prompts and code stay on the laptops.
 Costs are estimates at API list prices, not a bill. The server is a commercial product, not open source; the app that
 reads the sessions is Apache-2.0.
-[What the team sees, and what leaves a developer's computer](docs/teams.md)
+[What the team sees, and what leaves a developer's computer](docs/teams.md) ·
+[Questions before you install it](docs/teams-questions.md)
 
 If you have a question about your team's agents, write to me, Caprock's developer, at
 [hi@caprock.dev](mailto:hi@caprock.dev?subject=Caprock%20readme%20question)

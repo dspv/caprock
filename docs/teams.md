@@ -76,4 +76,6 @@ gave.
 - **You need agents in a vendor's cloud or in CI.** Caprock reads the sessions on computers it is installed on.
 - **You work alone.** The free app shows the same costs for [your own pull requests](cost-per-pull-request.md).
 
-Questions: [hi@caprock.dev](mailto:hi@caprock.dev?subject=Caprock%20Teams%20question), subject `Caprock Teams question`.
+[Questions people ask before they install it](teams-questions.md): alerts, sign-in, backups, seats, Kubernetes and more.
+
+Your own question: [hi@caprock.dev](mailto:hi@caprock.dev?subject=Caprock%20Teams%20question), subject `Caprock Teams question`.
