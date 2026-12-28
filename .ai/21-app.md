@@ -1724,8 +1724,10 @@ app had no reload command.
 - **Teams by hand.** Help → *Caprock for Teams…* in the macOS menu, first in
   Help, opens `https://caprock.dev/teams/?ref=help-menu` in the default
   browser through `shell::open_link`. Always there, never shown by itself, no
-  key. Windows and Linux have no such menu; the app's own Teams lines are the
-  rule-driven ones (loop hypothesis H418).
+  key. Windows and Linux have no such menu: their tray menu has the same item,
+  just above *Check for Updates…*, opening `https://caprock.dev/teams/?ref=tray-menu`
+  (`tray.rs`, built off macOS only; loop hypothesis H420). The app's own Teams
+  lines are the rule-driven ones (loop hypothesis H418).
 
 ## A blank window recovers by itself
 

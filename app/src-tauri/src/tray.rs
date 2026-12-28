@@ -20,6 +20,13 @@ pub(crate) const ID: &str = "caprock";
 const SHOW: &str = "show";
 const QUIT: &str = "quit";
 const CHECK_UPDATES: &str = "check-updates";
+#[cfg(not(target_os = "macos"))]
+const TEAMS: &str = "teams";
+/// Tray menu -> Caprock for Teams… (Windows and Linux, where there is no
+/// Help menu): the Teams page in the default browser. The tag says the
+/// visitor came from this item.
+#[cfg(not(target_os = "macos"))]
+const TEAMS_URL: &str = "https://caprock.dev/teams/?ref=tray-menu";
 const OPEN: &str = "open:";
 const DONE_MENU: &str = "done-menu";
 const MAX_LINES: usize = 8;
@@ -210,6 +217,8 @@ fn entries(view: &View) -> Vec<Option<(String, String, bool)>> {
     }
     out.push(None);
     out.push(Some((SHOW.into(), "Show Caprock".into(), true)));
+    #[cfg(not(target_os = "macos"))]
+    out.push(Some((TEAMS.into(), "Caprock for Teams…".into(), true)));
     out.push(Some((
         CHECK_UPDATES.into(),
         "Check for Updates…".into(),
@@ -252,6 +261,12 @@ fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
         SHOW => hotkey::show(app),
         QUIT => app.exit(0),
         CHECK_UPDATES => crate::updater::check_from_menu(app),
+        #[cfg(not(target_os = "macos"))]
+        TEAMS => {
+            if let Ok(url) = TEAMS_URL.parse() {
+                crate::shell::open_link(app, &url);
+            }
+        }
         _ => {
             if let Some(session) = id.strip_prefix(OPEN) {
                 open_session(app, session);
@@ -317,6 +332,26 @@ mod tests {
         assert_eq!(e[2].1, "Needs you (2)");
         assert_eq!((e[3].0.as_str(), e[3].2), ("open:s0", true));
         assert_eq!(e.last().unwrap().0, QUIT);
+    }
+
+    #[test]
+    fn teams_item_is_above_updates_off_macos_only() {
+        let e: Vec<_> = entries(&View::default()).into_iter().flatten().collect();
+        let teams = e.iter().position(|x| x.1 == "Caprock for Teams…");
+        if cfg!(target_os = "macos") {
+            assert!(teams.is_none(), "macOS has it in the Help menu");
+        } else {
+            let i = teams.expect("the Teams item");
+            assert!(e[i].2);
+            assert_eq!(e[i + 1].0, CHECK_UPDATES, "just above Check for Updates…");
+        }
+    }
+
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn teams_item_opens_the_tagged_page() {
+        assert_eq!(TEAMS_URL, "https://caprock.dev/teams/?ref=tray-menu");
+        assert!(TEAMS_URL.parse::<tauri::Url>().is_ok());
     }
 
     #[test]
