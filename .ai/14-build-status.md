@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-29 — 0.250.15: a link to 2nd Brain Cloud's Subscribe dialog, and the terminal's own symbols
+
+The Subscribe buttons on caprock.dev led to Settings, two presses short of paying: `#/settings/brain/subscribe-year` and `subscribe-month` open the dialog on that period, and nothing is sent until *Subscribe* is pressed (#1622). The bundled fonts moved to their next major release, whose files are cut differently, so the terminal now loads every part up front, arrows, boxes and key symbols included (#1617); old and new were compared on a test page, not in a terminal on Windows or Linux. Also: pages on reviewing agents' changes, the board, and Caprock Teams (#1616, #1618, #1619, #1621), and the npm, PyPI and VS Code pages (#1620).
+
 ### 2026-12-28 — 0.250.14: a Codex session's model and effort, and a number on every tab
 
 The same Windows user asked where a Codex session's effort is: it is now picked beside the message field, as Claude Code's is, for that session only (#1610, [ADR-135](08-decisions.md) amended). Codex has no command for it, so Caprock walks its `/model` menu; tried against a real Codex on a Mac with a stand-in for its API, not by hand on Windows. The owner could not reach his tenth session: tabs past nine have numbers typed as two digits, and the letters on ⇧⌘Space, which showed nothing on his Mac, are gone (#1612). Also: quiet links to the Teams page in the tray, the Help menu, Computers and the report (#1609), and *Send to my lead* in the Teams window (#1539).
