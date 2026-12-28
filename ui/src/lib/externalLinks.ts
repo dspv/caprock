@@ -4,8 +4,12 @@
  * `target="_blank"`, but a Windows user's *download it* in the update banner
  * opened nothing (2026-10-11), so the page no longer leaves it to the
  * webview: any such click goes through the shell's own opener.
+ *
+ * Another computer's session is a frame of the app with a document of its own,
+ * so it installs this too (screens/MachinePage): a Windows user could open no
+ * link in such a session (2026-12-28).
  */
-import { isTauri } from './appmode'
+import { shellWindow } from './appmode'
 import { openExternal } from './nudges'
 
 /** Whether a link leaves the dashboard: a new window, or another origin. */
@@ -20,7 +24,7 @@ export function isExternalLink(a: HTMLAnchorElement, origin = location.origin): 
 
 /** Installs the handler once; returns how to remove it. Outside the app it does nothing. */
 export function installExternalLinks(): () => void {
-  if (!isTauri()) return () => {}
+  if (!shellWindow()) return () => {}
   const onClick = (e: MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0) return
     const a = (e.target as Element | null)?.closest?.('a')
@@ -40,7 +44,7 @@ export function installExternalLinks(): () => void {
  * draws the ↗ mark: an `<a target="_blank">` by itself, a button that calls
  * openExternal through `data-ext` (design/tokens.css, "Leaves the dashboard").
  */
-export function opensElsewhere(app: boolean = isTauri()): string {
+export function opensElsewhere(app: boolean = shellWindow() !== null): string {
   return app ? 'Opens in your browser' : 'Opens in a new tab'
 }
 
