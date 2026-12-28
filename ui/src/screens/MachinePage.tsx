@@ -28,11 +28,14 @@ import { useRoute } from '@/lib/router'
 import { machinePageId, machineTabOf } from '@/lib/machinepage'
 import { MachineTab } from '@/components/MachineTab'
 import { SessionScreen } from './Session'
+import { installExternalLinks } from '@/lib/externalLinks'
 import { TerminalView } from '@/components/Terminal'
 import { useApi } from '@/lib/useApi'
 import { projectsApi } from '@/lib/projects'
 
 export default function MachinePage() {
+  // This frame's own document: the window around it does not see its clicks.
+  useEffect(() => installExternalLinks(), [])
   // A tab of the app's workspace (components/MachineTab.tsx): the local
   // tab's own pane, chat and cockpit, not the Session view below.
   const tab = machineTabOf()

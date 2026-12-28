@@ -553,8 +553,12 @@ path here. A folder keeps its structure; links inside it are left out.
 - **What travels:** the files you dropped, through the same end-to-end
   encrypted link the session's terminal uses, to your own computer and
   nowhere else.
-- **Paste and Attach** (⌘V, the chat's paperclip) still take one file of up
-  to 10 MB, kept in Caprock's own folder on that computer.
+- **In the chat**, drag them onto the conversation or use **Attach**, which
+  takes any file there, archives included: one of a kind Caprock keeps, up to
+  10 MB, is saved in Caprock's own folder on that computer; anything else goes
+  into `dropped/` as above.
+- **Paste** (⌘V) takes one file of up to 10 MB, kept in Caprock's own folder
+  on that computer.
 
 ### Continue a session on another computer
 

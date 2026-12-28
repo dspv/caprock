@@ -124,6 +124,17 @@ export default function NativeRoot() {
     return () => { live = false; stop?.() }
   }, [phase])
 
+  // Apple's rating sheet, now and then, right after an answer (native/rating).
+  useEffect(() => {
+    if (phase !== 'remote') return
+    let stop: (() => void) | undefined
+    let live = true
+    void import('./rating').then(({ askForRating }) => {
+      if (live) stop = askForRating()
+    })
+    return () => { live = false; stop?.() }
+  }, [phase])
+
   // The app's Settings, laid over the page.
   useEffect(() => {
     const onHash = () => setSettings(window.location.hash === SETTINGS_HASH)

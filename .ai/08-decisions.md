@@ -332,7 +332,7 @@ A security audit found five defects sharing one root cause: **Caprock treated fi
 
 ## ADR-021 — The team tier is self-hosted, and the free product is not carved up
 
-**Decided 2026-08-25. Built since:** the laptop's side is ADR-120, the server a separate, closed product.
+**Decided 2026-08-25.** What the product is: [17-teams.md](17-teams.md); the laptop's half: ADR-120.
 
 A team version aggregates what the single-machine product already computes:
 cost per person and per repository across every machine, one live screen, loop
@@ -345,9 +345,9 @@ tool output to us, and no engineering leader signs that off for a cost
 dashboard. The privacy promise is the product, not a feature of it.
 
 **The free product stays whole.** Everything Apache-2.0 today remains so and
-unchanged. What is paid is the cross-machine aggregation, which does not exist
-and cannot be had by running the free binary harder — so nothing is removed
-from anyone to manufacture a reason to pay.
+unchanged. What is paid is the cross-machine aggregation, which cannot be had
+by running the free binary harder — so nothing is removed from anyone to
+manufacture a reason to pay.
 
 **The reporter cannot leak prose.** It sends session identity, totals and the
 activity phrase. Prompts, replies and tool output are absent from the payload
@@ -359,8 +359,6 @@ stops someone else's session, a cross-machine task runner. Each is a real
 request that is cheaper to add once asked for than to guess at now — and
 killing a colleague's session from a dashboard is the kind of feature that gets
 a tool banned rather than adopted.
-
-Full shape and the questions open then are in [17-teams.md](17-teams.md).
 
 ## ADR-022 — The licence key is an offline string with an expiry, and nothing more
 
@@ -12185,8 +12183,8 @@ records the half that lives here: what the laptop runs, sends and shows.
   was given is kept on the laptop (`team-rules-given.json`, newest 500).
   Never passed on by ADR-118's sync or backed up by 2nd Brain Cloud
   (ADR-119); Receive off removes them, and leave deletes both files.
-  Approved team memories, and a memory going up on the user's click after
-  the screen shows its text, are not built yet.
+  Team memories are outside contract 1.x so far: `memories` and `proposals`
+  are reserved in `hello`.
 
 **Rule 4.** A new outbound destination the user turns on. The sentence, as
 in CLAUDE.md rule 4, its copy in [00-index.md](00-index.md), SECURITY.md and

@@ -13,6 +13,8 @@ import { currentChannel, currentMachine, forgetMachine, machines } from '@/remot
 import { keepPairing, lockWanted, setLockWanted, wipePairing } from './keychain'
 import { lockKind, unlock, type LockKind } from './lock'
 import { DEMO_MACHINE_NAME } from './demo/index'
+import { extTitle } from '@/lib/externalLinks'
+import { RATE_URL } from './rating'
 import { reloadAt } from '@/lib/reloadat'
 import { clearLearned, learnedCount } from '@/lib/dictationLearn'
 
@@ -160,6 +162,19 @@ function Main({ demo, onClose, onVoice }: { demo: boolean; onClose: () => void; 
         </li>
       </ul>
       {note && <p className="px-1 text-[13px] text-danger">{note}</p>}
+
+      {!demo && (
+        <ul className={`${group} mt-3.5`}>
+          <li>
+            <a href={RATE_URL} target="_blank" rel="noreferrer" title={extTitle(RATE_URL)} className={`${row} w-full`}>
+              <span className="min-w-0 flex-1">
+                Rate Caprock
+                <span className="mt-px block text-[12.5px] leading-tight text-fg-faint">Opens the App Store</span>
+              </span>
+            </a>
+          </li>
+        </ul>
+      )}
 
       {!demo && machine && (
         <>

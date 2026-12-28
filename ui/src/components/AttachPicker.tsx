@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ATTACH_ACCEPT, FILES_ACCEPT, PHOTOS_ACCEPT } from '@/lib/attach'
+import { machinePageId } from '@/lib/machinepage'
 import { touchScreen } from '@/lib/phone'
 
 /**
@@ -21,7 +22,9 @@ import { touchScreen } from '@/lib/phone'
  * own item, not emphasised but set apart, maybe with a divider").
  *
  * With a mouse the button opens the one picker that takes everything the
- * daemon keeps (ATTACH_ACCEPT): a desktop file dialog already shows both.
+ * daemon keeps (ATTACH_ACCEPT): a desktop file dialog already shows both. In
+ * another computer's session it takes any file: what the daemon there does not
+ * keep goes into the session's folder (ChatView attachPhotos).
  */
 export function AttachPicker({ onFiles, disabled, className, label = 'Attach a photo or file', title, testId, up = false, children }: {
   onFiles: (files: File[]) => void
@@ -138,7 +141,7 @@ export function useAttachInputs(onFiles: (files: File[]) => void, testId: string
         <input
           ref={files}
           type="file"
-          accept={touch ? FILES_ACCEPT : ATTACH_ACCEPT}
+          accept={touch ? FILES_ACCEPT : machinePageId() ? undefined : ATTACH_ACCEPT}
           multiple
           hidden
           aria-hidden="true"

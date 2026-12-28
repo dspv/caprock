@@ -347,17 +347,9 @@ owned by the file linked, which is the home for the details.
   - no purchase, price or buy link anywhere in the app;
   - `m.caprock.dev` on an iPhone offers **Get the app** and keeps working;
   - the owner has submitted 1.0 in App Store Connect.
-- **Teams tier.** Shipped: [17-teams.md](17-teams.md) and
-  [ADR-120](08-decisions.md), which changed some of what follows. The **DoD** as
-  first written: a second mode (or a second binary)
-  receives aggregate reports from more than one machine — session identity,
-  totals, activity phrase, and never prompts, replies or tool output — stores
-  them, and serves the existing dashboard with a person column; enrolment is a
-  team token; cost per person and per repository is visible across machines.
-  Out of scope for the first version, per 17-teams.md: SSO and roles, budget
-  enforcement, a team task runner.
-- **API-key hygiene (first premium candidate).** From
-  [17-teams.md](17-teams.md): which keys and profiles a session used (variable
+- **Caprock for Teams.** What it shows, how it works and what it does not do:
+  [17-teams.md](17-teams.md). The laptop's half: [ADR-120](08-decisions.md).
+- **API-key hygiene.** Which keys and profiles a session used (variable
   names, never values), and a warning when a key literal appears in command
   output. **DoD:** a session names the key variables it touched; a key value in
   tool output raises a warning; Caprock never stores a key value.

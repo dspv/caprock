@@ -7,13 +7,26 @@
  * the pick: the next reply on another model re-reads the whole conversation.
  */
 import { useEffect, useRef, useState } from 'react'
-import { api, errText, type SessionSummary } from '@/lib/api'
+import { api, ApiError, errText, type SessionSummary } from '@/lib/api'
 import { MODELS, modelFamily } from '@/lib/claudeModels'
 import { EFFORT_SHORT, EFFORT_WORDS } from '@/lib/effort'
 import { CLAUDE_EFFORTS, modelSwitchable, notePick, useShownModel } from '@/lib/sessionModel'
+import { machinePageId } from '@/lib/machinepage'
 import { useCanControl } from '@/lib/useCanControl'
 
 const MENU_W = 264
+
+/**
+ * Why a switch did not happen. Another computer whose Caprock is from before
+ * ADR-135 refuses the request as one of its own (403, or 404 from its router),
+ * in words about Settings and pairing that say nothing of the reason.
+ */
+function switchRefusal(e: unknown): string {
+  if (machinePageId() && e instanceof ApiError && (e.status === 404 || (e.status === 403 && /done on the machine/.test(errText(e))))) {
+    return 'That computer runs an older Caprock that cannot change this yet: update Caprock there.'
+  }
+  return errText(e)
+}
 
 export function ModelChip({ s, className }: { s: SessionSummary; className: string }) {
   const canControl = useCanControl()
@@ -54,7 +67,7 @@ export function ModelChip({ s, className }: { s: SessionSummary; className: stri
       notePick(s, await api.setSessionModel(s.session_id, p))
       setOpen(false)
     } catch (e) {
-      setNote(errText(e))
+      setNote(switchRefusal(e))
     } finally {
       setBusy(false)
     }

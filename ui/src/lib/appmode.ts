@@ -43,6 +43,22 @@ export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
 
+/**
+ * The window that holds the shell's bridge: this one, or the app's window
+ * around it when this page is a frame of it (another computer's session,
+ * lib/machinepage). Tauri means the bridge for the window alone, and only
+ * macOS holds to it: on Windows the frame gets a copy. So a frame always asks
+ * the window around it, the same way on every system.
+ * Null outside the app, and in a frame of somebody else's page.
+ */
+export function shellWindow(w: Window | undefined = typeof window === 'undefined' ? undefined : window): Window | null {
+  if (!w) return null
+  try {
+    if (w.parent !== w && w.parent.location.origin === w.location.origin && '__TAURI_INTERNALS__' in w.parent) return w.parent
+  } catch { /* another site's page around this one */ }
+  return '__TAURI_INTERNALS__' in w ? w : null
+}
+
 /** Whether a location asks for the app, read from its hash and query alone. */
 export function asksForApp(hash: string, search: string): boolean {
   if (hash === APP_ROUTE || hash.startsWith(`${APP_ROUTE}/`) || hash.startsWith(`${APP_ROUTE}?`)) return true

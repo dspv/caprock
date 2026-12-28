@@ -31,7 +31,7 @@
 import { useEffect, useId, useSyncExternalStore } from 'react'
 import { api, isPairedDevice, type Settings } from '@/lib/api'
 import { hydratePrompts, markAnswered, onAnswer, promptAt, syncPromptsWith, type PromptKind } from '@/lib/prompts'
-import { isTauri } from '@/lib/appmode'
+import { shellWindow } from '@/lib/appmode'
 import { shell } from '@/lib/shell'
 import { sellsHere } from '@/native/platform'
 
@@ -328,7 +328,7 @@ export const REPO_URL = 'https://github.com/dspv/caprock'
  */
 export function openExternal(url: string): void {
   const viaPage = () => { window.open(url, '_blank', 'noopener') }
-  if (isTauri()) {
+  if (shellWindow()) {
     shell.openExternal(url).catch(viaPage)
     return
   }

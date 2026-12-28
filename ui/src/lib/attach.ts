@@ -183,6 +183,16 @@ export function attachableName(name: string): boolean {
   return !!ext && PASTE_EXTS.includes(ext)
 }
 
+/**
+ * Whether a file for another computer's session goes whole into that
+ * session's folder (lib/remoteDrop, up to 1 GB, any type) rather than the way
+ * Attach saves one: a type the daemon does not keep (an archive), or one over
+ * its 10 MB. A photo never does: it is made small enough first.
+ */
+export function goesWhole(f: { name: string; type: string; size: number }): boolean {
+  return !isPhotoFile(f) && (!attachableName(f.name) || f.size > ATTACH_LIMIT_BYTES)
+}
+
 /** An image's type by its extension, as a picked File carries it. */
 function imageType(name: string): string {
   const ext = /\.([^./\\]+)$/.exec(name)?.[1]?.toLowerCase()
