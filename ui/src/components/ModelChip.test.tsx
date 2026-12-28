@@ -63,6 +63,28 @@ describe('the model chip', () => {
     expect(chip()).toHaveTextContent(`${OPUS.name} · high`)
   })
 
+  // 2026-12-28: a server on an older Caprock answered with words about pairing.
+  it('says to update Caprock there when another computer is too old to switch', async () => {
+    const refused = new ApiError(403, '403 Forbidden', { error: 'this is done on the machine Caprock runs on', detail: 'Settings, pairing' })
+    const pick = async () => {
+      h.set.mockRejectedValue(refused)
+      render(<ModelChip s={session()} className="" />)
+      fireEvent.click(chip())
+      fireEvent.click(screen.getByRole('menuitemradio', { name: 'max effort' }))
+      await waitFor(() => expect(screen.getByRole('status')).not.toHaveTextContent(/Switching|For this session/))
+      const said = screen.getByRole('status').textContent
+      cleanup()
+      return said
+    }
+    expect(await pick()).toContain('this is done on the machine Caprock runs on')
+    history.replaceState(null, '', `/?machine=${'m'.repeat(43)}`)
+    try {
+      expect(await pick()).toBe('That computer runs an older Caprock that cannot change this yet: update Caprock there.')
+    } finally {
+      history.replaceState(null, '', '/')
+    }
+  })
+
   it('is words alone where the model cannot be changed from here', () => {
     for (const s of [
       session({ owned: false }), session({ detached: true }), session({ status: 'ended' }),

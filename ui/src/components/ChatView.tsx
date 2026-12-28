@@ -23,7 +23,9 @@ import { mayHaveMessages, neighbourRows, useNeighbours, withNeighbourRows } from
 import { api, errText, type Event, type QueuedMessage, type QueueView } from '@/lib/api'
 import { questionsOf, tappableQuestion, type Tappable } from '@/lib/question'
 import { downscalePhoto } from '@/lib/downscale'
-import { attachRefusal, droppedItems, videoParts } from '@/lib/attach'
+import { attachRefusal, droppedItems, goesWhole, videoParts } from '@/lib/attach'
+import { dropPill, dropProgressText, sendPathsToMachine, sendTreeToMachine, treeOf, type DropProgress } from '@/lib/remoteDrop'
+import { machinePageId } from '@/lib/machinepage'
 import { VideoTile, videoTiles } from './VideoTile'
 import { shell } from '@/lib/shell'
 import { dialogOnScreen, DROP_PATHS_EVENT, DROP_ZONE_ATTR, dropZoneAt, type DroppedPaths } from '@/lib/xtermInput'
@@ -733,12 +735,34 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
   // daemon refused, whose reason shows under the field), and on Send it goes
   // in before the words as the desktop terminal pastes a dropped file, so
   // Claude Code shows `[Image #N]` or reads the file by its path (sendPaths).
+  //
+  // In another computer's session a file Attach would turn away — an archive,
+  // anything over 10 MB — goes into the session's folder there instead, as
+  // one dropped on its terminal does, and the chip is that file.
+  const sendWhole = useCallback(async (send: (progress: (p: DropProgress) => void) => Promise<string[]>): Promise<string[]> => {
+    const pill = dropPill(box.current ?? undefined)
+    try {
+      return await send((p) => pill.set(dropProgressText(p)))
+    } finally {
+      pill.done()
+    }
+  }, [])
   const attachPhotos = useCallback(async (files: File[]): Promise<string[]> => {
     // A new pick replaces the last one's refusal; this pick's own stays.
     setSendError('')
     const paths: string[] = []
     for (const f of files) {
       let sent: File = f
+      if (machinePageId() && goesWhole(f)) {
+        try {
+          const tree = await treeOf(null, [f])
+          paths.push(...await sendWhole((progress) => sendTreeToMachine(sessionId, tree, progress)))
+        } catch (e) {
+          paths.push('')
+          setSendError(`${f.name}: not added — ${errText(e)}`)
+        }
+        continue
+      }
       try {
         sent = await downscalePhoto(f)
         const { path } = await api.paste({ name: sent.name, type: sent.type, data: await base64Of(sent) })
@@ -750,7 +774,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
       }
     }
     return paths
-  }, [])
+  }, [sessionId, sendWhole])
   // In the input's own order, behind any keys already on their way.
   const sendPaths = useCallback((paths: readonly string[]): Promise<void> => {
     const sent = queue.current.then(() => api.agentPaths(sessionId, paths))
@@ -780,6 +804,15 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
       const paths = Array.isArray(d?.paths) ? d.paths.filter((p): p is string => typeof p === 'string' && p !== '') : []
       if (!d || paths.length === 0 || typeof d.x !== 'number' || typeof d.y !== 'number') return
       if (dialogOnScreen() || dropZoneAt({ x: d.x, y: d.y }) !== root.current) return
+      const there = machinePageId()
+      if (there) {
+        // Paths of this machine: that computer has no such files, so the
+        // bytes go there first, whatever they are (internal/api/dropsend.go).
+        void sendWhole((progress) => sendPathsToMachine(there, sessionId, paths, progress))
+          .then((got) => { setSendError(''); return attachIn.current?.(got) })
+          .catch((e: unknown) => setSendError(`Not added: ${errText(e)}`))
+        return
+      }
       void (async () => {
         const { items, refusal } = await droppedItems(paths, (p) => shell.readDroppedImage(p), (p) => shell.readDroppedFile(p))
         const done = attachIn.current?.(items)
@@ -790,7 +823,7 @@ export function ChatView({ sessionId, earlier = NONE, canType, ended = false, cl
     }
     window.addEventListener(DROP_PATHS_EVENT, on)
     return () => window.removeEventListener(DROP_PATHS_EVENT, on)
-  }, [canType])
+  }, [canType, sessionId, sendWhole])
   // A browser: an HTML5 drop with the files' bytes, attached as picked ones.
   const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files')
   const onDragOver = (e: React.DragEvent) => {

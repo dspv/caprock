@@ -35,7 +35,7 @@
  * has no chooser: the chord opens it as ⌘-click does.
  */
 import type { IBufferLine, IBufferRange, IDisposable, ILink, ILinkHandler, Terminal as Xterm } from '@xterm/xterm'
-import { isMacPlatform, isTauri } from './appmode'
+import { isMacPlatform, shellWindow } from './appmode'
 import { keys, LINK_CHOOSE_CLICK, LINK_OPEN_CLICK } from './appkeys'
 import { shell } from './shell'
 import { mdPathsIn } from './mdreader'
@@ -98,7 +98,7 @@ export function openLink(url: string): void {
   const safe = openableUrl(url)
   if (!safe) return
   const viaPage = () => { window.open(safe, '_blank', 'noopener') }
-  if (isTauri()) {
+  if (shellWindow()) {
     shell.openExternal(safe).catch(viaPage)
     return
   }

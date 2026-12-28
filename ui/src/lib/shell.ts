@@ -4,7 +4,7 @@
  * the shell, and the shell grants them to the daemon's page alone
  * (app/README.md § What a page may call).
  */
-import { isTauri } from './appmode'
+import { isTauri, shellWindow } from './appmode'
 import type { AppUpdateInfo } from './appupdate'
 import type { BrowserAct } from './browsertab'
 
@@ -95,9 +95,9 @@ export const CLOSE_TAB_EVENT = 'caprock:close-tab'
 /** A command's arguments, or for the screenshot commands the raw bytes of an image. */
 type Args = Record<string, unknown> | Uint8Array
 
-function shellInvoke<T>(cmd: string, args?: Args): Promise<T> {
-  const internals = (window as unknown as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__
-  if (!isTauri() || !internals) return Promise.reject(new Error('not in the desktop app'))
+function shellInvoke<T>(cmd: string, args?: Args, w: Window = window): Promise<T> {
+  const internals = (w as unknown as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__
+  if ((w === window && !isTauri()) || !internals) return Promise.reject(new Error('not in the desktop app'))
   return internals.invoke<T>(cmd, args ?? {})
 }
 
@@ -128,8 +128,8 @@ export const shell = {
   updateAsked: () => shellInvoke<void>('app_update_asked'),
   /** What the app's own first-launch welcome answered, once; null when it was not shown in this run. */
   welcome: () => shellInvoke<{ updates: boolean; link: boolean } | null>('app_welcome'),
-  /** Open an http, https or mailto link in the default browser or mail app; rejects on any other scheme. */
-  openExternal: (url: string) => shellInvoke<void>('open_external', { url }),
+  /** Open an http, https or mailto link in the default browser or mail app; rejects on any other scheme. From a frame of the app too (another computer's session), through the window around it. */
+  openExternal: (url: string) => shellInvoke<void>('open_external', { url }, shellWindow() ?? window),
   /** The system's folder chooser (New project): the folder picked, or null when cancelled. Opens at `start` when it is a folder. */
   pickFolder: (start?: string) => shellInvoke<string | null>('pick_folder', { start: start ?? null }),
   /** A PNG onto the system clipboard, through the shell rather than the webview (app/src-tauri/src/capture.rs). */

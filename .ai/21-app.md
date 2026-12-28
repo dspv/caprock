@@ -2429,8 +2429,13 @@ tells a page where a file lives.
   42%*, where *Copied* shows; a failure is a yellow `[caprock: not sent:
   …]` line in the terminal, as a refused paste's, and names the computer,
   and when one side's Caprock is too old for it, which one to update
-  (`lib/remoteDrop.ts`, `internal/api/dropsend.go`, `drop.go`). ⌘V and
-  Attach keep their 10 MB upload into that computer's paste folder. A
+  (`lib/remoteDrop.ts`, `internal/api/dropsend.go`, `drop.go`). ⌘V keeps its
+  10 MB upload into that computer's paste folder, and so does the chat's
+  Attach for a type the daemon keeps; an archive, or anything over 10 MB,
+  goes into `dropped/` the same way, and so does whatever is dropped on the
+  chat (`goesWhole`, `ChatView`; 2026-12-28). **A link in that frame** opens
+  through the window around it (`shellWindow`, `lib/appmode.ts`): the frame
+  is a document of its own, and a Windows user could open no link there. A
   session on this machine types the path as before. The window's drop
   listener is installed by the frame's host too, not only by a terminal
   here: with only a remote tab open, nothing listened. Verified by

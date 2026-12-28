@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Terminal as Xterm, type ILink, type ILinkProvider } from '@xterm/xterm'
 
 const h = vi.hoisted(() => ({ tauri: false, opened: [] as string[], reject: false }))
-vi.mock('./appmode', () => ({ isTauri: () => h.tauri, isMacPlatform: () => true }))
+vi.mock('./appmode', () => ({ isTauri: () => h.tauri, shellWindow: () => (h.tauri ? window : null), isMacPlatform: () => true }))
 vi.mock('./shell', () => ({
   shell: {
     openExternal: (url: string) => {

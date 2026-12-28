@@ -13,6 +13,7 @@ import type { Event } from '@/lib/api'
 import { live } from '@/lib/live'
 import { shell } from '@/lib/shell'
 import { DROP_PATHS_EVENT, DROP_ZONE_ATTR } from '@/lib/xtermInput'
+import * as remoteDrop from '@/lib/remoteDrop'
 import type { LinkPhase } from '@/lib/reconnect'
 import { ChatView, CHAT_GAP_PAGES, CHAT_HELD_MAX, CHAT_PAGE_EVENTS, CHAT_WINDOW, CLEARED_DIVIDER } from './ChatView'
 import { resetPickerCache } from './ChatPicker'
@@ -1324,6 +1325,44 @@ describe('ChatView: a file dropped on the chat', () => {
     fireEvent.change(screen.getByLabelText('Type to the session'), { target: { value: 'look' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(store.inputs).toEqual(['"/data/paste/plan.md" ', '\x1b[200~ "/data/paste/IMG_0001.png"\x1b[201~', 'look', '\r']), { timeout: 1000 })
+  })
+
+  // 2026-12-28: a session on a server took no archive, and nothing over 10 MB.
+  describe('in another computer\'s session', () => {
+    const MACHINE = 'm'.repeat(43)
+    beforeEach(() => history.replaceState(null, '', `/?machine=${MACHINE}`))
+    afterEach(() => { history.replaceState(null, '', '/'); vi.restoreAllMocks() })
+
+    it('Attach takes an archive: it goes into the session\'s folder there, other files as before', async () => {
+      const sent = vi.spyOn(remoteDrop, 'sendTreeToMachine').mockResolvedValue(['/srv/app/dropped/site.zip'])
+      render(<ChatView sessionId="s" canType />)
+      const picker = screen.getByTestId('photo-picker')
+      expect(picker).not.toHaveAttribute('accept')
+      fireEvent.change(picker, { target: { files: [new File(['# plan'], 'plan.md'), new File(['zip'], 'site.zip')] } })
+      expect(await screen.findByRole('button', { name: 'Remove site.zip' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Remove plan.md' })).toBeInTheDocument()
+      expect(sent).toHaveBeenCalledTimes(1)
+      expect(sent.mock.calls[0]![0]).toBe('s')
+      expect(sent.mock.calls[0]![1].files.map((f) => f.file.name)).toEqual(['site.zip'])
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+      await waitFor(() => expect(store.inputs).toEqual(['"/data/paste/plan.md" ', '"/srv/app/dropped/site.zip" ', '\r']), { timeout: 1000 })
+    })
+
+    it('says why one did not arrive', async () => {
+      vi.spyOn(remoteDrop, 'sendTreeToMachine').mockRejectedValue(new Error('1.4 GB: a drop takes at most 1 GB'))
+      render(<ChatView sessionId="s" canType />)
+      fireEvent.change(screen.getByTestId('photo-picker'), { target: { files: [new File(['zip'], 'site.zip')] } })
+      expect((await screen.findByRole('alert')).textContent).toBe('site.zip: not added — 1.4 GB: a drop takes at most 1 GB')
+    })
+
+    it('in the app, dropped paths are this machine\'s: the files go there and their paths there attach', async () => {
+      const sent = vi.spyOn(remoteDrop, 'sendPathsToMachine').mockResolvedValue(['/srv/app/dropped/site.zip', '/srv/app/dropped/plan.md'])
+      render(<ChatView sessionId="s" canType />)
+      dropPaths(['/Users/u/site.zip', '/Users/u/plan.md'], 50, 10)
+      expect(await screen.findByRole('button', { name: 'Remove site.zip' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Remove plan.md' })).toBeInTheDocument()
+      expect(sent.mock.calls[0]!.slice(0, 3)).toEqual([MACHINE, 's', ['/Users/u/site.zip', '/Users/u/plan.md']])
+    })
   })
 
   it('in a browser, a refused file gets the line Attach gives it', async () => {
