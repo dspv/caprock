@@ -81,7 +81,7 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ### 2026-12-28 — 0.250.11: where a team's server is, in two quiet places
 
-`caprock --help` and the Claude Desktop extension's description each end with one line about the shared Teams server, tagged so the site can tell which brought a reader (#1594). Also a test that failed only in the first minutes of a day and stopped the 0.250.10 build once at 00:00 UTC; that build was started again from the same tag.
+The introduction in `caprock --help` and the Claude Desktop extension's description each end with one line about the shared Teams server, tagged so the site can tell which brought a reader (#1594). Also a test that failed only in the first minutes of a day and stopped the 0.250.10 build once at 00:00 UTC; that build was started again from the same tag.
 
 ### 2026-12-28 — 0.250.10: "is out" waits for every build
 

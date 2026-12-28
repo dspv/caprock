@@ -16,7 +16,8 @@ cut; `scripts/changelog.py preview` prints that section now. The format is in
 
 ### Added
 
-- **cli:** `caprock --help` ends with one line pointing to the shared Teams server, free for up to 5 developers.
+- **cli:** the introduction in `caprock --help` ends with one line pointing to the
+  shared Teams server, free for up to 5 developers.
 - **mcpb:** the Claude Desktop extension's description ends with one line pointing to the shared Teams server.
 
 ## [0.250.10] - 2026-12-28
