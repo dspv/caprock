@@ -22,7 +22,7 @@
     "@fontsource-variable/hanken-grotesk": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@noble/ciphers": "2.5.0",
-    "@noble/curves": "2.5.1",
+    "@noble/curves": "2.5.2",
     "@noble/hashes": "2.5.1",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-search": "0.16.0",
@@ -41,11 +41,11 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "jsdom": "31.2.0",
     "tailwindcss": "^4.3.0",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
