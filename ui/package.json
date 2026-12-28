@@ -19,7 +19,7 @@
     "@capacitor/core": "8.6.3",
     "@capacitor/keyboard": "8.0.6",
     "@capgo/capacitor-speech-recognition": "8.6.0",
-    "@fontsource-variable/hanken-grotesk": "^5.3.1",
+    "@fontsource-variable/hanken-grotesk": "^6.0.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@noble/ciphers": "2.5.0",
     "@noble/curves": "2.5.2",
