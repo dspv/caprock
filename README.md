@@ -66,6 +66,9 @@ Open Caprock. Your past sessions are already there.
 Each agent gets its own terminal tab. Split the screen, or give each agent its own git worktree.
 Sessions you start in your own terminal show up too. [How to run several agents in parallel](docs/run-agents-in-parallel.md)
 
+The **Work** screen lists each branch with the agents on it, as rows or as a kanban board.
+[See which agent works on which branch](docs/agents-board.md)
+
 Have a work and a personal account? Use both, and pick one for each new session.
 
 <picture>
@@ -131,7 +134,9 @@ you choose. Linked computers share one 2nd Brain. You can bring your [Obsidian n
 ## Follow every pull request
 
 See its checks and what the agents spent on it. If a check fails, press **Fix CI with agent**.
-You can also commit and push without leaving the app.
+You can also read the diff, send notes on its lines to the agent, and commit and push without leaving the app.
+[Review what an agent changed](docs/review-agent-changes.md)
+
 [What each pull request cost](docs/cost-per-pull-request.md)
 
 <picture>
