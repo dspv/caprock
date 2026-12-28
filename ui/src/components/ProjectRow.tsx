@@ -84,7 +84,8 @@ import { MoveMenuItem } from './MoveSheet'
 import { sessionAbout } from '@/lib/sidebar'
 import { MenuBox, MenuItem, type MenuAt } from './RowMenu'
 import { StopConfirm, stopLabel, type StopWhat } from './StopConfirm'
-import { heldClass, keys, tabKey } from '@/lib/appkeys'
+import { heldClass, jumpTabKey, keys, tabKey } from '@/lib/appkeys'
+import { useJumpCode } from '@/lib/tabjump'
 import { isMacPlatform } from '@/lib/appmode'
 import { moveKey, orderRows, tabRowKey } from '@/lib/rowOrder'
 import { STALLED_TIP, stalledWord, useStalledAge } from '@/lib/stalled'
@@ -910,6 +911,9 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
   const stall = useStalledAge(isFile ? undefined : label?.inside ?? (label?.isShell ? undefined : label?.session), asks || label?.dot === 'waiting')
   const closeTip = closeTitle(isFile, !!label?.isShell, !!label?.chat, !!label?.session?.owned && label.session.status !== 'ended')
   const n = onClose ? 1 : 0
+  // ⌘1–9 do not reach it: its jump letter stands where the digit would (owner, 2026-12-28).
+  const jumpCode = useJumpCode(tab.id)
+  const keyChip = digit ? tabKey(digit) : jumpCode ? jumpTabKey(jumpCode) : ''
   // Its subscription's stripe: an agent's session, or the agent inside a shell (lib/subcolor.ts).
   const subOf = isFile || label?.machine !== undefined ? undefined : label?.inside ?? (label?.isShell ? undefined : label?.session)
   const colors = useSubColorContext()
@@ -965,7 +969,7 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
           {!isFile && <QueuedMark sessionId={label?.session?.session_id} />}
           {stall !== null ? <StalledWord age={stall} /> : phase && <PhaseChip phase={phase} asks={asks} />}
           {stall === null && phase === 'needs-you' && asks && <span className="sr-only">, it asks permission</span>}
-          {digit && <kbd data-row-key-digit aria-hidden className={`app-kbd-key shrink-0${heldClass()} ${onClose && !active ? 'group-hover/row:hidden group-focus-within/row:hidden' : ''}`}>{tabKey(digit)}</kbd>}
+          {keyChip && <kbd {...(digit ? { 'data-row-key-digit': '' } : { 'data-row-key-jump': jumpCode })} aria-hidden className={`app-kbd-key shrink-0${heldClass()} ${onClose && !active ? 'group-hover/row:hidden group-focus-within/row:hidden' : ''}`}>{keyChip}</kbd>}
         </button>
         <SubStripe sub={sub} />
         <JumpBadge tabId={tab.id} row />
@@ -1005,7 +1009,7 @@ function TabRow({ tab, label, repo, active, waiting, asks, onOpen, onClose, onMe
         {!isFile && <QueuedMark sessionId={label?.session?.session_id} />}
         {stall !== null ? <StalledWord age={stall} /> : word && <StateWord dot={word} asks={asks} />}
         {/* Every tab's key, the one in front included (owner, 2026-10-14), as the footer's readable chip. */}
-        {digit && <kbd data-row-key-digit aria-hidden className={`app-kbd-key shrink-0${heldClass()} ${onClose && !active ? 'group-hover/row:hidden group-focus-within/row:hidden' : ''}`}>{tabKey(digit)}</kbd>}
+        {keyChip && <kbd {...(digit ? { 'data-row-key-digit': '' } : { 'data-row-key-jump': jumpCode })} aria-hidden className={`app-kbd-key shrink-0${heldClass()} ${onClose && !active ? 'group-hover/row:hidden group-focus-within/row:hidden' : ''}`}>{keyChip}</kbd>}
       </button>
       <SubStripe sub={sub} />
       <JumpBadge tabId={tab.id} row />

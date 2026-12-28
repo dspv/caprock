@@ -152,6 +152,19 @@ function subscribe(l: () => void): () => void {
   return () => listeners.delete(l)
 }
 
+let known: ReadonlyMap<string, string> = new Map()
+
+/** Each open tab's hint, letters shown or not: a row ⌘1–9 do not reach names its own. */
+export function publishJumpCodes(codes: ReadonlyMap<string, string>): void {
+  known = codes
+  for (const l of listeners) l()
+}
+
+/** A tab's hint at any time; '' when it has none. */
+export function useJumpCode(tabId: string): string {
+  return useSyncExternalStore(subscribe, () => known.get(tabId) ?? '', () => '')
+}
+
 /** Whether the letters are shown. */
 export function useJumpOn(): boolean {
   return useSyncExternalStore(subscribe, () => mode.on, () => false)

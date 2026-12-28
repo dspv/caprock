@@ -58,6 +58,13 @@ for (const { platform, chord, j } of PLATFORMS) {
         await expect(app.tabs.getByRole('tab', { name: new RegExp(`^${n}`), selected: true })).toBeVisible()
       }
       await expect(app.tabs.getByRole('tab')).toHaveCount(12)
+      // The three rows with no digit name their letter, and nothing else does.
+      const jumpKeys = app.sidebar.locator('[data-open-section] [data-row-key-jump]')
+      await expect(jumpKeys).toHaveCount(3)
+      await expect(app.sidebar.locator('[data-open-section] [data-row-key-digit]')).toHaveCount(9)
+      const letter = (await jumpKeys.first().getAttribute('data-row-key-jump'))!
+      await expect(jumpKeys.first()).toHaveText(`${platform === 'MacIntel' ? '⇧⌘␣' : 'Ctrl+Shift+Space'} ${letter.toUpperCase()}`)
+      if (process.env.SHOT && platform === 'MacIntel') await app.sidebar.screenshot({ path: `${process.env.SHOT}/jumpkeys.png` })
 
       // The letters: none at rest; the chord shows one on every tab and row.
       const stripLetters = app.tabs.locator('[data-jump-letter]')

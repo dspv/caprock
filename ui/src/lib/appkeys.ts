@@ -621,6 +621,12 @@ export function tabKey(digit: number, isMac = isMacPlatform()): string {
   return stripKey(String(digit), isMac)
 }
 
+/** The keys to a tab ⌘1–9 do not reach, as its row shows them: the jump
+ *  chord, then its letter (lib/tabjump.ts). ⇧⌘␣ S on a Mac. */
+export function jumpTabKey(code: string, isMac = isMacPlatform()): string {
+  return `${isMac ? '⇧⌘␣' : keys(JUMP_KEY, false)} ${code.toUpperCase()}`
+}
+
 /**
  * A ⌘ chord drawn on the strip (⌘0, ⌘,, ⌘3): ⌘ and the key on a Mac; off
  * macOS the chord as `keys()` writes it, Ctrl+Shift+0. It was `Ctrl⇧0`, and

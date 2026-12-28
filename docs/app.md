@@ -602,7 +602,8 @@ others. Installing it: [install-app.md](install-app.md).
   row in the sidebar. Past nine tabs, ⇧⌘Space (Ctrl+Shift+Space on
   Windows and Linux) shows a letter on every tab and its sidebar row; type
   it and that tab comes to the front, Esc puts them away. A tab keeps its
-  letter until you close it, the home row first. "+N ▾" at the strip's end
+  letter until you close it, the home row first, and a sidebar row ⌘1–9 do
+  not reach shows its own keys: *⇧⌘␣ S* is ⇧⌘Space, then S. "+N ▾" at the strip's end
   lists the tabs ⌘1–9 do not reach or the strip cuts off, what waits on
   you first, and "N waiting · ⌘J" beside it jumps to the next one waiting. A tab reads its session's name (double-click to
   rename it) and, after it, its project's dot and short name. ⌥⌘↓ / ⌥⌘↑ go to the next / previous session of

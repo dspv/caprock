@@ -20,7 +20,7 @@ import { pageTitle } from '@/lib/pagetitle'
 import { TabPageBar } from '@/components/WhereAmI'
 import { SETTINGS_FIND_EVENT } from '@/lib/settingsSearch'
 import { DASHBOARD_KEY, FILES_KEY, FIND_EVENT, INPUT_HIGHLIGHT_KEY, PIPELINE_KEY, REOPEN_TAB_KEY, THEME_KEY, THEME_MENU_EVENT, WORK_KEY, JARVIS_KEY, JUMP_KEY, isArrowCommand, keyChipMode, keys, matchAppShortcut, tabDigit, type AppCommand } from '@/lib/appkeys'
-import { assignJumpCodes, jumpMode, jumpStep, loadJumpCodes, narrowJump, saveJumpCodes, startJump, stopJump, useJumpOn } from '@/lib/tabjump'
+import { assignJumpCodes, jumpMode, jumpStep, loadJumpCodes, narrowJump, publishJumpCodes, saveJumpCodes, startJump, stopJump, useJumpOn } from '@/lib/tabjump'
 import { loadRowOrders, ROW_ORDER_EVENT, tabRowKey } from '@/lib/rowOrder'
 import { href, parseHash, type SettingsSection } from '@/lib/router'
 import { goHomeTop, isHomeHash } from '@/lib/screenPlace'
@@ -885,6 +885,7 @@ export function AppShell() {
   }, [ws.tabs])
   useEffect(() => saveJumpCodes(jumpRecord), [jumpRecord])
   const jumpCodes = useMemo(() => new Map(Object.entries(jumpRecord)), [jumpRecord])
+  useEffect(() => publishJumpCodes(jumpCodes), [jumpCodes])
   // The letters go on a click anywhere or when the window loses the focus.
   const jumpOn = useJumpOn()
   useEffect(() => {
