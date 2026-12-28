@@ -117,6 +117,9 @@ func TestRunnerOS(t *testing.T) {
 			t.Errorf("%v: %q, want %q", labels, got, want)
 		}
 	}
+	if got := runnerOS([]string{"xcode-27"}); got != "macos" { // GitHub's own name for a macOS image by its Xcode
+		t.Errorf("xcode-27: %q", got)
+	}
 }
 
 // A failed job's log is found through GitHub's redirect, downloaded without

@@ -23,6 +23,10 @@
 # Windows or Linux job without a runner is not excused (CLAUDE.md rule 2).
 # Both keep the run red.
 #
+# GitHub's macOS images are asked for as `macos-…`, and as `xcode-…` by the iOS
+# workflows: v0.250.12's iPhone build sat 27 minutes in the queue on 2026-12-28
+# and was not started again, because only the first was known here.
+#
 # One job is a consequence, not a failure of its own: `app-latest` of a release
 # whose macOS app build got no runner. It fails because the .dmg is missing.
 # release.yml means to skip it then, but its condition reads the build's
@@ -51,7 +55,7 @@ rows=$(jq -r -s '
   | [ .name,
       (.conclusion // "none"),
       ((.steps // []) | length),
-      (if any((.labels // [])[]; startswith("macos-")) then "macOS" else "not macOS" end),
+      (if any((.labels // [])[]; test("^(macos|xcode)-")) then "macOS" else "not macOS" end),
       ((try ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)) catch 0) // 0)
     ]
   | @tsv' "$jobs_file") || {
