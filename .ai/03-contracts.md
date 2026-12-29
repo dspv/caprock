@@ -3645,6 +3645,8 @@ terminal, for as long as the stranger ran.
 
 `GET /v1/status`'s `ingest` also says where the tailer looks and what it followed: `root` (the folder it walks, `~/.claude/projects`) and `followed` (how many transcripts it read because a hook named them although the walk had not found them; `ingest.Tailer.Follow`). A machine whose sessions show hooks and no transcript is asked these two first: `followed` above zero there means Claude Code writes where `root` does not reach (issue #1085).
 
+`GET /v1/status` carries `reading_history: true` while any agent's first read of this computer has not ended (Claude Code, Codex, OpenCode, Cursor, Hermes, DeepSeek, a subscription's), and omits it after. `ingest.backfill_done` speaks of Claude Code's transcripts alone, so on a computer with Codex only it is true at once. A read counts from before the port answers. `caprock team join` waits on both before it shows what would be sent.
+
 `GET /v1/status` carries `ingest_error` — the terminal error that stopped transcript ingest, when one happened — and omits it while ingest is running. The tailer runs in a goroutine whose failure used to be logged and swallowed, so a fatal ingest error (a read-only `~/.claude` reproduces it) left the daemon reporting healthy, `caprock status` printing `backfill done`, and the dashboard showing its "No sessions yet — start `claude` in any terminal" empty state forever, while nothing was being captured at all. `caprock status` and the Now and Status screens all report it.
 While the events stored before migration 0073 move into place it also
 carries `events_move: {moved, total}`, and after an upgrade that went on

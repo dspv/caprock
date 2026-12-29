@@ -2007,6 +2007,9 @@ export interface Status {
   executable?: string
   pricing: { version: string; source: string; fetched_at: string; user_override: boolean; models: number }
   ingest?: { files_known: number; lines_parsed: number; lines_malformed: number; lines_skipped: number; events_stored: number; events_deduped: number; backfill_done: boolean }
+  /** True while any agent's first read of this computer has not ended;
+   *  `ingest.backfill_done` speaks of Claude Code's alone. */
+  reading_history?: boolean
   hooks?: HooksStatus
   /** The terminal error that stopped transcript ingest, when one happened.
    *  While this is set nothing new is being captured, however healthy the rest

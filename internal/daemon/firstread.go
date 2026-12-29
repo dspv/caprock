@@ -60,6 +60,22 @@ func (d *Daemon) beginFirstRead(ctx context.Context) (done func()) {
 	return sync.OnceFunc(func() { d.endFirstRead(ctx) })
 }
 
+// going is whether a first read has begun and not ended.
+func (r *firstReads) going() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.pending > 0
+}
+
+// afterMoveRead is afterMove for what starts an importer. The read counts as
+// begun at once, so nothing takes this computer's sessions for read while the
+// importer is still to start; f calls begun when its own first read has begun
+// or there is nothing to read.
+func (d *Daemon) afterMoveRead(ctx context.Context, f func(begun func())) {
+	begun := d.beginFirstRead(ctx)
+	d.afterMove(ctx, func() { f(begun) })
+}
+
 func (d *Daemon) endFirstRead(ctx context.Context) {
 	r := &d.reads
 	d.dropAnswers(ctx, func(at, v int64) bool { return v != at })
