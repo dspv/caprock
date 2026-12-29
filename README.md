@@ -126,7 +126,7 @@ The other session gets it after you approve, on the computer or on your phone.
 New Claude Code sessions start with the ones for that repository. Codex and other agents can search them.
 
 You can add notes by hand. Or say yes once, and your own `claude` reads finished sessions, up to a daily limit
-you choose. Linked computers share one 2nd Brain. You can bring your [Obsidian notes](docs/obsidian.md) too.
+you choose. The linked computers you tick share one 2nd Brain. You can bring your [Obsidian notes](docs/obsidian.md) too.
 [More about 2nd Brain](docs/app.md#2nd-brain)
 
 <a id="every-pull-request-from-agent-to-release"></a>
