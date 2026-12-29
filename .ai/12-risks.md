@@ -491,7 +491,9 @@ Anything the spec did not answer. Do not resolve these by inventing an answer. "
   clean 16 kHz audio) on CI runners, 2026-11-23; a laptop microphone, an
   accent and a noisy room will miss more, and none of that is measured. Nor
   is the time *Finishing…* takes with the app's own pause cuts and one
-  thread per physical core (the runners ran 4 threads on 2 cores). Decided
+  thread per physical core (the runners ran 4 threads on 2 cores). On
+  2026-12-29 the same kind of phrases with pink noise added cost Accurate a
+  quarter of its Russian words, one synthetic voice throughout. Decided
   by: five to ten phrases dictated into the app on a real Windows and a
   real Linux machine, scored with the research's script, and the notes in
   Settings corrected to what they show.

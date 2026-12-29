@@ -459,7 +459,7 @@ jobs:
         with:
           key: patched-${{ hashFiles('app/patched/**') }}
           workspaces: app/src-tauri -> target
-          shared-key: app-${{ matrix.os }}
+          shared-key: app-o2-${{ matrix.os }}
           save-if: false
       # With the updater key the NSIS installer and the AppImage get a .sig
       # beside them: they are the update bundles themselves (F20, ADR-042).

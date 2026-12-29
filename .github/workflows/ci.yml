@@ -816,7 +816,9 @@ jobs:
         with:
           key: patched-${{ hashFiles('app/patched/**') }}
           workspaces: app/src-tauri -> target
-          shared-key: app-${{ matrix.os }}
+          # -o2: the caches before it hold a Windows whisper.cpp built without
+          # optimisation (Makefile), which cargo would not rebuild.
+          shared-key: app-o2-${{ matrix.os }}
           save-if: ${{ github.event_name == 'push' }}
       - name: fmt, clippy, test
         run: make app-test
@@ -1054,7 +1056,7 @@ jobs:
         with:
           key: patched-${{ hashFiles('app/patched/**') }}
           workspaces: app/src-tauri -> target
-          shared-key: app-${{ matrix.os }}
+          shared-key: app-o2-${{ matrix.os }}
           lookup-only: true
           save-if: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -1110,7 +1112,7 @@ jobs:
         with:
           key: patched-${{ hashFiles('app/patched/**') }}
           workspaces: app/src-tauri -> target
-          shared-key: app-${{ matrix.os }}
+          shared-key: app-o2-${{ matrix.os }}
       - name: debug and release builds, cache only
         if: steps.lookup.outputs.cache-hit != 'true'
         run: |
