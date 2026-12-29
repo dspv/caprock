@@ -166,6 +166,10 @@ that links a computer. The computer gives one only to a computer you
 allowed there; removing a phone, or giving it control later, is done on
 that computer's own Settings → Devices → Use on your phone.
 
+To put all your own computers on one phone at once, link them with each other
+(below) and press **Reach all my computers** beside the phone
+([phone.md](phone.md#all-your-computers-on-one-phone)).
+
 ### Your Git and GitHub/GitLab sign-ins come with you
 
 With Settings → Devices → Computers → *Bring my Git and GitHub/GitLab sign-ins to

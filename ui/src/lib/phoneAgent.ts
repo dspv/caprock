@@ -81,7 +81,7 @@ export function newAgentAccess(canControl: boolean): NewAgentAccess {
  * those it holds a token for. One computer: no row at all.
  */
 export function computerChoices(list: readonly MachineChoice[] | undefined): MachineChoice[] {
-  const paired = (list ?? []).filter((m) => m.paired || m.current)
+  const paired = (list ?? []).filter((m) => m.paired || m.current || m.why)
   return paired.length > 1 ? paired : []
 }
 

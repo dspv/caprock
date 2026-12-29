@@ -521,6 +521,24 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   `{link}` → `{id}`, pairs and marks it `mine` and `by_hand`; `POST
   /v1/computers/part` `{id}` → `{removed}`. `devices.json` keeps `by`, the
   device that introduced a computer; removing that device removes it too.
+- **A phone that reaches all of them** (ADR-067, amended 2026-12-30;
+  `internal/api/phonecomputers.go`). **`PUT /v1/pair/devices/{id}/computers`**
+  `{on}` (loopback only) ticks a phone paired here by the user that may control
+  sessions (`409` for any other device) → `{id, on, missed: [name…]}`; the
+  device then carries `computers`. **`GET /v1/computers/mine`** →
+  `{allowed, computers: [{id, name, status, version?}], more?}`: the `mine`
+  computers, offline ones too, to a ticked phone and to one another computer
+  let in here (`allowed` false); any other phone gets none, and one that
+  controls the count as `more`. **`POST /v1/computers/mine/{id}/phone`** (a
+  ticked phone only) → `{link}`, an ordinary phone link of that computer.
+  Between the computers (`computerRoutes`): `POST /v1/computers/phone`
+  `{phone}` → `{link}`, a controller's phone code (`409` while another is
+  live), and `POST /v1/computers/phone/remove` `{phone}` → `{revoked}`.
+  `devices.json` keeps `by` and `ref`, the phone's id on the computer that let
+  it in; the list shows such a phone as `brought`. Un-ticking, removing or
+  making a ticked phone a viewer removes it on the others; the answers of
+  `DELETE /v1/pair/devices/{id}` and `PUT …/role` then carry `missed`, the
+  computers that did not answer.
 - **`GET /v1/machines`** answers `{machines: [{id, name, relay, added_at,
   status, error?, version?, role?, kind?, last_seen?, streams,
   traffic, setup_done?, server?, mine?, brain_share?}]}`, in the order added, never a token. `?check=1` first asks each computer `GET

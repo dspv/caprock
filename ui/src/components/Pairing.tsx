@@ -373,9 +373,16 @@ export function Pairing() {
   })
   const turnRemote = (on: boolean) => act(() => api.setRemote(on))
   const turnLANOff = () => act(() => api.setLAN(false))
-  const remove = (ids: string[]) => act(() => Promise.all(ids.map((id) => api.pairRevoke(id))))
+  // The user's other computers: a phone may be let into all of them here.
+  const [mine, setMine] = useState<string[]>([])
+  useEffect(() => { api.computersMine().then((r) => setMine(r.computers.map((c) => c.name)), () => {}) }, [])
+  // One that did not answer keeps the phone until it is removed there.
+  const [missed, setMissed] = useState<string[]>([])
+  const told = (rs: { missed?: string[] }[]) => setMissed([...new Set(rs.flatMap((r) => r.missed ?? []))])
+  const remove = (ids: string[]) => act(async () => told(await Promise.all(ids.map((id) => api.pairRevoke(id)))))
+  const setComputers = (id: string, on: boolean) => act(async () => told([await api.pairSetComputers(id, on)]))
   // Control is decided here and nowhere else (ADR-034).
-  const setRole = (id: string, role: PairedDevice['role']) => act(() => api.pairSetRole(id, role))
+  const setRole = (id: string, role: PairedDevice['role']) => act(async () => told([await api.pairSetRole(id, role)]))
 
   if (!s) {
     return (
@@ -440,7 +447,13 @@ export function Pairing() {
 
         {error && <div className="text-[12px] text-danger">{error}</div>}
 
-        <Devices devices={s.devices} now={now} busy={busy} onRemove={(ids) => void remove(ids)} onRole={(id, r) => void setRole(id, r)} onRepair={remote ? () => void showCode() : undefined} />
+        {missed.length > 0 && (
+          <div role="status" data-testid="phone-missed" className="text-[12px] text-warn">
+            {missed.join(', ')} did not answer, so this phone still reaches {missed.length === 1 ? 'it' : 'them'}. Remove it there too: Settings → Devices → Use on your phone.
+          </div>
+        )}
+
+        <Devices devices={s.devices} mine={mine} onComputers={(id, on) => void setComputers(id, on)} now={now} busy={busy} onRemove={(ids) => void remove(ids)} onRole={(id, r) => void setRole(id, r)} onRepair={remote ? () => void showCode() : undefined} />
 
         <HowItWorks
           link={link}
@@ -760,6 +773,8 @@ const VIA_LABEL: Record<NonNullable<PairedDevice['via']>, string> = {
 
 function Devices({
   devices,
+  mine,
+  onComputers,
   now,
   busy,
   onRemove,
@@ -767,6 +782,9 @@ function Devices({
   onRepair,
 }: {
   devices: PairedDevice[]
+  /** The user's other computers, by name. */
+  mine: string[]
+  onComputers: (id: string, on: boolean) => void
   now: number
   busy: boolean
   onRemove: (ids: string[]) => void
@@ -781,7 +799,7 @@ function Devices({
   const current = byRecent.filter((d) => !isOldDevice(d, now))
   const old = byRecent.filter((d) => isOldDevice(d, now))
   const row = (d: PairedDevice) => (
-    <DeviceRow key={d.id} d={d} all={devices} now={now} busy={busy} onRemove={() => onRemove([d.id])} onRole={(r) => onRole(d.id, r)} onRepair={onRepair} />
+    <DeviceRow key={d.id} d={d} mine={mine} onComputers={(on) => onComputers(d.id, on)} all={devices} now={now} busy={busy} onRemove={() => onRemove([d.id])} onRole={(r) => onRole(d.id, r)} onRepair={onRepair} />
   )
   const n = old.length
   return (
@@ -818,6 +836,8 @@ function Devices({
 
 function DeviceRow({
   d,
+  mine,
+  onComputers,
   all,
   now,
   busy,
@@ -826,6 +846,8 @@ function DeviceRow({
   onRepair,
 }: {
   d: PairedDevice
+  mine: string[]
+  onComputers: (on: boolean) => void
   all: PairedDevice[]
   now: number
   busy: boolean
@@ -855,6 +877,7 @@ function DeviceRow({
           <span data-testid="device-can" className={cap.cls}>{cap.word}</span>
           {' · '}
           {d.last_seen ? `seen ${seenAgo(d.last_seen, now)}` : 'not opened yet'}
+          {d.computers ? ' · reaches all your computers' : d.brought ? ' · let in from another of your computers' : ''}
         </span>
         {/* The owner's phone, 2026-10-14: paired on the Wi-Fi address, dead
           * on mobile data, and nothing said why. One quiet line. */}
@@ -866,6 +889,19 @@ function DeviceRow({
         )}
       </span>
       <span className="flex shrink-0 items-center gap-1.5">
+        {d.kind !== 'machine' && d.role === 'controller' && !d.brought && (d.computers || mine.length > 0) && (
+          <button
+            data-testid="device-computers"
+            onClick={() => onComputers(!d.computers)}
+            disabled={busy}
+            title={d.computers
+              ? 'The other computers drop this phone. It keeps this one.'
+              : `This phone can then start, type into and stop sessions on ${mine.join(', ')} too, with nothing to scan. Remove it here and they drop it as well.`}
+            className={`${SMALL_BTN} ${d.computers ? 'hover:border-danger hover:text-danger' : 'hover:border-accent hover:text-accent'}`}
+          >
+            {d.computers ? 'Only this computer' : 'Reach all my computers'}
+          </button>
+        )}
         {d.kind === 'machine' ? null : d.role === 'controller' ? (
           <button
             onClick={() => onRole('viewer')}

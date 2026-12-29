@@ -194,6 +194,21 @@ describe('Pairing panel (owner, 2026-10-18: "not one clear piece of info")', () 
     await waitFor(() => expect(revoke).toHaveBeenCalledWith('a'))
   })
 
+  it('lets a controlling phone reach the other computers, and names one that did not answer when that ends', async () => {
+    vi.spyOn(api, 'computersMine').mockResolvedValue({ allowed: true, computers: [{ id: 'pc', name: 'Win PC1', status: 'online' }] })
+    const control = { ...tablet, role: 'controller' as const }
+    stubState([{ enabled: false, devices: [phone, control], remote: remoteOn }, { enabled: false, devices: [phone, { ...control, computers: true }], remote: remoteOn }])
+    const set = vi.spyOn(api, 'pairSetComputers').mockImplementation(async (id, on) => ({ id, on, missed: on ? [] : ['Win PC1'] }))
+    render(<Pairing />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Reach all my computers' }))
+    await waitFor(() => expect(set).toHaveBeenCalledWith('b', true))
+    // The one that may only view has no such button.
+    expect(screen.queryAllByTestId('device-computers')).toHaveLength(1)
+    fireEvent.click(await screen.findByRole('button', { name: 'Only this computer' }))
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith('b', false))
+    expect((await screen.findByTestId('phone-missed')).textContent).toContain('Win PC1 did not answer')
+  })
+
   it('gives a phone control with one button, and takes it away with one', async () => {
     stubState([{ enabled: false, devices: [phone, { ...tablet, role: 'controller' }], remote: remoteOn }])
     const setRole = vi.spyOn(api, 'pairSetRole').mockResolvedValue({ id: 'a', role: 'controller' })

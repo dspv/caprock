@@ -72,6 +72,14 @@ export function adoptName(id: string, name: string | undefined): boolean {
   return true
 }
 
+const DECLINED_KEY = 'caprock.phone.computers.declined'
+
+/** Computers the user forgot on this phone that would otherwise come back by themselves (computers.ts). */
+export function declined(): string[] {
+  const d = read<unknown>(DECLINED_KEY, [])
+  return Array.isArray(d) ? d.filter((x): x is string => typeof x === 'string') : []
+}
+
 export function saveMachines(ms: Machine[]) {
   write(MACHINES_KEY, ms)
 }
@@ -208,6 +216,7 @@ export function prepare(loc: Location = window.location, hist: History = history
       token: old?.token ?? '',
     })
     saveMachines(next)
+    write(DECLINED_KEY, declined().filter((x) => x !== link.machine.id))
     write(CURRENT_KEY, link.machine.id)
     if (!link.code && old?.token) {
       // A link with no code to redeem (Copy link without a code, an old
@@ -320,6 +329,7 @@ export function selectMachine(id: string) {
  *  revoked there. Its conversations kept on this phone (lib/chatCache) go too. */
 export function forgetMachine(id: string) {
   const rest = machines().filter((m) => m.id !== id)
+  write(DECLINED_KEY, [...declined().filter((x) => x !== id), id].slice(-50))
   saveMachines(rest)
   clearChats()
   forgetSeen(id)

@@ -186,6 +186,12 @@ type Device struct {
 	// removes this one too, so no computer outlives its own removal through
 	// one it brought.
 	By string `json:"by,omitempty"`
+	// Computers says this phone may be let into the user's other computers
+	// through this one: their tick here (SetComputers).
+	Computers bool `json:"computers,omitempty"`
+	// Ref is a phone's id on the computer that let it in (By), so that one
+	// can take it back (RevokeRef).
+	Ref string `json:"ref,omitempty"`
 }
 
 // Public is a Device without its token, for listing in the dashboard.
@@ -207,6 +213,10 @@ type Public struct {
 	Pending bool `json:"pending,omitempty"`
 	// Bound says a computer's token is held to its own key (Device.Key).
 	Bound bool `json:"bound,omitempty"`
+	// Computers is Device.Computers.
+	Computers bool `json:"computers,omitempty"`
+	// Brought says another of the user's computers let this phone in.
+	Brought bool `json:"brought,omitempty"`
 }
 
 // Store holds the pairing state. The zero value is not usable; call New.
@@ -223,6 +233,7 @@ type Store struct {
 	// allowed at once. Empty for every other code.
 	codeKey  string
 	codeBy   string // the device that asked for it (NewCodeForKeyBy)
+	codeRef  string // the phone it was asked for (NewPhoneCodeBy)
 	codeAt   time.Time
 	attempts int
 	devices  map[string]*Device // by token
@@ -269,7 +280,7 @@ func (s *Store) NewCodeFor(role, kind string) (string, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.code, s.codeRole, s.codeKind, s.codeKey, s.codeBy, s.codeAt, s.attempts = code, role, kind, "", "", s.Now(), 0
+	s.code, s.codeRole, s.codeKind, s.codeKey, s.codeBy, s.codeRef, s.codeAt, s.attempts = code, role, kind, "", "", "", s.Now(), 0
 	return code, nil
 }
 
@@ -296,6 +307,24 @@ func (s *Store) NewCodeForKeyBy(key, by string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.codeBy = by
+	return code, nil
+}
+
+// NewPhoneCodeBy issues a code for a phone another of the user's computers,
+// device by, lets in here: a controller, since only such a phone is let in.
+// ref is the phone's id there. Redeeming it replaces the pairing the same
+// phone had through the same computer, so asking again leaves no second row.
+func (s *Store) NewPhoneCodeBy(by, ref string) (string, error) {
+	if by == "" || ref == "" {
+		return "", errors.New("a phone is let in by a computer, by its id there")
+	}
+	code, err := s.NewCodeFor(RoleController, KindPhone)
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.codeBy, s.codeRef = by, ref
 	return code, nil
 }
 
@@ -462,9 +491,13 @@ func (s *Store) RedeemFrom(code, name, peer string) (*Device, error) {
 		// from the first request.
 		d.Pending, d.Key, d.By = false, s.codeKey, s.codeBy
 	}
+	if s.codeRef != "" {
+		s.revokeRefLocked(s.codeBy, s.codeRef)
+		d.By, d.Ref = s.codeBy, s.codeRef
+	}
 	s.devices[tok] = d
 	// Single use: the code is spent whether or not another device is waiting.
-	s.code, s.codeKind, s.codeKey, s.attempts = "", KindPhone, "", 0
+	s.code, s.codeKind, s.codeKey, s.codeRef, s.attempts = "", KindPhone, "", "", 0
 	cp := *d
 	return &cp, nil
 }
@@ -574,10 +607,49 @@ func (s *Store) SetRole(id, role string) bool {
 				return false
 			}
 			d.Role = role
+			if role != RoleController {
+				d.Computers = false
+			}
 			return true
 		}
 	}
 	return false
+}
+
+// SetComputers sets whether phone id may be let into the user's other
+// computers. False when it is no phone paired here by the user, or may not
+// control sessions here.
+func (s *Store) SetComputers(id string, on bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, d := range s.devices {
+		if d.ID == id && d.Kind == KindPhone && d.Ref == "" && (!on || d.Role == RoleController) {
+			d.Computers = on
+			return true
+		}
+	}
+	return false
+}
+
+// RevokeRef removes the phone computer by let in here as ref, and answers how
+// many rows went.
+func (s *Store) RevokeRef(by, ref string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if by != "" && s.codeBy == by && s.codeRef == ref {
+		s.code, s.codeBy, s.codeRef, s.attempts = "", "", "", 0
+	}
+	return s.revokeRefLocked(by, ref)
+}
+
+func (s *Store) revokeRefLocked(by, ref string) int {
+	n := 0
+	for _, d := range s.devices {
+		if by != "" && ref != "" && d.By == by && d.Ref == ref && s.revokeLocked(d.ID) {
+			n++
+		}
+	}
+	return n
 }
 
 // Devices lists what is paired, without tokens, oldest first.
@@ -586,7 +658,7 @@ func (s *Store) Devices() []Public {
 	defer s.mu.Unlock()
 	out := make([]Public, 0, len(s.devices))
 	for _, d := range s.devices {
-		out = append(out, Public{ID: d.ID, Name: d.Name, PairedAt: d.PairedAt, LastSeen: d.LastSeen, Role: roleOf(d), Via: d.Via, App: d.App, Kind: d.Kind, Pending: d.Pending, Bound: d.Key != ""})
+		out = append(out, Public{ID: d.ID, Name: d.Name, PairedAt: d.PairedAt, LastSeen: d.LastSeen, Role: roleOf(d), Via: d.Via, App: d.App, Kind: d.Kind, Pending: d.Pending, Bound: d.Key != "", Computers: d.Computers, Brought: d.Ref != ""})
 	}
 	// Stable order so the list does not shuffle between polls.
 	for i := 1; i < len(out); i++ {
@@ -637,7 +709,7 @@ func (s *Store) revokeLocked(id string) bool {
 		return false
 	}
 	if s.codeBy == id {
-		s.code, s.codeKey, s.codeBy, s.attempts = "", "", "", 0
+		s.code, s.codeKey, s.codeBy, s.codeRef, s.attempts = "", "", "", "", 0
 	}
 	for _, d := range s.devices {
 		if d.By == id {

@@ -3470,6 +3470,10 @@ export interface PairedDevice {
   kind?: 'machine'
   /** A computer that took a code and waits for the owner's Allow here. */
   pending?: boolean
+  /** A phone let into the user's other computers through this one. */
+  computers?: boolean
+  /** A phone another of the user's computers let in here. */
+  brought?: boolean
 }
 
 export type PairedVia = 'lan' | 'tailscale' | 'relay'
@@ -3904,12 +3908,18 @@ export const api = {
   liveLog: (sessionId: string) => get<{ entries: LiveLogEntry[] }>(`/v1/sessions/${encodeURIComponent(sessionId)}/live-log`),
   /** A teammate's live link, to open as oneself: asks the team's server for a pass. */
   teamLivePass: (link: string) => post<{ url: string }>('/v1/team/live-pass', { link }),
-  pairRevoke: (id: string) => post<{ revoked: number }>(`/v1/pair/devices/${encodeURIComponent(id)}`, {}, 'DELETE'),
+  /** `missed`: the user's computers that did not answer, where the phone stays until removed there. */
+  pairRevoke: (id: string) => post<{ revoked: number; missed?: string[] }>(`/v1/pair/devices/${encodeURIComponent(id)}`, {}, 'DELETE'),
   /** Let a computer that waits control this one (ADR-067). Machine only; deny is pairRevoke. */
   pairAllow: (id: string) => post<{ id: string; role: string }>(`/v1/pair/devices/${encodeURIComponent(id)}/allow`, {}),
   /** Give a paired device control of sessions, or take it away. Machine only. */
   pairSetRole: (id: string, role: PairedDevice['role']) =>
-    post<{ id: string; role: string }>(`/v1/pair/devices/${encodeURIComponent(id)}/role`, { role }, 'PUT'),
+    post<{ id: string; role: string; missed?: string[] }>(`/v1/pair/devices/${encodeURIComponent(id)}/role`, { role }, 'PUT'),
+  /** The user's own computers besides this one (My computers). */
+  computersMine: () => get<{ allowed: boolean; computers: { id: string; name: string; status: string }[] }>('/v1/computers/mine'),
+  /** Let a phone reach the user's other computers, or take that back. Machine only. */
+  pairSetComputers: (id: string, on: boolean) =>
+    post<{ id: string; on: boolean; missed: string[] }>(`/v1/pair/devices/${encodeURIComponent(id)}/computers`, { on }, 'PUT'),
   /** Which role this dashboard's device holds: "owner" on the machine itself. */
   /** `app` reports whether this phone runs as the installed app, for the
    *  owner's checklist on the machine; omitted, nothing is reported. */

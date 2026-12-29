@@ -8,7 +8,7 @@
  * computer, or paste its link (a home-screen app on iOS has storage of its
  * own, and the camera opens links in Safari).
  */
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   abandonPairing,
   currentChannel,
@@ -17,7 +17,6 @@ import {
   forgetMachine,
   install,
   keepStorage,
-  machines,
   notPairedHere,
   parsePairLink,
   parseSessionLink,
@@ -36,6 +35,9 @@ import { useTopBar } from '@/lib/topbar'
 import { ReadyGate } from './ReadyCard'
 import { agoText, ESCALATE_MS, linkView, offersPairing, retryLine, type Cause, type View } from './linkcause'
 import { lastSeen, seenText } from './lastseen'
+import { computerList, computersVersion, moreComputers, onComputers, refreshComputers } from './computers'
+import { defaultDeviceName, isStandalone } from '@/screens/Pair'
+import { everyWhileVisible } from '@/lib/visible'
 import { extTitle } from '@/lib/externalLinks'
 import { isNativeApp } from '@/native/platform'
 import { ScanButton } from '@/native/ScanButton'
@@ -90,27 +92,40 @@ export function machineBarShown(link: Pick<Link, 'state' | 'problem' | 'everOpen
   return several && !inSession
 }
 
+/** How often the list of the user's other computers is read. */
+const COMPUTERS_MS = 60_000
+
+/** Asks the computer this phone is on, as this phone. */
+const askHere = (path: string, init?: RequestInit) => fetch(path, { ...init, headers: { ...init?.headers, 'X-Caprock-Device': currentMachine()?.token ?? '' } })
+
 export default function RemoteRoot() {
   const link = useChannel()
   const [pairing, setPairing] = useState(false)
   const [unpaired, setUnpaired] = useState(unpairedLink)
   const route = useRoute()
   const narrow = useNarrowScreen()
-  const several = machines().length > 1
+  useSyncExternalStore(onComputers, computersVersion)
+  const several = computerList().length > 1
+  // The user's other computers, read from this one while its channel is open.
+  const reading = link.state === 'open' && !link.problem ? currentMachine() : undefined
+  const from = reading?.token ? reading.id : ''
   useEffect(() => {
-    if (!several) return
+    if (!from) return
+    const run = () => { void refreshComputers(from, askHere, defaultDeviceName(navigator.userAgent, isStandalone())) }
+    run()
+    return everyWhileVisible(run, COMPUTERS_MS)
+  }, [from])
+  useEffect(() => {
     provideMachineSwitch({
-      list: () => {
-        const cur = currentMachine()
-        return machines().map((m) => ({ id: m.id, name: m.name, current: m.id === cur?.id, paired: !!m.token }))
-      },
+      list: computerList,
+      more: moreComputers,
       select: (id, at = '#/') => {
         selectMachine(id)
         reloadAt(at)
       },
     })
     return () => provideMachineSwitch(null)
-  }, [several])
+  }, [])
   // A session link for a computer this phone is not paired with: said, with
   // the way to pair, rather than a blank page or another computer's session.
   if (unpaired && !pairing) {
@@ -599,7 +614,7 @@ function MachineBar({ link, view }: { link: Link; view: View }) {
 }
 
 function MachineMenu({ onClose }: { onClose: () => void }) {
-  const ms = machines()
+  const ms = computerList()
   const cur = currentMachine()
   const [adding, setAdding] = useState(false)
   if (adding) return <AddMachine onCancel={() => setAdding(false)} />
@@ -610,7 +625,8 @@ function MachineMenu({ onClose }: { onClose: () => void }) {
           <li key={m.id} className="flex items-center">
             <button
               type="button"
-              className={`min-h-12 flex-1 px-4 text-left ${m.id === cur?.id ? 'font-semibold text-fg' : 'text-fg-muted'}`}
+              disabled={!m.current && !m.paired && !!m.why}
+              className={`min-h-12 min-w-0 flex-1 px-4 text-left ${m.id === cur?.id ? 'font-semibold text-fg' : 'text-fg-muted'}`}
               onClick={() => {
                 if (m.id === cur?.id) return onClose()
                 selectMachine(m.id)
@@ -618,7 +634,7 @@ function MachineMenu({ onClose }: { onClose: () => void }) {
               }}
             >
               {m.name}
-              {!m.token && <span className="ml-2 text-sm text-warn">not paired</span>}
+              {m.why ? <span className="ml-2 text-sm text-fg-faint">{m.why}</span> : !m.paired && <span className="ml-2 text-sm text-warn">not paired</span>}
             </button>
             <button
               type="button"

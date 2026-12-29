@@ -42,6 +42,8 @@ export interface Machine {
   name: string
   /** The device token from pairing; '' until paired. */
   token: string
+  /** The computer that let this phone in there (computers.ts); absent when paired by hand. */
+  via?: string
 }
 
 export type ChannelState = 'connecting' | 'open' | 'offline' | 'closed'
