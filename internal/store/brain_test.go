@@ -311,7 +311,7 @@ func TestBrainGraphReadsFiveThousandNodesQuickly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []BrainFilter{{}, {Query: "memory 49"}, {Project: "p3"}, {Since: 2500}} {
+	for _, f := range []BrainFilter{{}, {Query: "memory 49"}, {Project: "p3"}, {Since: 2500}, {Sample: 60}} {
 		// The second read: the screen's, after the first warmed the cache.
 		_, _ = ReadBrainGraph(ctx, s.db, f)
 		// The best of three: a shared CI runner can stall one read for

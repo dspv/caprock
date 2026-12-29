@@ -32,6 +32,14 @@ const graph: BrainGraph = {
 }
 
 describe('indexGraph', () => {
+  it('colours a sample by what it was drawn from, not by what it holds', () => {
+    const own = indexGraph(graph)
+    const drawn = indexGraph({ ...graph, projects: [{ project: 'elsewhere', count: 90 }, { project: 'web', count: 50 }, { project: '', count: 20 }, { project: 'acme-api', count: 10 }] })
+    expect(own.colorOf.get(1)).toBe(PROJECT_COLORS[0])
+    expect(drawn.colorOf.get(3)).toBe(PROJECT_COLORS[1])
+    expect(drawn.colorOf.get(1)).toBe(PROJECT_COLORS[2])
+  })
+
   const idx = indexGraph(graph)
   it('counts what was read, and only links whose two ends were', () => {
     expect([idx.memories, idx.topics, idx.people, idx.links]).toEqual([4, 1, 0, 7])

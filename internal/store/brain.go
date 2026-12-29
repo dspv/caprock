@@ -539,6 +539,10 @@ type BrainFilter struct {
 	Since, Until int64
 	// Limit is how many memories at most; their entities come with them.
 	Limit int
+	// Sample, above 0 and without a Query, returns that many memories chosen
+	// to have the shape of the whole read instead of its newest (Limit is
+	// then not used): see brainSample.
+	Sample int
 	// Summaries carries each node's summary. Off, the graph is lighter to
 	// read and send, and a node's detail is read on its own.
 	Summaries bool
@@ -554,6 +558,9 @@ type BrainGraph struct {
 	Nodes []BrainNode `json:"nodes"`
 	Edges []BrainEdge `json:"edges"`
 	Total int         `json:"total"`
+	// Projects are the projects a sample was drawn from, most memories
+	// first; absent outside a sample.
+	Projects []BrainProjectCount `json:"projects,omitempty"`
 	// Terms are a search's words, folded, and the close words that matched
 	// them, for the screen to highlight; Close is true when a returned
 	// memory is a close match. Both are absent outside a search.
@@ -619,7 +626,7 @@ func brainTermHits(terms []brainTerm, hits []brainHit) []BrainTermHits {
 // limit below the ceiling (the sidebar's thirty newest are a selection).
 // Called after the limit is normalised.
 func (f BrainFilter) empty() bool {
-	return strings.TrimSpace(f.Query) == "" && f.Project == "" && len(f.ExcludeProjects) == 0 && !f.ExcludeImported &&
+	return strings.TrimSpace(f.Query) == "" && f.Project == "" && len(f.ExcludeProjects) == 0 && !f.ExcludeImported && f.Sample == 0 &&
 		f.Since == 0 && f.Until == 0 && f.Limit >= BrainGraphMax
 }
 
@@ -694,13 +701,19 @@ func ReadBrainGraph(ctx context.Context, q Querier, f BrainFilter) (BrainGraph, 
 		if f.Agents && f.Project == "" {
 			order = `n.pinned DESC, n.imported_from != '', n.created_at DESC, n.id DESC`
 		}
-		rows, err := q.QueryContext(ctx, `SELECT `+cols+` FROM brain_nodes n WHERE `+cond+`
-			ORDER BY `+order+` LIMIT ?`, append(args, f.Limit)...)
-		if err != nil {
-			return g, err
-		}
-		if mems, err = scanBrainRows(rows); err != nil {
-			return g, err
+		if f.Sample > 0 {
+			if mems, g.Projects, err = sampleBrain(ctx, q, cond, order, args, min(f.Sample, BrainSampleMax), f.Summaries); err != nil {
+				return g, err
+			}
+		} else {
+			rows, err := q.QueryContext(ctx, `SELECT `+cols+` FROM brain_nodes n WHERE `+cond+`
+				ORDER BY `+order+` LIMIT ?`, append(args, f.Limit)...)
+			if err != nil {
+				return g, err
+			}
+			if mems, err = scanBrainRows(rows); err != nil {
+				return g, err
+			}
 		}
 	}
 	if err := markBrainSuperseded(ctx, q, mems); err != nil {
@@ -762,6 +775,11 @@ func ReadBrainGraph(ctx context.Context, q Querier, f BrainFilter) (BrainGraph, 
 		// Only entities join a selection: a memory a selected one relates to
 		// did not pass the filter, and the limit counts memories.
 		ents = slices.DeleteFunc(ents, func(n BrainNode) bool { return !IsBrainEntity(n.Kind) })
+		// A picture of a few of many draws only what several of them share;
+		// one of them all draws everything.
+		if len(g.Projects) > 0 && g.Total > len(mems) {
+			ents = brainShared(ents, edges, in)
+		}
 		// A narrow read found only the edges that touch a memory; an edge
 		// between two of its entities (a topic part_of a project) is read
 		// once the entity set is known.

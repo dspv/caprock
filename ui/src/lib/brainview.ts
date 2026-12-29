@@ -101,8 +101,13 @@ export function indexGraph(g: BrainGraph): GraphIndex {
     for (const [p, c] of tally) if (c > most || (c === most && p < best)) { best = p; most = c }
     projectOf.set(n.id, best)
   }
+  // A sample ranks them by what it was drawn from, so each has the colour it
+  // has on the screen; projects it holds nothing of keep their place.
+  const of = new Map((g.projects ?? []).filter((p) => p.project).map((p) => [p.project, p.count] as const))
+  if (of.size > 0) for (const p of of.keys()) if (!counts.has(p)) counts.set(p, 0)
+  const size = (p: string) => of.get(p) ?? counts.get(p)!
   const projects: ProjectInfo[] = [...counts]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .sort((a, b) => size(b[0]) - size(a[0]) || a[0].localeCompare(b[0]))
     .map(([name, m], i) => ({ name, memories: m, color: PROJECT_COLORS[i] ?? OTHER_COLOR, nodeId: projectNode.get(name) }))
   const colorByName = new Map(projects.map((p) => [p.name, p.color] as const))
   const colorOf = new Map<number, string>()

@@ -384,7 +384,7 @@ describe('2nd Brain', () => {
     expect(screen.getByRole('button', { name: 'Fold 2nd Brain' }).querySelector('span')).toHaveClass('rotate-90')
     expect(localStorage.getItem('caprock.app.brain-fold')).toBe('open')
     await waitFor(() => expect(document.querySelector('[data-brain-graph="mini"]')).not.toBeNull())
-    expect(m.brain).toHaveBeenCalledWith({ limit: 30 })
+    expect(m.brain).toHaveBeenCalledWith({ limit: 30, sample: 60 })
     expect(screen.getByRole('heading', { name: '2nd Brain' })).toBeTruthy()
     expect(document.querySelector('[data-brain-count-line]')!.textContent).toBe('4 memories')
     fireEvent.click(screen.getByRole('button', { name: 'Fold 2nd Brain' }))
@@ -405,11 +405,11 @@ describe('2nd Brain', () => {
     localStorage.setItem('caprock.app.brain-fold', 'open')
     const { unmount } = render(<BrainSidebar onOpen={vi.fn()} />)
     const mini = await waitFor(() => { const g = document.querySelector('[data-brain-graph="mini"]'); expect(g).not.toBeNull(); return g! })
-    expect(mini.querySelector('canvas')).toHaveAttribute('aria-label', '2nd Brain graph: the newest 2 memories — Up to date')
+    expect(mini.querySelector('canvas')).toHaveAttribute('aria-label', '2nd Brain graph: 2 memories — Up to date')
     expect(document.querySelector('[data-brain-orb]')).toBeNull()
     // One read, the card's own: no endpoint or poll of its own for the picture.
     expect(m.brain).toHaveBeenCalledTimes(1)
-    expect(m.brain).toHaveBeenCalledWith({ limit: 30 })
+    expect(m.brain).toHaveBeenCalledWith({ limit: 30, sample: 60 })
     // The mark: twelve dots in the four memory kinds' colours, and their links.
     const mark = document.querySelector('[data-brain-glyph] [data-brain-glyph-mark]')!
     expect(mark.querySelectorAll('circle')).toHaveLength(12)
@@ -590,7 +590,7 @@ describe('2nd Brain', () => {
     const st = (a: Partial<BrainAutoStatus>, memories = 3) => status({ memories, auto: auto(a) }) as BrainStatus
     expect(brainMode(st({ on: false, chosen: true })).mode).toBe('Paused')
     expect(brainMode({ ...st({ on: false, chosen: false }, 0), notes: 2 })).toEqual({ mode: 'Obsidian', metric: '2 notes', active: false })
-    expect(brainMode(st({ on: false, chosen: false }), 0).mode).toBe('Not started')
+    expect(brainMode(st({ on: false, chosen: false })).mode).toBe('Not started')
     expect(brainMode(st({ claude_found: false })).mode).toBe('Needs Claude Code')
     expect(brainMode(st({ claude_found: false, reader_found: false, reader: '' })).mode).toBe('Needs an agent')
     expect(brainMode(st({ reader: 'codex', reader_found: true, stage: 'failing' })).mode).toBe('Codex failing')
@@ -598,6 +598,6 @@ describe('2nd Brain', () => {
     expect(brainMode(st({ pending: 3, spent: 300_000 })).mode).toBe('Limit reached')
     expect(brainMode(st({ reading: { session_id: 's', project: 'web', started_at: 1, phase: 'linking' } })).mode).toBe('Linking web')
     expect(brainMode(st({ pending: 0, spent: 300_000 })).mode).toBe('Limit reached')
-    expect(brainMode(st({ pending: 0 }), 2).metric).toBe('3 · +2 today')
+    expect(brainMode(st({ pending: 0 })).metric).toBe('3 memories')
   })
 })
