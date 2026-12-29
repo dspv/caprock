@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-29 — 0.251.0: a team's memories and rules, and voice input on Windows ten times faster
+
+A Windows user said dictation was slow: whisper.cpp had been compiled for Windows without optimisation (8.8 s for a phrase against 0.8 s on Linux, measured on GitHub's runners with synthetic voices; [ADR-104](08-decisions.md) amended). The same work found that a cancel never reached the recogniser and that it could stop by chance (#1631); not tried with a real microphone or on a laptop. Esc now cancels dictation wherever the focus is (#1629). For a team ([ADR-120](08-decisions.md) amended): memories proposed to it and approved, contradictions named before proposing, rules imported from CLAUDE.md and its like, and the rules a session was given shown on it (#1625–#1628, #1630). App and server were run together; the comparison of two memories was answered by a stand-in, not by a real model. It is the second release of the day, at the owner's word.
+
 ### 2026-12-29 — 0.250.15: a link to 2nd Brain Cloud's Subscribe dialog, and the terminal's own symbols
 
 The Subscribe buttons on caprock.dev led to Settings, two presses short of paying: `#/settings/brain/subscribe-year` and `subscribe-month` open the dialog on that period, and nothing is sent until *Subscribe* is pressed (#1622). The bundled fonts moved to their next major release, whose files are cut differently, so the terminal now loads every part up front, arrows, boxes and key symbols included (#1617); old and new were compared on a test page, not in a terminal on Windows or Linux. Also: pages on reviewing agents' changes, the board, and Caprock Teams (#1616, #1618, #1619, #1621), and the npm, PyPI and VS Code pages (#1620).

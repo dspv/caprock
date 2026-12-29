@@ -12,6 +12,62 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.251.0] - 2026-12-29
+
+### Added
+
+- **app:** the last page of the Windows installer shows one link under its
+  checkboxes, "Running agents across a team? Free server for up to 5
+  developers", which opens the Caprock Teams page in the browser. The pages,
+  the checkboxes and the install mode are as before.
+- **teams:** a computer that joined a Caprock Teams server and is connected to
+  GitHub now also tells it which cloud agent (Claude, Codex, Copilot, Cursor,
+  Devin or Jules) opened a merged pull request, so the server can say that the
+  pull request's cost leaves that agent's own spend out. `caprock team preview`
+  shows it as `cloud_agent`.
+- **teams:** share what you know with your team. On a computer that joined a
+  Caprock Teams server, a memory's card in 2nd Brain has *Propose to <team>…*:
+  it shows every word that would go, you can edit it, and a maintainer on your
+  team's server approves it, edits it or says no with a reason. Approved
+  memories reach every teammate's agents, marked as the team's, when they
+  search 2nd Brain. `caprock team propose` and `caprock team memories` do the
+  same in a terminal. Needs a Teams server that takes proposals.
+- **teams:** a memory that contradicts one of the team's says so before you
+  propose it. Your own agent compares them and names the reason; the
+  maintainer on your server sees both and picks which holds. Until then an
+  agent that finds one is given the other too and asks you.
+- **teams:** `caprock team rules import` turns the CLAUDE.md, AGENTS.md or
+  Cursor rules a repository already has into proposed team rules. It shows each
+  one, and only those you pick go to your team's server for approval.
+- **teams:** a session in a team shows which team rules its agent was given at
+  the start, with their words and whether they changed since.
+
+### Changed
+
+- **teams:** `caprock team join` works the first time on a computer where
+  Caprock was just installed. It offers to start Caprock, waits while the
+  sessions there are read, then shows what would be sent and asks, instead of
+  stopping with an error. The summary now waits for Codex, OpenCode, Cursor,
+  Hermes and DeepSeek sessions too, not only Claude Code's.
+- **brain:** the small graph in the sidebar's *2nd Brain* card now shows the
+  shape of everything kept: each project in proportion and in the colour it
+  has on the screen. It drew the 30 newest memories, often all of one project.
+
+### Fixed
+
+- **voice input:** Esc cancels it, in the chat's field and under a terminal,
+  while it listens or finishes: the field is as it was before, and *Put the
+  words back* returns them. In the chat Esc did nothing, and in a focused
+  terminal it went to the agent.
+- **voice input on Windows:** speech is recognised about ten times faster: a
+  phrase that took 9 seconds takes under one with *Fast*, and about 3 with
+  *Accurate* (short recorded phrases on GitHub's 4-thread Windows machine).
+  The recogniser was built for Windows without the compiler's optimisation.
+  The voice model you downloaded stays.
+- **voice input on Windows and Linux:** a dictation no longer fails by itself
+  now and then, and a cancel stops the recognition under way instead of
+  letting the phrase run to its end.
+
 ## [0.250.15] - 2026-12-29
 
 ### Added
