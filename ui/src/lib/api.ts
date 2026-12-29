@@ -2573,7 +2573,10 @@ export interface BrainSyncStatus {
     machine: string
     name: string
     peer?: string
-    state: 'sharing' | 'off' | 'other_home' | 'old' | 'offline' | 'error'
+    /** not_shared: linked, and not chosen to hold the brain; paused: it shared before there was a choice. */
+    state: 'sharing' | 'off' | 'other_home' | 'old' | 'offline' | 'error' | 'not_shared' | 'paused'
+    /** Memories from here are on it, shared with now or not. */
+    has_copy?: boolean
     home_name?: string
     error?: string
     last_ok?: number

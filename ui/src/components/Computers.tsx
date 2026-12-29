@@ -42,7 +42,7 @@ import { live } from '@/lib/live'
 import { latestByComputer, secretNames, secretsApi, type SecretArrival } from '@/lib/secretshare'
 import { COMPUTERS_SECTION } from './Pairing'
 import { SetupChecklist } from './SetupChecklist'
-import { BrainShareToggle } from './BrainShare'
+import { BrainCopyStays, BrainShareToggle } from './BrainShare'
 import { MachineReadiness } from './MachineReadiness'
 import { REVEAL_EVENT, Section, Toggle } from './SettingsParts'
 import { Copyable } from './ui'
@@ -593,6 +593,7 @@ export function ComputerRow({ m, now, onChanged, stops }: { m: Machine; now: num
           {confirm ? (
             <span className="flex min-w-0 flex-wrap items-center gap-2">
               <span className="text-fg-muted">Disconnect {m.name}?</span>
+              <BrainCopyStays machine={m.id} />
               <button type="button" onClick={() => void act(() => machinesApi.forget(m.id))} disabled={busy} className="rounded-md border border-danger px-2.5 py-1 text-danger disabled:opacity-50">{busy ? 'Disconnecting…' : 'Disconnect'}</button>
               <button type="button" onClick={() => setConfirm(false)} className={SMALL_BTN}>Cancel</button>
             </span>

@@ -137,6 +137,8 @@ export const machinesApi = {
   /** The setup steps that need its own screen, marked done there by hand, kept here (issue #1088). */
   setSetupDone: (id: string, done: string[]) => changed(call<Machine>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ setup_done: done }) })),
   /** Lists it under Settings → Devices → Servers (true) or Computers. */
+  /** Whether 2nd Brain's memories go to that computer (ADR-118): off until the user ticks it. */
+  setBrainShare: (id: string, on: boolean) => changed(call<Machine>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ brain_share: on }) })),
   setServer: (id: string, server: boolean) => changed(call<Machine>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ server }) })),
   /** Deletes it and its token here, after asking it to drop this machine. */
   forget: (id: string) => changed(call<{ forgotten: boolean; released: boolean }>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'DELETE' })),

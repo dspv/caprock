@@ -26,7 +26,9 @@ type box struct {
 	unknown map[string]bool // linked, but what this one is there is not known yet
 	off     bool
 	checks  int
-	device  string // the device it takes as its home
+	device  string          // the device it takes as its home
+	kept    map[string]bool // linked, and the user did not choose it for the brain
+	calls   int
 }
 
 func (b *box) List() []peers.Status {
@@ -65,6 +67,7 @@ func (b *box) Do(id string, r *http.Request) (*http.Response, error) {
 		if o.off {
 			return nil, errors.New("offline")
 		}
+		b.calls++
 		var req Request
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			return nil, err
@@ -81,7 +84,7 @@ func (b *box) Do(id string, r *http.Request) (*http.Response, error) {
 
 // newBox is a computer whose first allowed computer is home ("" for none).
 func newBox(t *testing.T, name, home string) *box {
-	b := &box{name: name, s: open(t), unknown: map[string]bool{}}
+	b := &box{name: name, s: open(t), unknown: map[string]bool{}, kept: map[string]bool{}}
 	if home != "" {
 		b.device = "dev-" + home
 	}
@@ -98,7 +101,7 @@ func newBox(t *testing.T, name, home string) *box {
 			}
 			return false
 		}}
-	b.home = &Home{Store: b.s, Link: b, On: on, Scope: scope, Name: me, Now: time.Now}
+	b.home = &Home{Store: b.s, Link: b, On: on, Shares: func(_ context.Context, m peers.Status) bool { return !b.kept[m.ID] }, Scope: scope, Name: me, Now: time.Now}
 	return b
 }
 
@@ -247,5 +250,73 @@ func TestASecondPersonsComputerOnASharedServerGetsNothing(t *testing.T) {
 	}
 	if res, err := server.reader.Serve(ctx, Caller{Device: "dev-theirs"}, Request{From: Peer{ID: id}}); err != nil || res.Home {
 		t.Fatalf("a computer vouched for itself: %+v %v", res, err)
+	}
+}
+
+// Linked is not chosen: a stand linked for its agents is not even asked, its
+// own memories stay there, and nobody else is told it holds the brain.
+// Chosen later, it gets the brain; unchosen, it leaves the list.
+func TestALinkedComputerGetsNothingUntilChosen(t *testing.T) {
+	ctx := context.Background()
+	mini, pc, stand := newBox(t, "mini", ""), newBox(t, "pc", "mini"), newBox(t, "stand", "mini")
+	mini.links = []*box{stand}
+	mini.kept["stand"] = true
+	memory(t, mini.s, store.BrainDecision, "decided on the mini", "")
+	memory(t, stand.s, store.BrainFinding, "found on the stand", "")
+	mini.home.RoundAll(ctx)
+	if mini.calls != 0 {
+		t.Fatalf("the stand was asked %d times", mini.calls)
+	}
+	if ok, _ := has(t, stand.s, "decided on the mini"); ok {
+		t.Fatal("a memory reached a computer the user did not choose")
+	}
+	if ok, _ := has(t, mini.s, "found on the stand"); ok {
+		t.Fatal("the stand's memory came here")
+	}
+
+	mini.kept["stand"] = false
+	mini.home.RoundAll(ctx)
+	wantTitles(t, "stand", stand.s, "decided on the mini")
+	mini.kept["stand"] = true
+	mini.links = []*box{pc, stand}
+	memory(t, mini.s, store.BrainDecision, "decided after the stand was unchosen", "")
+	for range 2 {
+		mini.home.RoundAll(ctx)
+	}
+	wantTitles(t, "pc", pc.s, "decided after the stand was unchosen")
+	if ok, _ := has(t, stand.s, "decided after the stand was unchosen"); ok {
+		t.Fatal("an unchosen computer still gets the brain")
+	}
+	if st := mini.stateOf(t, "stand"); st != "" {
+		t.Fatalf("an unchosen computer is still listed: %q", st)
+	}
+	fam, err := mini.home.family(ctx, "")
+	if err != nil || len(fam) != 1 || fam[0].Name != "pc" || fam[0].Machine != "pc" {
+		t.Fatalf("the family names %+v (%v), want the PC alone", fam, err)
+	}
+	mini.links = nil
+	if got := mini.home.States(); len(got) != 0 {
+		t.Fatalf("a forgotten computer is still listed: %+v", got)
+	}
+}
+
+// A Caprock from before the choice shares with every computer it links. This
+// one takes it only when the two already exchanged.
+func TestAnOlderHomeIsTakenOnlyWhenItAlreadyShared(t *testing.T) {
+	ctx := context.Background()
+	pc := newBox(t, "pc", "old")
+	memory(t, pc.s, store.BrainFinding, "found on the PC", "")
+	req := Request{From: Peer{ID: "old-brain", Name: "old"}, Family: []Peer{}}
+	res, err := pc.reader.Serve(ctx, Caller{Device: "dev-old"}, req)
+	if err != nil || res.Home || res.Batch != nil {
+		t.Fatalf("a computer nobody chose was answered %+v (%v)", res, err)
+	}
+	req.Chosen = true
+	if res, err = pc.reader.Serve(ctx, Caller{Device: "dev-old"}, req); err != nil || !res.Home || res.Batch == nil {
+		t.Fatalf("a chosen home was answered %+v (%v)", res, err)
+	}
+	req.Chosen = false
+	if res, err = pc.reader.Serve(ctx, Caller{Device: "dev-old"}, req); err != nil || !res.Home {
+		t.Fatalf("a home that already shared was answered %+v (%v)", res, err)
 	}
 }

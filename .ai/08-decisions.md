@@ -11866,6 +11866,20 @@ Two real computers (OQ-17/OQ-18's setup) have not run it.
 the owner wants a server as home without linking back, unlinks that do not
 carry confuse, or a reader's copy outgrows its disk.
 
+**Amended 2026-12-29 — a computer holds the brain only once the user chose
+it** (owner, translated: "memory is copied only to the computers I turned this
+on for myself; a linked computer does not get it by being linked"). The switch
+was on for every link, so a work stand linked for its agents received the
+owner's whole memory, and agents there answered from it. Now each linked
+computer has its own tick, off at linking. The tick on the home is enough:
+the home already has full control there, and a second tick on a headless
+server would be a step nobody could see was missing. Links from before the choice wait for it too: that two computers
+exchanged was never the user's word for it, and the stand would have kept
+receiving. Both screens say sharing is paused and ask. Nothing is lost
+meanwhile: each side's cursor stays, and the first round after the tick
+carries what was missed. Unticking stops the exchange and deletes nothing: a deletion travels
+between brains that share, and one made on the far copy must never come back.
+
 **Amended 2026-12-29 — computers with one brain exchange directly, and a
 restart forgets nothing.** On the owner's three computers nothing moved for
 five days. The home had restarted, and what a link is (`kind`) lived in the

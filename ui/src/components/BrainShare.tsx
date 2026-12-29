@@ -10,6 +10,8 @@
  *   why, and the home's pick when more than one computer reaches this one.
  */
 import { useState } from 'react'
+import { settingsLink } from '@/lib/settingsOpen'
+import { machinesApi } from '@/lib/machines'
 import { api, errText, isPairedDevice, type BrainSyncStatus } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { useNow } from '@/lib/useNow'
@@ -28,6 +30,13 @@ export function brainShareLine(st: BrainSyncStatus | undefined, now: number): st
   const names = st.readers.filter((r) => r.state === 'sharing').map((r) => r.name)
   if (names.length === 0) return ''
   return `Also learning from: ${names.join(', ')}`
+}
+
+/** Computers that shared before the user could choose, waiting for the choice; '' for none. */
+export function brainSharePaused(st: BrainSyncStatus | undefined): string {
+  const names = st?.on ? st.readers.filter((r) => r.state === 'paused').map((r) => r.name) : []
+  if (!names.length) return ''
+  return `Sharing 2nd Brain with ${names.join(', ')} is paused: linked computers used to get it without asking. Tick the ones that are yours.`
 }
 
 /** How long a computer may go without a round before its line says so. */
@@ -54,6 +63,8 @@ export function BrainShareLine() {
   const st = useApi(() => api.brainSync(), [], { active: owner, intervalMs: 60_000 })
   const now = useNow(30_000)
   const line = owner ? brainShareLine(st.data, now) : ''
+  const paused = owner ? brainSharePaused(st.data) : ''
+  if (paused) return <p className="text-[12.5px] text-warn" data-brain-share-paused>{paused} <a className="underline" {...settingsLink('settings-computers')}>Choose</a></p>
   if (!line) return null
   return <p className="text-[12.5px] text-fg-muted" data-brain-share-line>{line}</p>
 }
@@ -79,6 +90,18 @@ export function BrainShareToggle() {
     }
   }
   const homes = st.data?.homes ?? []
+  const linked = [...(st.data?.readers ?? [])].sort((a, b) => a.name.localeCompare(b.name))
+  const choose = async (machine: string, v: boolean) => {
+    setError('')
+    try {
+      await machinesApi.setBrainShare(machine, v)
+      st.refresh()
+      if (v) void api.brainSyncNow().then(() => st.refresh(), () => {}) // its line says how it went
+    } catch (e) {
+      setError(errText(e))
+    }
+  }
+  const paused = on ? brainSharePaused(st.data) : ''
   const problems = on ? brainShareProblems(st.data, now) : []
   const pickHome = async (device: string) => {
     setError('')
@@ -96,8 +119,19 @@ export function BrainShareToggle() {
         checked={on}
         onChange={(v) => void set(v)}
         label="One 2nd Brain across my computers"
-        hint={<>The computer that linked the others keeps the brain; each linked computer gets a copy of its memories (title, summary, keywords, project, the names they mention and their links) and sends back the memories its own sessions produce. Computers that hold this brain also exchange with each other, so they stay level while that one is off. All of it goes through your end-to-end encrypted link and nowhere else. Never moved: notes from Obsidian, and memories from folders excluded from 2nd Brain or labelled Personal. Off on either computer, nothing moves between them.</>}
+        hint={<>The computer that linked the others keeps the brain; each computer you tick below gets a copy of its memories (title, summary, keywords, project, the names they mention and their links) and sends back the memories its own sessions produce. Computers that hold this brain also exchange with each other, so they stay level while that one is off. All of it goes through your end-to-end encrypted link and nowhere else. Never moved: notes from Obsidian, and memories from folders excluded from 2nd Brain or labelled Personal. A computer you link gets nothing until you tick it; unticked later, it keeps the copy it has. Off on either computer, nothing moves between them.</>}
       />
+      {on && linked.length > 0 && (
+        <fieldset className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-fg" data-brain-share-with>
+          <legend className="float-left mr-3 text-[12.5px] text-fg-muted">Share it with</legend>
+          {linked.map((r) => (
+            <label key={r.machine} className="flex items-center gap-1.5">
+              <input type="checkbox" checked={r.state !== 'not_shared' && r.state !== 'paused'} onChange={(e) => void choose(r.machine, e.target.checked)} />
+              {r.name}
+            </label>
+          ))}
+        </fieldset>
+      )}
       {on && homes.length > 1 && (
         <label className="flex min-w-0 flex-wrap items-center gap-2 text-[12.5px] text-fg-muted" data-brain-home-pick>
           This computer&apos;s brain lives on
@@ -111,8 +145,16 @@ export function BrainShareToggle() {
           </select>
         </label>
       )}
+      {paused && <p className="text-[12.5px] text-warn" data-brain-share-paused>{paused}</p>}
       {problems.map((p) => <p key={p} className="text-[12.5px] text-warn" data-brain-share-problem>{p}</p>)}
       {error && <span role="alert" className="text-[12.5px] text-danger">{error}</span>}
     </div>
   )
+}
+
+/** Asked before a computer is disconnected: the memories it got do not leave with the link. */
+export function BrainCopyStays({ machine }: { machine: string }) {
+  const st = useApi(() => api.brainSync(), [], { live: false })
+  if (!st.data?.readers.some((r) => r.machine === machine && r.has_copy)) return null
+  return <span className="basis-full text-warn" data-brain-copy-stays>It keeps the copy of your 2nd Brain it already has.</span>
 }

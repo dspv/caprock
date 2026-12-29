@@ -180,19 +180,42 @@ func NoteBrainSyncCaller(ctx context.Context, q Querier, peer, name, device stri
 
 // SetBrainSyncVouched keeps the brains home says it shares with too: those
 // named are marked, and what it named before and names no longer is not.
-func (s *Store) SetBrainSyncVouched(ctx context.Context, home string, peers map[string]string) error {
+// A peer's machine id is kept with it, so a computer linked here too is
+// known to be one the home shares with.
+func (s *Store) SetBrainSyncVouched(ctx context.Context, home string, peers []BrainSyncPeer) error {
 	return s.WithTx(ctx, func(q Querier) error {
 		if _, err := q.ExecContext(ctx, `UPDATE brain_sync_peers SET vouched = '' WHERE vouched = ?`, home); err != nil {
 			return err
 		}
-		for peer, name := range peers {
-			if _, err := q.ExecContext(ctx, `INSERT INTO brain_sync_peers (peer, name, vouched) VALUES (?, ?, ?)
-				ON CONFLICT (peer) DO UPDATE SET vouched = excluded.vouched`, peer, name, home); err != nil {
+		for _, p := range peers {
+			if _, err := q.ExecContext(ctx, `INSERT INTO brain_sync_peers (peer, name, machine, vouched) VALUES (?, ?, ?, ?)
+				ON CONFLICT (peer) DO UPDATE SET vouched = excluded.vouched,
+				  machine = CASE WHEN machine = '' THEN excluded.machine ELSE machine END`, p.Peer, p.Name, p.Machine, home); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+// BrainSharedWith reports whether this brain already exchanged with the
+// computer machines.json lists as machine.
+func BrainSharedWith(ctx context.Context, q Querier, machine string) (bool, error) {
+	var yes bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM brain_sync_peers WHERE machine = ? AND received_at > 0)`, machine).Scan(&yes)
+	return yes, err
+}
+
+// BrainVouchedFor reports whether the home that reaches this computer as
+// device said it shares with machine too.
+func BrainVouchedFor(ctx context.Context, q Querier, machine, device string) (bool, error) {
+	if machine == "" || device == "" {
+		return false, nil
+	}
+	var yes bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM brain_sync_peers p JOIN brain_sync_peers h ON h.peer = p.vouched
+		WHERE p.machine = ? AND h.device = ?)`, machine, device).Scan(&yes)
+	return yes, err
 }
 
 type brainSyncRow struct {
