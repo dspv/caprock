@@ -10,7 +10,8 @@
  * stay in the field, not sent). Every error ends it with a line that says
  * why: a refused microphone or speech recognition, a language this Mac
  * cannot recognise on its own (nothing is sent to Apple instead), or
- * nothing heard. Words already heard are never taken back. On Windows and
+ * nothing heard. Words already heard are taken back only by the user's Esc
+ * (cancelled), and can be put back then. On Windows and
  * Linux (whisper.cpp, ADR-104) two more say where the voice model is: not
  * downloaded yet, or still downloading — each with Settings → Look & input → Voice input.
  *
@@ -23,7 +24,7 @@
  */
 import { joinDictation } from './speech'
 
-export type VoicePhase = 'idle' | 'starting' | 'listening' | 'partial' | 'stopping' | 'final' | 'inserted' | 'error'
+export type VoicePhase = 'idle' | 'starting' | 'listening' | 'partial' | 'stopping' | 'final' | 'inserted' | 'cancelled' | 'error'
 
 /** Why a dictation ended badly, as the line under the field explains it. */
 export type VoiceError =
@@ -73,6 +74,9 @@ export type VoiceAction =
   | { type: 'refused'; error?: string }
   /** Sent while it listened: what was heard went with the message. */
   | { type: 'cancel' }
+  /** Esc: the field is as it was before; the words can be put back. */
+  | { type: 'discard' }
+  | { type: 'restore' }
   | { type: 'dismiss' }
 
 export const VOICE_IDLE: VoiceState = { phase: 'idle', id: null, before: '', heard: '', lang: '' }
@@ -165,6 +169,11 @@ export function voiceReducer(s: VoiceState, a: VoiceAction): VoiceState {
       return { ...s, phase: 'error', error: voiceError(a.error) ?? 'failed' }
     case 'cancel':
       return { ...VOICE_IDLE, lang: s.lang }
+    case 'discard':
+      if (!voiceActive(s)) return s
+      return s.heard.trim() ? { ...s, phase: 'cancelled' } : { ...VOICE_IDLE, lang: s.lang }
+    case 'restore':
+      return s.phase === 'cancelled' ? { ...s, phase: 'inserted' } : s
     case 'dismiss':
       if (voiceActive(s)) return s
       return { ...VOICE_IDLE, lang: s.lang }
@@ -173,11 +182,11 @@ export function voiceReducer(s: VoiceState, a: VoiceAction): VoiceState {
 
 /**
  * What the field shows while it listens and once it is done: what was typed,
- * then what was heard. `null` when the field is the user's own (idle, or an
- * error with nothing heard).
+ * then what was heard. `null` when the field is the user's own (idle,
+ * cancelled, or an error with nothing heard).
  */
 export function voiceFieldText(s: VoiceState): string | null {
-  if (s.phase === 'idle' || s.phase === 'error') return null
+  if (s.phase === 'idle' || s.phase === 'cancelled' || s.phase === 'error') return null
   return joinDictation(s.before, s.heard)
 }
 

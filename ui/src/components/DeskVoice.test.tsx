@@ -266,6 +266,37 @@ describe('voice input in the composer', () => {
     await waitFor(() => expect(box().value).toBe(''))
   })
 
+  // 2026-12-29: a user could not cancel voice input with Esc.
+  it('Esc cancels, listening or finishing, wherever the focus is: the box is as it was, and the words can be put back', async () => {
+    const elsewhere = vi.fn()
+    document.body.addEventListener('keydown', elsewhere)
+    try {
+      const mic = await mountComposer()
+      fireEvent.change(box(), { target: { value: 'Please' } })
+      for (const finishing of [false, true]) {
+        const id = nextId
+        fireEvent.click(mic, { detail: 0 })
+        await waitFor(() => expect(mic).toHaveAttribute('data-phase', 'listening'))
+        emit({ kind: 'partial', id, text: 'drop it' })
+        expect(box().value).toBe('Please drop it')
+        if (finishing) fireEvent.click(mic, { detail: 0 })
+        fireEvent.keyDown(document.body, { key: 'Escape' })
+        expect(invoke).toHaveBeenCalledWith('dictation_stop', { id, cancel: true })
+        expect(box().value).toBe('Please')
+        expect(box().readOnly).toBe(false)
+        emit({ kind: 'final', id, text: 'drop it now' })
+        expect(box().value).toBe('Please')
+      }
+      expect(elsewhere).not.toHaveBeenCalled()
+      expect(screen.getByRole('status')).toHaveTextContent('Voice input cancelled.')
+      fireEvent.click(screen.getByTestId('desk-voice-restore'))
+      expect(box().value).toBe('Please drop it')
+      // Not listening: Esc is everyone's again.
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(elsewhere).toHaveBeenCalledTimes(1)
+    } finally { document.body.removeEventListener('keydown', elsewhere) }
+  })
+
   it('a release that the recogniser never answers ends after a few seconds, keeping the words', async () => {
     const mic = await mountComposer()
     fireEvent.click(mic, { detail: 0 })

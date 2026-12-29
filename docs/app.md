@@ -1723,7 +1723,8 @@ says so, rather than sent to Apple; adding it under System Settings →
 Keyboard → Dictation may make it available.
 
 You can talk for as long as you like: it keeps listening through pauses
-until you let go or click.
+until you let go or click. **Esc** cancels: the field goes back to what it
+held before, and *Put the words back* returns them if you did not mean to.
 
 The first time, macOS asks whether Caprock may use the microphone and
 speech recognition. If you let go of the button while it asks, Caprock

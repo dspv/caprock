@@ -2,7 +2,8 @@
  * The microphone in the desktop app's message fields (ADR-102): the chat's
  * field (TerminalKeys) and the composer under a terminal (Composer). Hold to
  * talk — press and hold, speak, release, and the words are in the field, not
- * sent — or click to start and click again to stop. The words appear in the
+ * sent — or click to start and click again to stop. Esc cancels: the field is
+ * as it was, wherever the focus is, and the agent gets no Esc. The words appear in the
  * field as they are heard, after what was typed. A chip beside it says the
  * language (lib/speechlang.ts, the phone's chips) and changes it.
  *
@@ -49,6 +50,8 @@ export interface DeskVoice {
   toggle: () => void
   /** Sent while it listened: stop and drop what comes after. */
   cancel: () => void
+  /** After Esc took the words back: put them in the field after all. */
+  restore: () => void
   /** The field is the user's again (they typed): forget the last result's line. */
   dismiss: () => void
   /** Whether the current dictation is hold-to-talk (vs started by a click). */
@@ -106,6 +109,26 @@ export function useDeskVoice({ enabled, getText, setText }: {
     if (voiceActive(s) && s.id !== null) void deskVoice.stop(s.id, true)
   }, [])
 
+  // Esc cancels the dictation. On the window, before anything else hears it:
+  // with the focus in a terminal the same key would interrupt the agent.
+  const busy = voiceActive(state)
+  useEffect(() => {
+    if (!busy) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      const s = now.current
+      if (!voiceActive(s)) return
+      if (s.id !== null) void deskVoice.stop(s.id, true)
+      else stopEarly.current = true
+      setTextRef.current(s.before)
+      dispatch({ type: 'discard' })
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [busy])
+
   const start = () => {
     if (voiceActive(now.current)) return
     const tag = speechLang()
@@ -152,7 +175,7 @@ export function useDeskVoice({ enabled, getText, setText }: {
     needsModel: available && !ready,
     engine,
     state,
-    busy: voiceActive(state),
+    busy,
     lang,
     holding,
     pickLang: (tag) => {
@@ -192,6 +215,7 @@ export function useDeskVoice({ enabled, getText, setText }: {
       else stopEarly.current = true
       dispatch({ type: 'cancel' })
     },
+    restore: () => dispatch({ type: 'restore' }),
     dismiss: () => dispatch({ type: 'dismiss' }),
   }
 }
@@ -209,11 +233,13 @@ export function deskVoiceLine(v: DeskVoice): { tone: 'live' | 'muted' | 'danger'
       if (s.asking) return { tone: 'muted', text: 'Waiting for macOS to allow the microphone and speech recognition for Caprock…' }
       return {
         tone: 'live',
-        text: `Listening in ${name} — ${v.holding ? 'release to stop' : 'click the mic to stop'}. Recognised on ${where}; nothing is sent.`,
+        text: `Listening in ${name} — ${v.holding ? 'release to stop' : 'click the mic to stop'}, Esc to cancel. Recognised on ${where}; nothing is sent.`,
       }
     case 'stopping':
     case 'final':
-      return { tone: 'muted', text: 'Finishing…' }
+      return { tone: 'muted', text: 'Finishing… Esc to cancel.' }
+    case 'cancelled':
+      return { tone: 'muted', text: 'Voice input cancelled.' }
     case 'inserted':
       return s.error ? { tone: 'muted', text: voiceMessage(s.error, name, v.engine) } : null
     case 'error':
@@ -299,6 +325,17 @@ export function DeskVoiceLine({ v, className = '' }: { v: DeskVoice; className?:
       className={`text-[12px] leading-snug ${line.tone === 'danger' ? 'text-danger' : line.tone === 'live' ? 'text-fg' : 'text-fg-muted'} ${className}`}>
       {line.tone === 'live' && <span className="text-danger">● </span>}
       {line.text}
+      {v.state.phase === 'cancelled' && (
+        <>
+          {' '}
+          <button type="button" data-testid="desk-voice-restore"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={v.restore}
+            className="font-medium text-accent underline-offset-2 hover:underline">
+            Put the words back
+          </button>
+        </>
+      )}
       {settings && (
         <>
           {' '}
