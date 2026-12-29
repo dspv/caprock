@@ -14,7 +14,7 @@ import (
 
 // teamMCPInstructions is added to the MCP server's instructions on a computer
 // in a team, and only there (ADR-120: nothing of Teams before enrolment).
-const teamMCPInstructions = " This computer is in a Caprock Teams team: team_rules lists the rules its admin set for a repository; follow them."
+const teamMCPInstructions = " This computer is in a Caprock Teams team: team_rules lists the rules its admin set for a repository; follow them. search_memories and current_decisions also return team_memories: what the team decided or found out, approved by a person on its server; where one disagrees with a memory of the user's own, ask the user which holds."
 
 // teamMCPTools are the Teams tools, registered only while this computer is
 // enrolled: a solo install's tool list is unchanged. The list is read when

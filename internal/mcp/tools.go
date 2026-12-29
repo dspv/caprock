@@ -568,7 +568,7 @@ func (t *tools) searchMemories(ctx context.Context, args json.RawMessage) (any, 
 		out = append(out, m)
 	}
 	project := q.Get("project")
-	if project != "" && len(out) == 0 {
+	if project != "" && len(out) == 0 && len(t.teamFound(q.Get("q"), project).Memories) == 0 {
 		if err := t.knownProject(ctx, project); err != nil {
 			return nil, err
 		}
@@ -576,6 +576,8 @@ func (t *tools) searchMemories(ctx context.Context, args json.RawMessage) (any, 
 	res := map[string]any{"total": g.Total, "returned": len(out), "memories": out}
 	noteConflicts(res, out)
 	noteOmi(res, out)
+	shared := t.teamFound(q.Get("q"), project)
+	noteTeam(res, shared)
 	if !q.Has("q") {
 		return res, nil
 	}
@@ -588,7 +590,7 @@ func (t *tools) searchMemories(ctx context.Context, args json.RawMessage) (any, 
 		terms = append(terms, tm)
 	}
 	res["term_matches"] = terms
-	if len(out) == 0 {
+	if len(out) == 0 && len(shared.Memories) == 0 {
 		res["hint"] = "No memory matched. Retry once with another spelling or in the user's language, then try search_prose."
 	} else if h := weakTermHint(g.TermHits); h != "" {
 		res["hint"] = h
@@ -717,7 +719,9 @@ func (t *tools) currentDecisions(ctx context.Context, args json.RawMessage) (any
 	res := map[string]any{"project": project, "decisions": out}
 	noteConflicts(res, out)
 	noteOmi(res, out)
-	if len(out) == 0 {
+	shared := t.teamDecisions(ctx, project, named)
+	noteTeam(res, shared)
+	if len(out) == 0 && len(shared.Memories) == 0 {
 		if named {
 			if err := t.knownProject(ctx, project); err != nil {
 				return nil, err

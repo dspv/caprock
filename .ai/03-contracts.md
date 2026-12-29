@@ -10154,6 +10154,13 @@ idempotentHint: true` but `tell_session`, `inbox`, `hand_over` and `start_teamma
   project.* A known project with nothing that matches is an ordinary
   empty answer.
 
+- **`team_memories`** in the answers of `search_memories` and
+  `current_decisions`, only on a computer in a Caprock Teams team with Receive
+  on and outside a folder excluded from it: `{layer: "team", team, memories:
+  [{kind, title, text, applies_to?, changed_at, superseded_by?}]}`, read from
+  `team-memories.json`, at most 5 in a search and 20 decisions and
+  conventions, each whole. They stand beside the user's own memories, never
+  among them.
 - **`search_memories`** `{query?, project?, limit? (30, at most 50)}` → `GET /v1/brain?summaries=1&q&project&limit`
   → `{total, returned, memories: [{id, kind, title, summary, project,
   session_id, pinned, created_at, topics[], keywords[], superseded_by?,
@@ -15209,9 +15216,9 @@ The messages a computer joined to a Caprock Teams server exchanges with it
 definition; this section says how they are used. Example payloads, which
 the server decodes too: `teamapi/testdata/*.json`.
 
-**Version.** Contract **1.5**: `teamapi.Major` 1, `teamapi.Minor` 5 (1.1
+**Version.** Contract **1.6**: `teamapi.Major` 1, `teamapi.Minor` 6 (1.1
 added rules, 1.2 merges and tags, 1.3 the person code, 1.4 passes for live
-links, 1.5 a merge's cloud agent). Every
+links, 1.5 a merge's cloud agent, 1.6 memories and proposals). Every
 path carries the major; every report and enrolment carries both. An added
 optional field raises the minor and is ignored by a side that does not know
 it. A removed field or a changed meaning is a new major; a server answers
@@ -15229,7 +15236,33 @@ POST /team/v1/report  UsageReport {major, minor, status, buckets[≤500]} → {a
 POST /team/v1/leave   {reason} → 204                                                               Bearer machine_secret
 GET  /team/v1/rules   If-None-Match: "<version>" → RulesResponse {version, rules[]} or 304          Bearer machine_secret; 404 = not offered
 POST /team/v1/pass    PassRequest {link} → {pass}                                                  Bearer machine_secret; 409 unnamed
+GET  /team/v1/memories   If-None-Match: "<version>" → MemoriesResponse {version, memories[]} or 304  Bearer machine_secret; 404 = not offered
+POST /team/v1/proposals  Proposal {id, kind, title, text, repo?, supersedes?, base?} → ProposalState   Bearer machine_secret
+GET  /team/v1/proposals  → ProposalsResponse {proposals[]}: this machine's own                        Bearer machine_secret; 404 = not offered
 ```
+
+**Memories and proposals** (contract 1.6, features `memories`, `proposals`;
+[ADR-120](08-decisions.md); `teamapi/memories.go`). A team memory is `id`,
+`kind` (`decision`, `convention`, `finding`), `title`, `text`, `repos` (web
+URLs; empty: every repository), `revision`, `updated_at` and `superseded_by`,
+the id of the memory that replaced it. The laptop asks for them each round
+while Receive is on and keeps at most 500, titles to 120 and texts to 2,000
+runes, whatever the server sends. They are never merged into 2nd Brain.
+
+`Proposal` is the only upward type that carries words, and has its own field
+test. It is sent on the user's click alone, holds what the form showed, and
+names no session, path or person. `id` is random and made on the laptop: the
+same id sent again changes nothing. `supersedes` names the team memory it
+would replace and `base` the revision of it the proposer saw; a server checks
+both again when a maintainer approves. The laptop refuses to propose
+(`team.ErrPropose`, 409 on its own route): an entity; a memory imported from
+Obsidian, Omi, Pocket or an export; one from a folder labelled Personal or a
+repository or folder excluded from the team; one whose session is not on this
+computer, since its folder cannot be checked; text the redaction filter finds
+a secret in; a second proposal of one memory while the first waits. A
+`ProposalState` is `id`, `state` (`pending`, `approved`, `rejected`),
+`reason`, `memory_id`, `updated_at`; the laptop asks for them in a round only
+while one of its own is pending.
 
 **Passes** (contract 1.4, feature `passes`; [ADR-132](08-decisions.md)).
 Asked only when the user confirms who they are to a teammate's live link.
@@ -15246,9 +15279,10 @@ laptop's own word; for any other it answers `409 unnamed`, and Caprock tells
 the user which machine number to give the admin (`team.ErrUnnamed`).
 
 **Features** in `hello`: `usage` (report), `leave`, `rules` (1.1);
-reserved for later minors: `memories`, `proposals`. A laptop uses only what
-`hello` lists, except `rules`, which it asks for each round while Receive is
-on and takes a 404 as "not offered" (one GET, nothing sent up).
+`passes` (1.4), `memories` and `proposals` (1.6). A laptop uses only what
+`hello` lists, except `rules` and `memories`, which it asks for each round
+while Receive is on and takes a 404 as "not offered" (one GET each, nothing
+sent up).
 
 **`rules[]`** — `id`, `title`, `text`, `repos` (web URLs; empty: every
 repository), `author`, `revision`, `updated_at` (unix ms). The laptop keeps
@@ -15335,12 +15369,19 @@ preview.
 **The daemon's Teams routes** (dashboard, loopback; 404 until joined):
 `GET /v1/team` → `team.View` (`team`, `server`, `person`, `joined_at`, `report`,
 `receive`, `hide_email`, `hide_branch`, `hide_dir`, `exclude`, `last_sent`,
-`last_error`, `running`, `rules`, `rules_at`; never the secret); `PUT /v1/team` with any of
+`last_error`, `running`, `rules`, `rules_at`, `memories`; never the secret); `PUT /v1/team` with any of
 `report`, `receive`, `hide_email`, `hide_branch`, `hide_dir`, `exclude`;
 `GET /v1/team/preview` → `{summary: {buckets, sessions, repos, cost_usd,
 first_hour, last_hour, commits, loops, skipped}, pages}`, `pages` exactly as
 a round would send them; `POST /v1/team/leave {keep_server_data?}` →
-`{left, server_deleted, server_error?}`. `POST /v1/team/reload`, Bearer with
+`{left, server_deleted, server_error?}`; `GET /v1/team/memories` → `{team,
+receive, memories, proposals}` from this computer's files (`team.Shared`).
+Only from this computer itself, never a paired phone or a linked one: `GET
+/v1/team/proposal?memory=<id>` → `team.Draft {team, server, kind, title,
+text, repo?, current}`, what proposing it would send, and `POST
+/v1/team/proposals {memory, kind, title, text, everywhere, supersedes?,
+base?}` → the proposal; the repository is always the memory's own.
+`POST /v1/team/reload`, Bearer with
 `runtime.json`'s token (the CLI's), → `{running}`. `GET /v1/status` carries
 `teams` (the same `team.View`) only on a computer that joined.
 
@@ -15351,7 +15392,10 @@ secret: keychain item `dev.caprock.teams`, else `team-machine-secret`
 (0600). `team-last-sent.json`: the pages last accepted. `team-rules.json`
 (0600): `version`, `fetched_at`, `rules`. `team-rules-given.json` (0600):
 per session, `session_id`, `at`, `repo`, `rules` as `id@revision`, newest
-500. `caprock team leave` calls `/leave` and deletes them all.
+500. `team-memories.json` (0600): `version`, `fetched_at`, `memories`.
+`team-proposals.json` (0600): each proposal with `memory` (the 2nd Brain
+memory it was made from), `sent_at`, `state`, `reason`, newest 500.
+`caprock team leave` calls `/leave` and deletes them all.
 
 ## Statusline
 

@@ -37,13 +37,15 @@ func teamCmd() *cobra.Command {
 			"Nothing here runs until you join. Once joined, this computer sends that\n" +
 			"server usage counters per session and hour (agent, model, tokens, cost,\n" +
 			"re-reads, commit hashes, loops by tool name) with the repository, branch,\n" +
-			"folder name and Git email, and the numbers of merged pull requests and the\n" +
-			"tags that hold those commits —\n" +
+			"folder name and Git email, and the numbers of merged pull requests, which\n" +
+			"cloud agent opened one, and the tags that hold those commits —\n" +
 			"never prompts, replies, tool input or output, commands, files or commit\n" +
-			"messages. `caprock team preview` prints exactly what the next report sends.",
+			"messages. `caprock team preview` prints exactly what the next report sends.\n\n" +
+			"One thing with words in it can go, and only when you send it yourself: a\n" +
+			"2nd Brain memory you propose to the team, after you saw its whole text.",
 		RunE: func(cmd *cobra.Command, _ []string) error { return teamStatus(cmd.OutOrStdout()) },
 	}
-	cmd.AddCommand(teamJoinCmd(), teamPreviewCmd(), teamStatusCmd(), teamSetCmd(), teamExcludeCmd(), teamIncludeCmd(), teamRulesCmd(), teamLeaveCmd())
+	cmd.AddCommand(teamJoinCmd(), teamPreviewCmd(), teamStatusCmd(), teamSetCmd(), teamExcludeCmd(), teamIncludeCmd(), teamRulesCmd(), teamMemoriesCmd(), teamProposeCmd(), teamLeaveCmd())
 	return cmd
 }
 
@@ -550,6 +552,9 @@ func teamStatus(out io.Writer) error {
 	fmt.Fprintf(out, "  Receive:    %s\n", onOff(st.Receive))
 	if rs, err := team.LoadRules(dir); err == nil && st.Receive {
 		fmt.Fprintf(out, "  Rules:      %d\n", len(rs.Rules))
+	}
+	if ms, err := team.LoadMemories(dir); err == nil && st.Receive && ms.Version != "" {
+		fmt.Fprintf(out, "  Memories:   %d\n", len(team.CurrentMemories(ms.Memories)))
 	}
 	fmt.Fprintf(out, "  Hidden:     email %s, branch %s, folder %s\n", onOff(st.HideEmail), onOff(st.HideBranch), onOff(st.HideDir))
 	for _, e := range st.Exclude {

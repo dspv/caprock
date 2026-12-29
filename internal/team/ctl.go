@@ -110,6 +110,7 @@ type View struct {
 	Running    bool     `json:"running"`
 	Rules      int      `json:"rules"`              // team rules on this computer now
 	RulesAt    int64    `json:"rules_at,omitempty"` // when they were last taken, unix ms
+	Memories   int      `json:"memories"`           // current team memories on this computer
 }
 
 func (c *Controller) view(s State) View {
@@ -122,6 +123,9 @@ func (c *Controller) view(s State) View {
 		LastSent: s.LastSent, LastError: s.LastErr, Running: c.Running()}
 	if rs, err := LoadRules(c.DataDir); err == nil {
 		v.Rules, v.RulesAt = len(rs.Rules), rs.FetchedAt
+	}
+	if ms, err := LoadMemories(c.DataDir); err == nil {
+		v.Memories = len(CurrentMemories(ms.Memories))
 	}
 	return v
 }

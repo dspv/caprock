@@ -98,10 +98,17 @@ func clip(s string, n int) string {
 
 // FetchRules asks the server for its rules unless they did not change. It
 // reports whether the server has the feature at all (a 404 means it does not).
-func (c *Client) FetchRules(ctx context.Context, have string) (teamapi.RulesResponse, bool, bool, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Base+teamapi.PathRules, nil)
+func (c *Client) FetchRules(ctx context.Context, have string) (r teamapi.RulesResponse, supported, changed bool, err error) {
+	supported, changed, err = c.fetch(ctx, teamapi.PathRules, have, &r)
+	return r, supported, changed, err
+}
+
+// fetch is a GET that may answer 304 to the version this laptop has, or 404
+// when the server does not offer it.
+func (c *Client) fetch(ctx context.Context, path, have string, out any) (supported, changed bool, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Base+path, nil)
 	if err != nil {
-		return teamapi.RulesResponse{}, false, false, err
+		return false, false, err
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.Secret)
@@ -110,22 +117,19 @@ func (c *Client) FetchRules(ctx context.Context, have string) (teamapi.RulesResp
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return teamapi.RulesResponse{}, false, false, err
+		return false, false, err
 	}
 	defer resp.Body.Close()
 	switch resp.StatusCode {
 	case http.StatusNotModified:
-		return teamapi.RulesResponse{}, true, false, nil
+		return true, false, nil
 	case http.StatusNotFound:
-		return teamapi.RulesResponse{}, false, false, nil
+		return false, false, nil
 	case http.StatusOK:
-		var r teamapi.RulesResponse
-		if err := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 4<<20)).Decode(&r); err != nil {
-			return r, true, false, err
-		}
-		return r, true, true, nil
+		err := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 4<<20)).Decode(out)
+		return true, err == nil, err
 	}
-	return teamapi.RulesResponse{}, true, false, &ServerError{Status: resp.StatusCode}
+	return true, false, &ServerError{Status: resp.StatusCode}
 }
 
 // syncRules takes the server's rules into RulesFile while Receive is on.

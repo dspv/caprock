@@ -8,8 +8,9 @@
  * shows the next report as it would go.
  */
 import { useState } from 'react'
-import { api, errText, type TeamPatch, type TeamPreview, type TeamView } from '@/lib/api'
+import { api, errText, type TeamMemory, type TeamPatch, type TeamPreview, type TeamView } from '@/lib/api'
 import { extTitle } from '@/lib/externalLinks'
+import { proposalWord } from '@/lib/teamProposal'
 import { useApi } from '@/lib/useApi'
 import { Details, Section, Toggle } from './SettingsParts'
 
@@ -17,7 +18,7 @@ const SMALL = 'h-8 rounded-[7px] border border-[var(--app-hairline-strong)] px-3
 const DANGER = 'h-8 rounded-[7px] border border-[var(--app-hairline-strong)] px-3 text-[13px] font-medium text-fg hover:border-danger hover:text-danger disabled:opacity-50'
 
 export const SENT_LINE =
-  'Per session and hour: agent, model, tokens, cost, re-reads, loops by tool name and commit hashes, with the repository, branch, folder name and Git email, and per repository the numbers of merged pull requests and the tags that hold those commits — sent to your team’s server only, never to caprock.dev. Never prompts, replies, tool input or output, commands, files or commit messages.'
+  'Per session and hour: agent, model, tokens, cost, re-reads, loops by tool name and commit hashes, with the repository, branch, folder name and Git email, and per repository the numbers of merged pull requests, which cloud agent opened one, and the tags that hold those commits — sent to your team’s server only, never to caprock.dev. Never prompts, replies, tool input or output, commands, files or commit messages.'
 
 function when(ms?: number): string {
   if (!ms) return 'never'
@@ -124,6 +125,40 @@ export function OpenLiveLink() {
   )
 }
 
+const KIND: Record<TeamMemory['kind'], string> = { decision: 'Decision', convention: 'Convention', finding: 'Finding' }
+
+/** What the team decided and found out, and what this user proposed. */
+export function SharedMemories({ team }: { team: string }) {
+  const { data } = useApi(() => api.teamShared(), [], { live: false })
+  if (!data || (data.memories.length === 0 && data.proposals.length === 0)) {
+    return (
+      <p className="text-[12px] text-fg-muted" data-team-memories>
+        <b className="font-medium text-fg">Team memories</b>: none yet. To propose one, open a memory in 2nd Brain and press <i>Propose to {team}…</i>
+      </p>
+    )
+  }
+  return (
+    <div data-team-memories>
+      <Details summary={`Team memories · ${data.memories.length}${data.proposals.length > 0 ? ` · you proposed ${data.proposals.length}` : ''}`}>
+        <div className="grid gap-3 text-[13px]">
+          {data.memories.map((m) => (
+            <div key={m.id} className="grid gap-0.5">
+              <p className="font-medium [overflow-wrap:anywhere]">{m.title}</p>
+              <p className="whitespace-pre-wrap text-fg-muted [overflow-wrap:anywhere]">{m.text}</p>
+              <p className="text-[12px] text-fg-faint [overflow-wrap:anywhere]">{KIND[m.kind]} · {m.repos?.length ? m.repos.join(', ') : 'every repository'}</p>
+            </div>
+          ))}
+          {data.proposals.length > 0 && (
+            <ul className="grid gap-1" aria-label="What you proposed">
+              {data.proposals.map((p) => <li key={p.id} className="[overflow-wrap:anywhere]">{p.title} <span className="text-fg-muted">· {proposalWord(p)}</span></li>)}
+            </ul>
+          )}
+        </div>
+      </Details>
+    </div>
+  )
+}
+
 export function TeamsSetting() {
   const got = useApi(() => api.team(), [], { live: false })
   const [view, setView] = useState<TeamView | null>(null)
@@ -197,13 +232,13 @@ export function TeamsSetting() {
       <Toggle
         checked={v.receive}
         onChange={(on) => void save({ receive: on })}
-        label="Take team rules"
+        label="Take team rules and memories"
         hint={
           v.receive
             ? v.rules > 0
-              ? `${v.rules} team ${v.rules === 1 ? 'rule' : 'rules'} on this computer; agents are given them at session start, in the repositories each names. caprock team rules lists them.`
-              : 'Agents on this computer are given your team’s rules at session start. The server has sent none yet.'
-            : 'Off: your team’s rules are not taken, and the ones taken before are removed.'
+              ? `${v.rules} team ${v.rules === 1 ? 'rule' : 'rules'} on this computer; agents are given them at session start, in the repositories each names. caprock team rules lists them. The team’s memories they find when they search 2nd Brain.`
+              : 'Agents on this computer are given your team’s rules at session start, and find its memories when they search 2nd Brain. The server has sent no rules yet.'
+            : 'Off: your team’s rules and memories are not taken, and the ones taken before are removed.'
         }
         keep
       />
@@ -232,6 +267,7 @@ export function TeamsSetting() {
           </button>
         </div>
       </div>
+      <SharedMemories team={v.team} />
       <OpenLiveLink />
       <Details summary="What the next report sends">
         <Preview />

@@ -1,0 +1,5 @@
+-- callers: team.(*Controller).draft
+SELECT s.cwd, s.repo_root, (SELECT p.remote_url FROM projects p WHERE p.root = s.repo_root AND s.repo_root <> '' LIMIT 1) FROM sessions s WHERE s.session_id = ?
+    SEARCH s USING INDEX sqlite_autoindex_sessions_1 (session_id=?)
+    CORRELATED SCALAR SUBQUERY 1
+        SEARCH p USING INDEX sqlite_autoindex_projects_1 (root=?)

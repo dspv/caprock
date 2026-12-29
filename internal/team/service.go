@@ -118,8 +118,12 @@ func (s *Service) Round(ctx context.Context) error {
 		}
 		return err
 	}
-	if !st.Report && !st.Receive {
+	if !st.Receive {
 		_ = dropRules(s.DataDir)
+		_ = dropMemories(s.DataDir)
+	}
+	waiting := hasPending(s.DataDir)
+	if !st.Report && !st.Receive && !waiting {
 		return errOff
 	}
 	sec, err := s.Secret.Get(ctx)
@@ -138,9 +142,17 @@ func (s *Service) Round(ctx context.Context) error {
 			if err := syncRules(ctx, s.DataDir, c); err != nil {
 				s.log().Warn("Teams: rules not taken", "component", "teams", "err", err)
 			}
+			if err := syncMemories(ctx, s.DataDir, c); err != nil {
+				s.log().Warn("Teams: memories not taken", "component", "teams", "err", err)
+			}
 		}
-	} else {
-		_ = dropRules(s.DataDir)
+	}
+	if waiting {
+		if c, err := mk(st.Server, st.CAFile, sec); err == nil {
+			if err := syncProposals(ctx, s.DataDir, c); err != nil {
+				s.log().Warn("Teams: proposals not read", "component", "teams", "err", err)
+			}
+		}
 	}
 	if !st.Report {
 		return nil

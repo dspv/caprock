@@ -21,7 +21,7 @@ const Major = 1
 
 // Minor grows with each optional field added under the same major. Both sides
 // ignore fields they do not know, so a minor never breaks either side.
-const Minor = 5
+const Minor = 6
 
 // Paths, under the server's base URL.
 const (
@@ -31,6 +31,9 @@ const (
 	PathLeave  = "/team/v1/leave"
 	PathRules  = "/team/v1/rules" // minor 1: team rules come down
 	PathPass   = "/team/v1/pass"  // minor 4: who opens a live link (pass.go)
+
+	PathMemories  = "/team/v1/memories"  // minor 6: approved memories come down (memories.go)
+	PathProposals = "/team/v1/proposals" // minor 6: a memory proposed, and what became of it
 )
 
 // Features a server may announce in Hello. A laptop shows and uses only what
@@ -39,8 +42,8 @@ const (
 	FeatureUsage     = "usage"     // POST /team/v1/report
 	FeatureLeave     = "leave"     // POST /team/v1/leave deletes this machine's rows
 	FeatureRules     = "rules"     // GET /team/v1/rules (contract 1.1)
-	FeatureMemories  = "memories"  // approved team memories come down (not in 1.0)
-	FeatureProposals = "proposals" // a memory may be proposed on a click (not in 1.0)
+	FeatureMemories  = "memories"  // GET /team/v1/memories (contract 1.6)
+	FeatureProposals = "proposals" // POST and GET /team/v1/proposals (contract 1.6)
 	FeaturePasses    = "passes"    // POST /team/v1/pass (contract 1.4)
 )
 
