@@ -31,14 +31,19 @@
  * until GitHub shows new checks (another commit, or the checks running
  * again, and the line goes) or the agent's session ends. Kept per viewer in
  * memory and localStorage, so a tab switch or a reload keeps it.
+ *
+ * The same two stand beside a release build that stopped (owner, 2026-12-30):
+ * `release` names the tag, Re-run asks for that tag's failed jobs (`POST
+ * …/ci/release/rerun`), and Fix never moves the tag. Kept per tag and
+ * attempt, so a build that stops again can be asked again.
  */
 import { useContext, useEffect, useState } from 'react'
-import { api, type CIJob, type CIState, type SessionSummary, type SpawnRequest } from './api'
+import { api, type CIJob, type CIState, type ReleaseCI, type SessionSummary, type SpawnRequest } from './api'
 import { sendFromApp } from './appSend'
 import { noteQueue } from './queuedMarks'
 import { ciTone, investigateMessage, keyStep, NO_RUNNER_TITLE } from './ci'
 import { AGENT_GRACE_MS, deliveryText, forceErrText, PROGRESS_MAX_MS, typeable } from './prforce'
-import type { MainChecks } from './releasestatus'
+import { releaseBuildChecks, type MainChecks } from './releasestatus'
 import { PipelineHostContext } from './pipelineHost'
 import { everyWhileVisible } from './visible'
 import { sessionTitle } from './sidebar'
@@ -144,13 +149,13 @@ export function mainWorktreeName(branch: string, head: string, attempt = 1): str
  * of its own when its checkout holds other work); else a new agent, already
  * in a new worktree made from origin.
  */
-export function mainFixMessage(o: { branch: string; head: string; repo?: string; runs: CIState['runs']; lines?: string[]; here?: boolean }): string {
+export function mainFixMessage(o: { branch: string; head: string; repo?: string; runs: CIState['runs']; lines?: string[]; here?: boolean; tag?: string }): string {
   const failed: CIJob[] = o.runs.flatMap((r) => r.jobs).filter((j) => ciTone(j) === 'fail')
   const first = failed[0]
   const run = first ? o.runs.find((r) => r.id === first.run_id) : o.runs.find((r) => r.conclusion === 'failure' || r.conclusion === 'timed_out')
   const sha = o.head.slice(0, 7)
   const commit = o.repo ? `https://github.com/${o.repo}/commit/${o.head}` : undefined
-  const where = { text: `${o.branch} at ${sha}`, url: run?.html_url ?? commit }
+  const where = { text: o.tag ? `the release build of ${o.tag}` : `${o.branch} at ${sha}`, url: run?.html_url ?? commit }
   const head = first
     ? investigateMessage({ where, workflow: run?.name, job: first, step: keyStep(first)?.name, lines: o.lines })
     : investigateMessage({ where, workflow: run?.name, job: { name: run?.name ?? 'its checks', html_url: run?.html_url } })
@@ -158,10 +163,11 @@ export function mainFixMessage(o: { branch: string; head: string; repo?: string;
   return [
     head,
     '',
-    `Failed on ${o.branch} at ${o.head}${commit ? ` (${commit})` : ''}: ${names.join(', ') || 'see the runs'}.`,
+    `Failed on ${o.tag ? `tag ${o.tag}` : o.branch} at ${o.head}${commit ? ` (${commit})` : ''}: ${names.join(', ') || 'see the runs'}.`,
     o.here
       ? `Fetch origin and start a new branch from origin/${o.branch} (in a new git worktree if this checkout has uncommitted work or another branch in progress). Find the cause and fix it on that new branch (not ${o.branch}), run the checks locally, push that branch and open a pull request against ${o.branch}. Do not push to ${o.branch}.`
       : `You are in a new worktree made from origin/${o.branch}. Find the cause and fix it on a new branch (not ${o.branch}), run the checks locally, push that branch and open a pull request against ${o.branch}. Do not push to ${o.branch}.`,
+    ...(o.tag ? [`Do not move or delete the tag ${o.tag}, and do not publish or delete a release: say what is needed to finish it.`] : []),
   ].join('\n')
 }
 
@@ -191,6 +197,8 @@ export interface MainFixOptions {
   main?: MainChecks
   /** The default branch's runs as last read (…/ci/main): the failed job and its log. */
   ci?: CIState
+  /** The release build it is about instead of the default branch (`main` and `ci` are then not read; `branch` is where its fix goes). */
+  release?: { ci: ReleaseCI; branch: string }
   /** Whether GitHub is connected, as the last answer said. */
   connected?: boolean
   /** May act: a paired device that may only watch may not. */
@@ -202,7 +210,10 @@ export interface MainFixOptions {
 /** The Release section's Fix and Re-run on the default branch: state, reasons, and doing them. */
 export function useMainFix(o: MainFixOptions) {
   load()
-  const { sessionId, session, root, repo, main, ci, connected, canControl, onDone } = o
+  const { sessionId, session, root, repo, connected, canControl, onDone, release } = o
+  const main = release ? releaseBuildChecks(release.ci, release.branch) : o.main
+  const tag = release?.ci.tag
+  const allRuns = release ? (release.ci.run ? [release.ci.run] : []) : o.ci?.runs ?? []
   const host = useContext(PipelineHostContext)
   const [confirm, setConfirm] = useState<MainAction>()
   const [busy, setBusy] = useState(false)
@@ -210,7 +221,7 @@ export function useMainFix(o: MainFixOptions) {
   const [failed, setFailed] = useState<string>()
   const [, bump] = useState(0)
   const action = mainAction(main)
-  const key = root && main?.head ? mainKey(root, main.head) : ''
+  const key = root && main?.head ? mainKey(root, tag ? `${tag}#${release?.ci.run?.id}.${release?.ci.run?.attempt ?? 1}` : main.head) : ''
   const sessionOf = (id: string): SessionSummary | null | undefined => {
     const own = session && id === session.session_id && session.status ? session : undefined
     return host.sessions ? host.sessions.find((x) => x.session_id === id) ?? own ?? null : own
@@ -229,24 +240,30 @@ export function useMainFix(o: MainFixOptions) {
   }
   const branch = main?.branch ?? 'the default branch'
   const sha = main?.sha ?? main?.head?.slice(0, 7) ?? ''
+  // What failed, as every line names it: *master’s checks* on a commit, or
+  // *v0.252.0’s build*.
+  const name = tag ?? branch
+  const what = tag ? `${tag}’s build` : `${branch}’s checks`
+  const short = tag ? what : `${branch}’s CI`
+  const on = tag ? '' : ` on ${sha}`
   const failedJobs = main?.failed.length ? ` (${main.failed.join(', ')})` : ''
   const target = plan.mode === 'queue' ? sessionTitle(plan.to) : ''
   const title = (kind: MainAction): string => kind === 'fix'
     ? plan.mode === 'queue'
-      ? `Ask ${target} to find why ${branch}’s checks failed on ${sha}${failedJobs}, fix it on a new branch and open a pull request. It never pushes to ${branch}.`
-      : `Start a new agent in a worktree from origin/${branch} to find why ${branch}’s checks failed on ${sha}${failedJobs}, fix it on a new branch and open a pull request. It never pushes to ${branch}.`
-    : `${NO_RUNNER_TITLE} Run ${branch}’s ${main?.failed.length === 1 ? 'job' : 'jobs'} GitHub gave no machine on ${sha} again${failedJobs}: its failed jobs only. Needs the token’s Actions (write) permission.`
+      ? `Ask ${target} to find why ${what} failed${on}${failedJobs}, fix it on a new branch and open a pull request. It never pushes to ${branch}.`
+      : `Start a new agent in a worktree from origin/${branch} to find why ${what} failed${on}${failedJobs}, fix it on a new branch and open a pull request. It never pushes to ${branch}.`
+    : `${NO_RUNNER_TITLE} Run ${name}’s ${main?.failed.length === 1 ? 'job' : 'jobs'} GitHub gave no machine${on} again${failedJobs}: its failed jobs only. Needs the token’s Actions (write) permission.`
   const confirmText = (kind: MainAction): string => {
-    if (kind === 'rerun') return `Re-run ${branch}’s ${main?.failed.length === 1 ? 'job' : 'jobs'} GitHub gave no machine on ${sha}?`
-    if (plan.mode === 'queue') return `Ask ${target} to fix ${branch}’s checks on ${sha} on a new branch and open a pull request? It never pushes to ${branch}.`
+    if (kind === 'rerun') return `Re-run ${name}’s ${main?.failed.length === 1 ? 'job' : 'jobs'} GitHub gave no machine${on}?`
+    if (plan.mode === 'queue') return `Ask ${target} to fix ${what}${on} on a new branch and open a pull request? It never pushes to ${branch}.`
     const lead = plan.instead ? `${plan.instead.replace(/ — start a new agent instead\?$/, '.')} ` : ''
-    return `${lead}Start a new agent in a new worktree from origin/${branch} to fix ${branch}’s checks on ${sha} and open a pull request? It never pushes to ${branch}.`
+    return `${lead}Start a new agent in a new worktree from origin/${branch} to fix ${what}${on} and open a pull request? It never pushes to ${branch}.`
   }
   // The question before Confirm, naming who gets it (owner, 2026-12-01).
   const ask = (kind: MainAction): Ask => {
     if (kind === 'rerun') return { lead: 'Re-run?' }
-    if (plan.mode === 'queue') return { lead: 'Ask ', name: target, rest: ` to fix ${branch}’s CI?` }
-    return plan.instead ? { lead: plan.instead, wrap: true } : { lead: `New agent to fix ${branch}’s CI?` }
+    if (plan.mode === 'queue') return { lead: 'Ask ', name: target, rest: ` to fix ${short}?` }
+    return plan.instead ? { lead: plan.instead, wrap: true } : { lead: `New agent to fix ${short}?` }
   }
   // Where a fix went: the app's toast with Show (components/SentToast), else the plain one.
   const tell = (said: string, plain: string, to?: string) => {
@@ -275,7 +292,7 @@ export function useMainFix(o: MainFixOptions) {
         setFailed(`Not delivered: ${name} ended before its turn did`)
       } else {
         progress.set(k, { ...g, pending: undefined, text: deliveryText(true, name) })
-        tell(`Fix ${branch}: ${deliveryText(true, name)}`, `${branch}: ${deliveryText(true, name)}`, g.to)
+        tell(`Fix ${tag ?? branch}: ${deliveryText(true, name)}`, `${tag ?? branch}: ${deliveryText(true, name)}`, g.to)
       }
       save()
       bump((x) => x + 1)
@@ -288,42 +305,42 @@ export function useMainFix(o: MainFixOptions) {
     setFailed(undefined)
     if (!main?.head || !key || busy) return
     const no = why(kind)
-    if (no) { setFailed(`${kind === 'fix' ? `Fix ${branch}` : `Re-run ${branch}`}: ${no}`); return }
+    if (no) { setFailed(`${kind === 'fix' ? `Fix ${name}` : `Re-run ${name}`}: ${no}`); return }
     if (progress.get(key) && standing(Date.now())) return
     setBusy(true)
     try {
       if (kind === 'rerun') {
-        const r = await api.sessionCIMainRerun(sessionId, main.head)
+        const r = tag ? await api.sessionCIReleaseRerun(sessionId, tag) : await api.sessionCIMainRerun(sessionId, main.head)
         progress.set(key, { kind, at: Date.now(), jobs: r.jobs })
       } else {
-        const runs = ci?.runs ?? []
+        const runs = allRuns
         const first = runs.flatMap((r) => r.jobs).find((j) => ciTone(j) === 'fail')
         let lines: string[] | undefined
         if (first) {
-          try { lines = (await api.sessionCILog(sessionId, first.id, 'main')).lines } catch { /* the job's link has it */ }
+          try { lines = (await api.sessionCILog(sessionId, first.id, tag ? 'release' : 'main')).lines } catch { /* the job's link has it */ }
         }
         const attempt = (kept?.kind === 'fix' ? kept.attempt ?? 1 : 0) + 1
         if (plan.mode === 'queue') {
           // The chat field's own way: the session's chat shows the bubble at
           // once, with where it came from.
-          const text = mainFixMessage({ branch, head: main.head, repo, runs, lines, here: true })
-          const res = await sendFromApp(plan.to.session_id, text, `from CI · Fix ${branch} at ${sha}`)
+          const text = mainFixMessage({ branch, head: main.head, repo, runs, lines, here: true, tag })
+          const res = await sendFromApp(plan.to.session_id, text, tag ? `from CI · Fix ${tag}` : `from CI · Fix ${branch} at ${sha}`)
           const said = deliveryText(res.sent, target)
           progress.set(key, { kind, at: Date.now(), to: plan.to.session_id, name: target, text: said, pending: res.sent ? undefined : res.queued?.id, attempt })
-          tell(`Fix ${branch}: ${said}`, `${branch}: ${said}`, plan.to.session_id)
+          tell(`Fix ${name}: ${said}`, `${name}: ${said}`, plan.to.session_id)
         } else {
-          const text = mainFixMessage({ branch, head: main.head, repo, runs, lines })
+          const text = mainFixMessage({ branch, head: main.head, repo, runs, lines, tag })
           const req: SpawnRequest = { cwd: root, worktree: mainWorktreeName(branch, main.head, attempt), worktree_base: branch, worktree_pull: true, prompt: text }
-          const to = (await host.onStartAgent!(req, `${branch} CI`, sessionId)) || undefined
+          const to = (await host.onStartAgent!(req, `${name} CI`, sessionId)) || undefined
           progress.set(key, { kind, at: Date.now(), to, attempt })
-          tell(`Started a new agent: ${branch} CI`, `Started an agent on ${branch} at ${sha}`, to)
+          tell(`Started a new agent: ${name} CI`, `Started an agent on ${tag ?? `${branch} at ${sha}`}`, to)
         }
       }
       save()
       bump((x) => x + 1)
       onDone?.()
     } catch (e) {
-      const text = `${kind === 'fix' ? `Fix ${branch}` : `Re-run ${branch}`}: ${forceErrText(e)}`
+      const text = `${kind === 'fix' ? `Fix ${name}` : `Re-run ${name}`}: ${forceErrText(e)}`
       setFailed(text)
       host.onToast?.(text)
     } finally {
@@ -338,5 +355,5 @@ export function useMainFix(o: MainFixOptions) {
     if (g) return !!g.text
     return confirm === action || !!failed
   }
-  return { action, confirm, setConfirm, busy, standing, why, title, confirmText, ask, run, branch, plan, failed, below, active: (now: number) => !!standing(now) }
+  return { action, confirm, setConfirm, busy, standing, why, title, confirmText, ask, run, name, what, plan, failed, below, active: (now: number) => !!standing(now) }
 }

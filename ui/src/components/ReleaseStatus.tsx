@@ -126,7 +126,7 @@ export function ReleaseStrip({ status: s, version, out, words: showWords = true,
   /** The default branch's checks running or red, for *Ready to release · master checks running · 12 of 17*. */
   main?: MainChecks
   now?: number
-  /** The one action beside the default branch's checks (MainFixAction): at the right of their line. */
+  /** The one action beside the default branch's checks or a stopped build (MainFixAction): at the right of their line. */
   action?: ReactNode
   /** Its own line under the words: the action asking, naming who gets it (*Ask caprock to fix master’s CI? Confirm · Cancel*), where it went, or why it did not. */
   below?: ReactNode
@@ -177,6 +177,10 @@ export function ReleaseStrip({ status: s, version, out, words: showWords = true,
             // The checks as squares (owner, 2026-11-30): the words, one
             // square a job, the count; every check in a card on hover.
             ? <ChecksLine checks={w.checks} detail={w.detail} note={wordsTitle} tone={wordsTone} now={now} action={action} beside={beside} />
+            : action && current && w.detail
+              // A stopped build's words with their button: the red step says
+              // *stopped*, so only the reason stands beside it.
+              ? <span className="flex min-w-0 items-start gap-1.5"><span data-release-stage-words title={wordsTitle} className={`min-w-0 tabular-nums ${wordsTone}`}>{w.detail}</span>{action}</span>
             : <span data-release-stage-words title={wordsTitle} className={`tabular-nums ${wordsTone}`}>{current && (w.tone === 'active' || w.detailOnly) && w.detail ? w.detail : w.text}</span>}
       </p>}
       {/* Asking, the question has a line of its own: it names who gets the

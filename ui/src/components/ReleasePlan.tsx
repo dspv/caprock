@@ -769,6 +769,8 @@ export function CockpitRelease({ sessionId, repoRoot, session }: { sessionId: st
     lastTag: repo?.tags?.last, unreleased: repo?.unreleased, merged,
     prs: stats.d?.prs ?? [], cards: board?.cards, releases: board?.releases ?? [], run, checks,
   })
+  // When a Fix or Re-run beside the strip last went through: what it acted on is asked again.
+  const [actedAt, setActedAt] = useState(0)
   // The release run: the kept copy, asked again only while a release is under way.
   const keptRun = useDeckAnswer<SessionRepoCI>(repoRoot ? `release:${repoRoot}` : '')
   // The release pull request's checks, as the CI section last read them.
@@ -781,7 +783,7 @@ export function CockpitRelease({ sessionId, repoRoot, session }: { sessionId: st
   const newest = board?.releases?.[0]
   const moving = before.phase === 'tagged' || !!before.pr || keptRun.d?.release?.state === 'running' || tagUnpublished(repo?.tags?.last?.name, board?.releases ?? [])
     || (!!newest && Date.now() - newest.published_at < OUT_RECENT_MS)
-  const [run] = usePoll<SessionRepoCI>(moving && !!repoRoot, `cockpit-release:${sessionId}`, () => api.sessionCIRelease(sessionId), (d) => d.release?.state === 'running', CI_RUNNING_MS, repoRoot ? `release:${repoRoot}` : undefined,
+  const [run] = usePoll<SessionRepoCI>(moving && !!repoRoot, `cockpit-release:${sessionId}:${actedAt}`, () => api.sessionCIRelease(sessionId), (d) => d.release?.state === 'running', CI_RUNNING_MS, repoRoot ? `release:${repoRoot}` : undefined,
     (prev, next) => !!next.error && !!prev.release && !next.release)
   const status = run?.release === keptRun.d?.release ? before : statusOf(run?.release, prChecks)
   // The open pull request in flight that is not the release one: the batch.
@@ -805,7 +807,6 @@ export function CockpitRelease({ sessionId, repoRoot, session }: { sessionId: st
   // After a Re-run or a Fix beside *master failed* the default branch is
   // asked again (at the running pace while its checks run), so the line
   // moves on when GitHub shows them.
-  const [actedAt, setActedAt] = useState(0)
   const askMain = ready && !!repoRoot && (Date.now() - lastMerge < MAIN_ASK_MS || keptMain.d?.ci?.state === 'running' || Date.now() - actedAt < MAIN_ASK_MS)
   const [mainRead] = usePoll<SessionRepoCI>(askMain, `cockpit-main:${sessionId}:${actedAt}`, () => api.sessionCIMain(sessionId), (d) => d.ci?.state === 'running', CI_RUNNING_MS, repoRoot ? `main:${repoRoot}` : undefined, keepMainCI)
   const mainAnswer = mainRead ?? keptMain.d
@@ -814,6 +815,9 @@ export function CockpitRelease({ sessionId, repoRoot, session }: { sessionId: st
   // jobs GitHub gave no machine.
   const canControl = useCanControl()
   const mainFix = useMainFix({ sessionId, session, root: repoRoot, repo: mainAnswer?.repo, main, ci: mainAnswer?.ci, connected: mainAnswer?.connected, canControl, onDone: () => setActedAt(Date.now()) })
+  // The same beside a release build that stopped (owner, 2026-12-30).
+  const relBuild = run?.release ?? keptRun.d?.release
+  const buildFix = useMainFix({ sessionId, session, root: repoRoot, repo: relBuild?.repo, release: relBuild ? { ci: relBuild, branch: board?.default_branch ?? 'master' } : undefined, connected: (run ?? keptRun.d)?.connected, canControl, onDone: () => setActedAt(Date.now()) })
   if (!plan) return null
   const n = plan.rows.length
   const merge = plan.ships === 'merge'
@@ -871,6 +875,8 @@ export function CockpitRelease({ sessionId, repoRoot, session }: { sessionId: st
   // dots only said *released* again.
   const sealed = outFold && (repo || work.data) ? outFold : undefined
   const words = head.state !== 'idle' ? stageWords(status, stripStages(status, { out }), { cards: board?.cards, out, now, batch, main }) : undefined
+  // Which of the two acts here: the default branch's checks, or this tag's stopped build.
+  const stripFix = words?.checks && main ? mainFix : words?.key === 'builds' && words.tone === 'fail' && relBuild?.tag === `v${status.version}` ? buildFix : undefined
   const viaInWords = !!via && words?.key === 'merged'
   // The pull request the words wait for is always on view (owner,
   // 2026-11-23): marked among the hint's rows when it is one of them, else
@@ -895,8 +901,8 @@ export function CockpitRelease({ sessionId, repoRoot, session }: { sessionId: st
             : <NotesHead head={head} />}
           {head.state !== 'idle' && !sealed && <ReleaseStrip status={status} out={out} words={!outFold} cards={board?.cards} batch={batch} main={main} now={now} beside
             href={wordsHref} kept={keptText ? `${keptText}, being read again` : undefined}
-            action={words?.checks && main && mainFix.action ? <MainFixAction f={mainFix} now={Date.now()} /> : undefined}
-            below={words?.checks && main && mainFix.below(Date.now()) ? <MainFixAction f={mainFix} now={Date.now()} place="below" /> : undefined} />}
+            action={stripFix?.action ? <MainFixAction f={stripFix} now={Date.now()} /> : undefined}
+            below={stripFix?.below(Date.now()) ? <MainFixAction f={stripFix} now={Date.now()} place="below" /> : undefined} />}
           {hint && hintRows.length > 0 && <NextHintLine hint={hint} rows={hintRows} root={plan.root} waited={waitedInRows ? waited : undefined} />}
         </div>
         {entries.length > 0 && (

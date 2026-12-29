@@ -174,3 +174,57 @@ func TestSessionCIMainRerun(t *testing.T) {
 		t.Fatalf("GitHub was asked %v", posted)
 	}
 }
+
+// The Release section's Re-run beside a build that stopped: the failed jobs
+// of that tag's run alone, from the machine, never a phone; a tag is needed
+// and an older one is refused in words.
+func TestSessionCIReleaseRerun(t *testing.T) {
+	var mu sync.Mutex
+	posted := 0
+	s, _, controller, _, _, _ := githubServer(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/ada/repo/actions/runs/40/rerun-failed-jobs":
+			mu.Lock()
+			posted++
+			mu.Unlock()
+			w.WriteHeader(http.StatusCreated)
+		case r.URL.Path == "/repos/ada/repo/actions/runs" && q.Get("event") == "push":
+			_, _ = w.Write([]byte(`{"workflow_runs":[{"id":40,"name":"release","event":"push","status":"completed","conclusion":"failure","head_branch":"v1.2.0","head_sha":"s40","workflow_id":9,"created_at":"2026-10-06T11:55:00Z","updated_at":"2026-10-06T12:10:00Z","run_started_at":"2026-10-06T11:55:00Z"}]}`))
+		case r.URL.Path == "/repos/ada/repo/actions/runs/40/jobs":
+			_, _ = w.Write([]byte(`{"jobs":[{"id":401,"run_id":40,"name":"linux","status":"completed","conclusion":"success"},{"id":402,"run_id":40,"name":"mac","status":"completed","conclusion":"failure"}]}`))
+		default:
+			repoCIRoutes(w, r)
+		}
+	})
+	if err := store.UpsertSession(context.Background(), s.d.Store.DB(), "s1", store.SessionPatch{Cwd: "/work/repo", Agent: "claude", StartedAt: 1000, LastEventAt: 2000}); err != nil {
+		t.Fatal(err)
+	}
+	s.repos.lookup = func(_ context.Context, dir string) (gitremote.Repo, bool) {
+		return gitremote.Repo{Root: dir, URL: "https://github.com/ada/repo"}, true
+	}
+	const path = "/v1/sessions/s1/ci/release/rerun"
+	if w := call(t, s, machine, "", "POST", path, `{"tag":"v1.2.0"}`); w.Code != http.StatusConflict {
+		t.Fatalf("not connected: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(t, s, machine, "", "POST", "/v1/github/connect", `{"source":"token","token":"ghp_good"}`); w.Code != http.StatusOK {
+		t.Fatalf("connect: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(t, s, testPhone, controller, "POST", path, `{"tag":"v1.2.0"}`); w.Code != http.StatusForbidden {
+		t.Fatalf("a phone re-ran a release: %d", w.Code)
+	}
+	if w := call(t, s, machine, "", "POST", path, `{}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("no tag: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(t, s, machine, "", "POST", path, `{"tag":"v1.1.0"}`); w.Code != http.StatusConflict {
+		t.Fatalf("an older tag: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(t, s, machine, "", "POST", path, `{"tag":"v1.2.0"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"jobs":1`) {
+		t.Fatalf("rerun: %d %s", w.Code, w.Body.String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if posted != 1 {
+		t.Fatalf("GitHub was asked %d times", posted)
+	}
+}

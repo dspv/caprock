@@ -451,7 +451,12 @@ export function stagesOf(f: StageFacts): ReleaseStage[] {
     : jobs.length ? `${done} of ${plural(jobs.length, 'job')} of the release run finished.` : ''
   const text = count ? `builds ${count}` : 'builds'
   if (run?.state === 'running') out.push({ key: 'builds', text, state: 'now', tone: 'pending', title: `The release run for ${v} is running. ${counted}`.trim() })
-  else if (run?.state === 'fail') out.push({ key: 'builds', text, state: 'now', tone: 'fail', title: `The release run for ${v} failed. ${counted}`.trim() })
+  else if (run?.state === 'fail') {
+    const lost = releaseBuildChecks(run, '')
+    out.push({ key: 'builds', text, state: 'now', tone: 'fail', title: (lost?.state === 'norunner'
+      ? `GitHub gave no machine to ${lost.failed.join(', ')}: ${v} is not finished, and nothing in it failed. ${counted}`
+      : `The release run for ${v} failed. ${counted}`).trim() })
+  }
   else if (run?.state === 'pass') out.push({ key: 'builds', text: f.rel?.assets !== undefined ? `${plural(f.rel.assets, 'file')}` : 'builds', state: 'done', tone: 'ok', title: `The release run for ${v} passed. ${counted}`.trim() })
   else if (past) out.push({ key: 'builds', text, state: 'unknown', tone: 'faint', title: `Not known: no release run for ${v} read. ${counted}`.trim() })
   else out.push({ key: 'builds', text: 'builds', state: 'todo', tone: 'faint', title: `The release run, once ${v} is tagged.` })
@@ -664,6 +669,25 @@ export function mainChecks(ci: CIState | undefined, o: { branch?: string; since?
   }
 }
 
+/**
+ * A stopped release build as the Fix and Re-run read it (lib/mainfix):
+ * `norunner` when nothing failed but GitHub gave a job no machine, else
+ * `fail`; undefined while it runs, passed or was not read.
+ */
+export function releaseBuildChecks(ci: ReleaseCI | undefined, branch: string): MainChecks | undefined {
+  const run = ci?.run
+  if (!run || ci.state !== 'fail' || !run.head_sha) return undefined
+  const jobs = run.jobs ?? []
+  const lost = jobs.filter((j) => ciTone(j) === 'norunner'), broke = jobs.filter((j) => ciTone(j) === 'fail')
+  const state = lost.length && !broke.length ? 'norunner' : 'fail'
+  return {
+    branch, state, done: jobs.filter((j) => j.status === 'completed').length, total: jobs.length,
+    failed: (state === 'norunner' ? lost : broke).map((j) => j.name).slice(0, 3),
+    jobs: jobs.map((j): CheckSquare => ({ name: j.name, state: ciTone(j), jobId: j.id, url: j.html_url })),
+    sha: run.head_sha.slice(0, 7), head: run.head_sha,
+  }
+}
+
 /** *master checks running · 12 of 17*, *master checks failed*, and its hover. */
 function mainWords(m: MainChecks, vv: string): { detail: string; title: string } {
   const on = m.sha ? ` on ${m.sha}` : ''
@@ -785,7 +809,10 @@ export function stageWords(s: ReleaseStatus, strip: readonly StripStage[], o: { 
       const b = at('builds')
       const m = b && /(\d+)\/(\d+)/.exec(b.text)
       const count = m ? `${m[1]} of ${m[2]} ${/ files? on /.test(b!.title) ? 'files' : 'jobs'}` : ''
-      if (x.tone === 'fail') return say('fail', 'Release stopped', stopped, count ? `build failed at ${count}` : 'build failed')
+      if (x.tone === 'fail') {
+        const why = /^GitHub gave no machine/.test(x.title) ? 'no machine from GitHub' : 'build failed'
+        return say('fail', 'Release stopped', stopped, count ? `${why} at ${count}` : why)
+      }
       if (b?.tone === 'pending') return say('active', 'Releasing', releasing, count ? `building ${count}` : 'building apps')
       return say('idle', 'Not built yet', v ? `${v} not built yet` : 'Not built yet', '')
     }
