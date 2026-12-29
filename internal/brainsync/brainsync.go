@@ -15,6 +15,14 @@
 // What a reader learns while its home is offline waits in its brain_changes
 // after the cursor the home last took (the queue is the log itself) and goes
 // on the next round; nothing is lost and nothing is taken twice.
+//
+// Computers that already hold one brain exchange with each other directly
+// too, whichever of them links which (ADR-118, amended 2026-12-29): with the
+// home switched off, the others stay level. A reader takes a round from its
+// home, from a computer its home says it shares with, and from one it shares
+// with itself as that computer's home. Any other computer allowed here — a
+// second person's on a shared server — is told no, so two people's brains
+// never meet on a computer both reach.
 package brainsync
 
 import (
@@ -72,6 +80,9 @@ type Request struct {
 	After int64 `json:"after"`
 	// Batch is the home's changes after what the reader said it received.
 	Batch *store.BrainSyncBatch `json:"batch,omitempty"`
+	// Family names the other brains the caller shares with, on a round's
+	// first request; null on the others and from an older Caprock.
+	Family []Peer `json:"family"`
 }
 
 // Response is the reader's answer.
@@ -79,8 +90,9 @@ type Response struct {
 	Self Peer `json:"self"`
 	// On is the reader's own switch, One 2nd Brain across my computers.
 	On bool `json:"on"`
-	// Home says the reader takes the caller as its brain's home; when not,
-	// HomeName names the computer it does take, and nothing was exchanged.
+	// Home says the reader takes the caller's round: it is its brain's home,
+	// or holds the same brain already. When not, HomeName names the computer
+	// it takes as its home, and nothing was exchanged.
 	Home     bool   `json:"home"`
 	HomeName string `json:"home_name,omitempty"`
 	// Received is how far the reader has taken in the home's changes.
@@ -104,6 +116,9 @@ type Reader struct {
 	// Home is the device id of the computer this one takes as its home, and
 	// its name; "" when none reaches it.
 	Home func() (device, name string)
+	// Links reports whether this computer shares its brain, as the home,
+	// with the one machines.json lists as machine. nil is none.
+	Links func(machine string) bool
 	// Scope is what never leaves this computer.
 	Scope func() store.BrainSyncScope
 	// Name is this computer's name.
@@ -125,17 +140,35 @@ func (r *Reader) Serve(ctx context.Context, caller Caller, req Request) (Respons
 		return out, nil
 	}
 	home, homeName := r.Home()
-	if home == "" || home != caller.Device {
-		out.HomeName = homeName
-		return out, nil
+	isHome := home != "" && home == caller.Device
+	if !isHome {
+		same, err := r.sameBrain(ctx, home, req.From.ID)
+		if err != nil {
+			return Response{}, err
+		}
+		if !same {
+			out.HomeName = homeName
+			return out, nil
+		}
 	}
 	out.Home = true
 	if req.From.ID == "" || req.From.ID == self {
 		return Response{}, errors.New("the request names no other brain")
 	}
 	now := r.Now().UnixMilli()
-	if err := store.NoteBrainSyncPeer(ctx, db, req.From.ID, firstOf(req.From.Name, caller.Name), caller.Device); err != nil {
+	if err := store.NoteBrainSyncCaller(ctx, db, req.From.ID, firstOf(req.From.Name, caller.Name), caller.Device); err != nil {
 		return Response{}, err
+	}
+	if isHome && req.Family != nil {
+		family := map[string]string{}
+		for _, p := range req.Family {
+			if p.ID != "" && p.ID != self && p.ID != req.From.ID && len(family) < maxFamily {
+				family[p.ID] = p.Name
+			}
+		}
+		if err := r.Store.SetBrainSyncVouched(ctx, req.From.ID, family); err != nil {
+			return Response{}, err
+		}
 	}
 	if req.Batch != nil {
 		got, err := r.Store.ImportBrainBatch(ctx, req.From.ID, *req.Batch, now)
@@ -161,6 +194,30 @@ func (r *Reader) Serve(ctx context.Context, caller Caller, req Request) (Respons
 	return out, nil
 }
 
+// maxFamily bounds the computers one home may name.
+const maxFamily = 200
+
+// sameBrain reports whether the brain named peer is one this computer's
+// already exchanges with: this computer is its home, or home, the device
+// this one takes as its home, said it shares with it too.
+func (r *Reader) sameBrain(ctx context.Context, home, peer string) (bool, error) {
+	if peer == "" {
+		return false, nil
+	}
+	p, err := store.GetBrainSyncPeer(ctx, r.Store.DB(), peer)
+	if err != nil {
+		return false, err
+	}
+	if p.Machine != "" && r.Links != nil && r.Links(p.Machine) {
+		return true, nil
+	}
+	if p.Vouched == "" || home == "" {
+		return false, nil
+	}
+	h, err := store.GetBrainSyncPeer(ctx, r.Store.DB(), p.Vouched)
+	return err == nil && h.Device == home, err
+}
+
 // touch says the home was heard from now, its cursor kept.
 func touch(ctx context.Context, q store.Querier, peer string, now int64) error {
 	_, err := q.ExecContext(ctx, `UPDATE brain_sync_peers SET received_at = ? WHERE peer = ?`, now, peer)
@@ -177,6 +234,8 @@ func firstOf(a, b string) string {
 // Link is the channel to the computers this one reaches (peers.Manager).
 type Link interface {
 	List() []peers.Status
+	// Check asks computer id what this one is there.
+	Check(ctx context.Context, id string) (peers.Status, error)
 	Do(id string, req *http.Request) (*http.Response, error)
 }
 
@@ -234,9 +293,12 @@ func (h *Home) Run(ctx context.Context) {
 	}
 }
 
-// eligible reports whether a linked computer is one to share with: linked
+// checkWait bounds asking a computer what this one is there.
+const checkWait = 15 * time.Second
+
+// Eligible reports whether a linked computer is one to share with: linked
 // with full control and not waiting, refused or removed there.
-func eligible(m peers.Status) bool {
+func Eligible(m peers.Status) bool {
 	if m.Kind != "machine" {
 		return false
 	}
@@ -258,13 +320,52 @@ func (h *Home) RoundAll(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if !eligible(m) {
+		if m.Kind == "" {
+			// Not known since this daemon started: ask. Waiting for a screen
+			// to ask left a computer nobody sat at sharing nothing for days
+			// after a restart (2026-12-29).
+			m = h.ask(ctx, m)
+		}
+		if !Eligible(m) {
 			continue
 		}
 		if err := h.Round(ctx, m); err != nil && h.Log != nil {
 			h.Log.Info("2nd Brain round did not finish", "component", "brainsync", "machine", m.ID, "err", err)
 		}
 	}
+}
+
+// ask is computer m as it says it is now; one that does not answer is noted
+// as offline, so the screen says why nothing moves.
+func (h *Home) ask(ctx context.Context, m peers.Status) peers.Status {
+	ctx, cancel := context.WithTimeout(ctx, checkWait)
+	defer cancel()
+	got, err := h.Link.Check(ctx, m.ID)
+	if err != nil {
+		h.note(m, func(s *MachineState) { s.State, s.Error, s.LastTry = "offline", err.Error(), h.Now().UnixMilli() })
+		return m
+	}
+	return got
+}
+
+// family is the other brains this one shares with as their home, for the
+// computer whose brain is except.
+func (h *Home) family(ctx context.Context, except string) ([]Peer, error) {
+	linked := map[string]bool{}
+	for _, m := range h.Link.List() {
+		linked[m.ID] = Eligible(m)
+	}
+	ps, err := store.ListBrainSyncPeers(ctx, h.Store.DB())
+	if err != nil {
+		return nil, err
+	}
+	out := []Peer{}
+	for _, p := range ps {
+		if p.Peer != except && p.ReceivedAt > 0 && linked[p.Machine] {
+			out = append(out, Peer{ID: p.Peer, Name: p.Name})
+		}
+	}
+	return out, nil
 }
 
 // States is every linked computer's state, in the link's order.
@@ -329,7 +430,11 @@ func (h *Home) Round(ctx context.Context, m peers.Status) error {
 		}
 		after = p.Received
 	}
-	req := Request{From: from, After: after}
+	family, err := h.family(ctx, peer)
+	if err != nil {
+		return err
+	}
+	req := Request{From: from, After: after, Family: family}
 	sent, taken := 0, 0
 	for page := 0; page < 2*MaxPages+1; page++ {
 		res, err := h.call(ctx, m.ID, req)
@@ -378,7 +483,7 @@ func (h *Home) Round(ctx context.Context, m peers.Status) error {
 		if err != nil {
 			return err
 		}
-		req.Batch = nil
+		req.Batch, req.Family = nil, nil
 		if push.Through != res.Received || !push.Empty() {
 			req.Batch = &push
 			sent += len(push.Nodes)
@@ -499,7 +604,7 @@ func HomeOf(ctx context.Context, q store.Querier, device, name string, picked bo
 		return nil, nil
 	}
 	h := &HomeState{Device: device, Name: name, Picked: picked}
-	err := q.QueryRowContext(ctx, `SELECT received_at, memories FROM brain_sync_peers WHERE machine = ? ORDER BY received_at DESC LIMIT 1`, device).
+	err := q.QueryRowContext(ctx, `SELECT received_at, memories FROM brain_sync_peers WHERE device = ? OR (device = '' AND machine = ?) ORDER BY received_at DESC LIMIT 1`, device, device).
 		Scan(&h.LastHeard, &h.Memories)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err

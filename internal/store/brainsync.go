@@ -90,6 +90,11 @@ type BrainSyncPeer struct {
 	Received   int64  `json:"received"`
 	ReceivedAt int64  `json:"received_at,omitempty"`
 	Memories   int    `json:"memories"`
+	// Device is its id in devices.json, when it reaches this computer.
+	Device string `json:"device,omitempty"`
+	// Vouched is the 2nd Brain id of the home that said it shares with this
+	// peer too; '' when none did.
+	Vouched string `json:"vouched,omitempty"`
 }
 
 // BrainSyncID is this brain's id among the user's computers, made here on
@@ -121,8 +126,8 @@ func BrainChangesHead(ctx context.Context, q Querier) (int64, error) {
 // Peer set when nothing yet.
 func GetBrainSyncPeer(ctx context.Context, q Querier, peer string) (BrainSyncPeer, error) {
 	p := BrainSyncPeer{Peer: peer}
-	err := q.QueryRowContext(ctx, `SELECT name, machine, received, received_at, memories FROM brain_sync_peers WHERE peer = ?`, peer).
-		Scan(&p.Name, &p.Machine, &p.Received, &p.ReceivedAt, &p.Memories)
+	err := q.QueryRowContext(ctx, `SELECT name, machine, received, received_at, memories, device, vouched FROM brain_sync_peers WHERE peer = ?`, peer).
+		Scan(&p.Name, &p.Machine, &p.Received, &p.ReceivedAt, &p.Memories, &p.Device, &p.Vouched)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, nil
 	}
@@ -132,7 +137,7 @@ func GetBrainSyncPeer(ctx context.Context, q Querier, peer string) (BrainSyncPee
 // ListBrainSyncPeers is every computer this brain has taken memories from
 // or been told of, the most recently heard first.
 func ListBrainSyncPeers(ctx context.Context, q Querier) ([]BrainSyncPeer, error) {
-	rows, err := q.QueryContext(ctx, `SELECT peer, name, machine, received, received_at, memories FROM brain_sync_peers ORDER BY received_at DESC, peer`)
+	rows, err := q.QueryContext(ctx, `SELECT peer, name, machine, received, received_at, memories, device, vouched FROM brain_sync_peers ORDER BY received_at DESC, peer`)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +145,7 @@ func ListBrainSyncPeers(ctx context.Context, q Querier) ([]BrainSyncPeer, error)
 	out := []BrainSyncPeer{}
 	for rows.Next() {
 		var p BrainSyncPeer
-		if err := rows.Scan(&p.Peer, &p.Name, &p.Machine, &p.Received, &p.ReceivedAt, &p.Memories); err != nil {
+		if err := rows.Scan(&p.Peer, &p.Name, &p.Machine, &p.Received, &p.ReceivedAt, &p.Memories, &p.Device, &p.Vouched); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -158,6 +163,36 @@ func NoteBrainSyncPeer(ctx context.Context, q Querier, peer, name, machine strin
 		  name = CASE WHEN excluded.name != '' THEN excluded.name ELSE name END,
 		  machine = CASE WHEN excluded.machine != '' THEN excluded.machine ELSE machine END`, peer, name, machine)
 	return err
+}
+
+// NoteBrainSyncCaller records a peer that reached this computer: its name
+// and its id in devices.json, its cursor and its machine id kept.
+func NoteBrainSyncCaller(ctx context.Context, q Querier, peer, name, device string) error {
+	if peer == "" {
+		return nil
+	}
+	_, err := q.ExecContext(ctx, `INSERT INTO brain_sync_peers (peer, name, device) VALUES (?, ?, ?)
+		ON CONFLICT (peer) DO UPDATE SET
+		  name = CASE WHEN excluded.name != '' THEN excluded.name ELSE name END,
+		  device = CASE WHEN excluded.device != '' THEN excluded.device ELSE device END`, peer, name, device)
+	return err
+}
+
+// SetBrainSyncVouched keeps the brains home says it shares with too: those
+// named are marked, and what it named before and names no longer is not.
+func (s *Store) SetBrainSyncVouched(ctx context.Context, home string, peers map[string]string) error {
+	return s.WithTx(ctx, func(q Querier) error {
+		if _, err := q.ExecContext(ctx, `UPDATE brain_sync_peers SET vouched = '' WHERE vouched = ?`, home); err != nil {
+			return err
+		}
+		for peer, name := range peers {
+			if _, err := q.ExecContext(ctx, `INSERT INTO brain_sync_peers (peer, name, vouched) VALUES (?, ?, ?)
+				ON CONFLICT (peer) DO UPDATE SET vouched = excluded.vouched`, peer, name, home); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 type brainSyncRow struct {

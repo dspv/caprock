@@ -8,7 +8,7 @@ vi.mock('@/lib/api', async (orig) => {
 })
 
 import type { BrainSyncStatus } from '@/lib/api'
-import { BrainShareLine, BrainShareToggle, brainShareLine } from './BrainShare'
+import { BrainShareLine, BrainShareToggle, brainShareLine, brainShareProblems } from './BrainShare'
 
 const base: BrainSyncStatus = { on: true, self: { id: 'a', name: 'PC1' }, homes: [], readers: [] }
 const now = 1_800_000_000_000
@@ -37,6 +37,18 @@ describe('One 2nd Brain across computers', () => {
     expect(brainShareLine({ ...base, readers }, now)).toBe('Also learning from: PC1, server')
     expect(brainShareLine({ ...base, on: false, readers }, now)).toBe('')
     expect(brainShareLine(base, now)).toBe('')
+  })
+
+  it('says which computer nothing moves with, and why', () => {
+    const r = (name: string, state: BrainSyncStatus['readers'][number]['state'], more = {}) => ({ machine: name, name, state, sent: 0, taken: 0, ...more })
+    const got = brainShareProblems({ ...base, readers: [
+      r('PC1', 'sharing'), r('mini', 'other_home', { home_name: 'Mac · Chrome' }), r('box', 'old'), r('server', 'off'),
+      r('asleep', 'offline', { last_ok: now - 3600_000 }), r('gone', 'offline', { last_ok: now - 5 * 86_400_000 }),
+    ] }, now)
+    expect(got.map((l) => l.split(' ')[0])).toEqual(['mini', 'box', 'server', 'gone'])
+    expect(got[0]).toContain('Mac · Chrome')
+    expect(got[3]).toBe('gone is offline. Last synced 5d ago.')
+    expect(brainShareProblems({ ...base, on: false, readers: [r('box', 'old')] }, now)).toEqual([])
   })
 
   it('draws the line on the 2nd Brain screen', async () => {

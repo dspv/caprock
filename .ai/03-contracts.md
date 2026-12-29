@@ -457,7 +457,7 @@ the target runs its ordinary Host and gate, and pairs it as a computer
 - **`machines.json`** in the data directory, mode 0600 (written atomically;
   on Windows the mode is not enforced and the file is in the user's
   profile, as `devices.json` is): a JSON array of `{id, key, relay, name,
-  token, device_id, added_at, server?, by_hand?}` — `id` the target's relay id (its Ed25519
+  token, device_id, added_at, server?, by_hand?, kind?}` — `id` the target's relay id (its Ed25519
   key, base64url), `key` its X25519 static key (base64url, pinned by every
   handshake), `relay` the `wss://` address from its link, `name` this
   machine's label for it (40 characters, printable), `token` this machine's
@@ -9326,7 +9326,7 @@ POST /v1/brain/sync            SyncRequest → SyncResponse            a compute
 
 BrainSyncStatus {on, self: {id, name}, home?: {device, name, last_heard?, stale, memories, picked},
                  homes: [{device, name}], readers: [{machine, name, peer?, state, home_name?, error?, last_ok?, sent, taken}]}
-SyncRequest  {from: {id, name}, after, batch?: BrainSyncBatch}
+SyncRequest  {from: {id, name}, after, batch?: BrainSyncBatch, family: [{id, name}] | null}
 SyncResponse {self: {id, name}, on, home, home_name?, received, batch?: BrainSyncBatch}
 BrainSyncBatch {nodes: [BrainSyncNode], refs?: [BrainSyncNode], edges?: [{from, to, kind, weight}], deleted?: [uid], through, more?}
 BrainSyncNode {uid, origin?, kind, title, summary?, keywords?, entity_type?, project?, session_id?, source_ts?, manual?, pinned?,
@@ -9339,7 +9339,16 @@ BrainSyncNode {uid, origin?, kind, title, summary?, keywords?, entity_type?, pro
   `devices.json` with `kind: "machine"`, role controller, not pending,
   first by `paired_at` — or `settings.brain_home` (`PUT
   /v1/brain/sync/home`, `400` for a device that is not such a computer)
-  while it still is. `readers[].state`: `sharing`; `off` (its switch is
+  while it still is.
+- **Who else is taken** (`Reader.sameBrain`). Besides its home, a reader
+  takes a round from a computer allowed here whose brain it already holds:
+  one it links itself with full control, so it is that computer's home
+  (`machine` of its row), or one its home named in `family` (`vouched`). The
+  home sends `family`, the other brains it shares with over links it still
+  has, on a round's first request, and `null` after; each list replaces the
+  one before, and only the home's is taken. Anyone else gets `home: false`:
+  a second person's computer on a shared server.
+- **States.** `readers[].state`: `sharing`; `off` (its switch is
   off); `other_home` (`home_name` says which); `old` (`404`/`405` there:
   a Caprock from before); `offline` (the link failed); `error` (refused,
   `error` says why).
@@ -9349,9 +9358,11 @@ BrainSyncNode {uid, origin?, kind, title, summary?, keywords?, entity_type?, pro
   that peer) and no batch; the reader answers `received` (its cursor of
   the home's changes) and its page after `after`. The home takes that page
   in, then sends its own page after `received` in the next request, until
-  neither side has more, at most 25 pages each way per round. `after`
+  neither side has more, at most 25 pages each way per round. A linked
+  computer whose `kind` is not known is asked first (`GET /v1/pair/me`);
+  `machines.json` keeps the `kind` last heard. `after`
   beyond a brain's newest seq (a database made anew) reads from the start.
-  A reader whose switch is off, or whose home is another computer,
+  A reader whose switch is off, or that does not take the caller,
   answers `on`/`home` false and takes nothing in; `403` for a caller that
   is not an allowed computer, `422` for a request that names no other
   brain. The request body is at most 16 MB.
@@ -14099,8 +14110,19 @@ CREATE TABLE IF NOT EXISTS brain_sync_peers (
 - **`brain_sync_peers`** — each other brain: `received`, the newest of its
   `seq` taken in here, written in the transaction that took the page;
   `received_at` when it was last heard (on a reader, from its home);
-  `machine` its id in `machines.json` or `devices.json`; `memories` how
+  `machine` its id in `machines.json`, when this computer links it (a row
+  from before migration 0123 may hold its `devices.json` id); `memories` how
   many came from it.
+- **Migration 0123**
+  ([0123_brain_sync_family.sql](../internal/store/migrations/0123_brain_sync_family.sql)):
+
+  ```sql
+  ALTER TABLE brain_sync_peers ADD COLUMN device TEXT NOT NULL DEFAULT '';
+  ALTER TABLE brain_sync_peers ADD COLUMN vouched TEXT NOT NULL DEFAULT '';
+  ```
+
+  `device` is its id in `devices.json` once it called here; `vouched` the
+  brain id of the home that said it shares with this peer too.
 - **A migration that rebuilds `brain_nodes` or `brain_edges`** (as 0062,
   0069 and 0099 did) drops these triggers with the table and must make them
   again.

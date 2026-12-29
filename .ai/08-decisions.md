@@ -11866,6 +11866,21 @@ Two real computers (OQ-17/OQ-18's setup) have not run it.
 the owner wants a server as home without linking back, unlinks that do not
 carry confuse, or a reader's copy outgrows its disk.
 
+**Amended 2026-12-29 — computers with one brain exchange directly, and a
+restart forgets nothing.** On the owner's three computers nothing moved for
+five days. The home had restarted, and what a link is (`kind`) lived in the
+daemon's memory until a screen asked, so its rounds skipped every computer;
+nobody sat at it. The other two linked it and each other, and each answered
+that its home was another. Now `machines.json` keeps `kind`, a round asks
+when it is unknown, and Settings says which computer nothing moves with and
+why. A reader also takes rounds from a computer it is itself the home of,
+and from one its home names (`family`), so the rest stay level while the
+home is off. *Taking a round from every computer allowed here* was refused:
+on a server two people reach it would pour one person's memories into the
+other's. A brain's id is its caller's own word, so a computer with full
+control here that read a named id could claim it; it could already read the
+database.
+
 ## ADR-119 — 2nd Brain backs up to the cloud end-to-end encrypted, under a key made on the machine
 
 **Date:** 2026-11-29 · **Status:** accepted (the owner approved the cloud
