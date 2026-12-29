@@ -1060,8 +1060,10 @@ func (d *Daemon) run(ctx context.Context) error {
 	// normal case and is silent: most machines run Claude Code only. OpenCode
 	// installed or first run after the daemon started creates the database
 	// later, so its absence is looked at again until it appears.
-	d.afterMove(ctx, func() {
-		if !d.startOpenCode(ctx) && !d.opt.DisableIngest {
+	d.afterMoveRead(ctx, func(begun func()) {
+		started := d.startOpenCode(ctx)
+		begun()
+		if !started && !d.opt.DisableIngest {
 			d.awaitOpenCode(ctx, openCodeAwaitEvery)
 		}
 	})
@@ -1072,7 +1074,10 @@ func (d *Daemon) run(ctx context.Context) error {
 	// install and no config of someone else's to rewrite. Absence is the
 	// normal case and is silent. With the CLI installed it starts even with no
 	// transcripts yet: the first rollout may be one a session Caprock starts.
-	d.afterMove(ctx, func() { d.startCodex(ctx, d.mgr.AgentAvailable(agents.AgentCodex)) })
+	d.afterMoveRead(ctx, func(begun func()) {
+		defer begun()
+		d.startCodex(ctx, d.mgr.AgentAvailable(agents.AgentCodex))
+	})
 	// The data-dir shim and our settings.json commands pointed at this
 	// install, off the start path (selfrepair.go).
 	d.goBg(d.repairHookPaths)
@@ -1096,8 +1101,7 @@ func (d *Daemon) run(ctx context.Context) error {
 				d.log.Warn("deepseek transcripts found but not readable", "component", "deepseek", "dir", dir, "err", err)
 			} else if len(ts) > 0 {
 				d.dsIn = deepseek.NewIngester(dir, d.rec, d.log, 5*time.Second)
-				d.afterMove(ctx, func() {
-					done := d.beginFirstRead(ctx)
+				d.afterMoveRead(ctx, func(done func()) {
 					defer done()
 					d.dsIn.FirstRead = done
 					if err := d.dsIn.Run(ctx); err != nil && ctx.Err() == nil {
@@ -1113,8 +1117,10 @@ func (d *Daemon) run(ctx context.Context) error {
 	// own per-session cost, read-only, as OpenCode's is (ADR-069). Hermes
 	// creates it on its first conversation, so its absence is looked at again
 	// until it appears.
-	d.afterMove(ctx, func() {
-		if !d.startHermes(ctx) && !d.opt.DisableIngest {
+	d.afterMoveRead(ctx, func(begun func()) {
+		started := d.startHermes(ctx)
+		begun()
+		if !started && !d.opt.DisableIngest {
 			d.awaitHermes(ctx, openCodeAwaitEvery)
 		}
 	})
@@ -1122,8 +1128,10 @@ func (d *Daemon) run(ctx context.Context) error {
 	// Cursor, when this machine has its editor: one SQLite database holding
 	// every editor chat with Cursor's own cost, read-only (ADR-095). Its CLI
 	// is seen through the hooks the user can turn on (/v1/hook/cursor).
-	d.afterMove(ctx, func() {
-		if !d.startCursor(ctx) && !d.opt.DisableIngest {
+	d.afterMoveRead(ctx, func(begun func()) {
+		started := d.startCursor(ctx)
+		begun()
+		if !started && !d.opt.DisableIngest {
 			d.awaitCursor(ctx, openCodeAwaitEvery)
 		}
 	})
@@ -1839,6 +1847,10 @@ type Status struct {
 	Teams   *team.View    `json:"teams,omitempty"`
 	Pricing PricingStatus `json:"pricing"`
 	Ingest  *ingest.Stats `json:"ingest,omitempty"`
+	// ReadingHistory is true while any agent's first read of what this
+	// computer holds has not ended, where Ingest.BackfillDone speaks of
+	// Claude Code's alone. Until then a total leaves sessions out.
+	ReadingHistory bool `json:"reading_history,omitempty"`
 	// IngestError is the terminal error that stopped transcript ingest, when
 	// one happened (a read-only ~/.claude, a vanished transcript root). Empty
 	// while ingest is running. Without it the daemon looked healthy while
@@ -2002,6 +2014,7 @@ func (d *Daemon) status(ctx context.Context) any {
 		s := d.tail.Stats()
 		st.Ingest = &s
 	}
+	st.ReadingHistory = d.reads.going()
 	if err := d.ingestError(); err != nil {
 		st.IngestError = err.Error()
 	}

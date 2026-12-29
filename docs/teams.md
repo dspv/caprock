@@ -44,7 +44,8 @@ fetches them and gives them to the agents there, unless the developer turns that
 Prompts, replies, code, diffs, commands, commit messages and full paths have no field in the report, so they stay on the
 computer.
 
-A computer sends nothing until its developer joins. Joining sums up what the first report would hold, and asks first:
+A computer sends nothing until its developer joins. Joining sums up what the first report would hold, and asks first. On a
+computer where Caprock is new, it offers to start it and waits until the sessions there are read:
 
 ```bash
 caprock team join <address>   # the address and token come from the team's admin

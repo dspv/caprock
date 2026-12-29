@@ -117,15 +117,15 @@ func (d *Daemon) startSubIngest(sub config.Subscription) {
 			d.subIn.codex = map[string]*codex.Ingester{}
 		}
 		d.subIn.codex[sub.ID] = in
+		done := d.beginFirstRead(ctx)
 		go func() {
+			defer done()
 			// As the Default sign-in's importer waits (Daemon.afterMove).
 			select {
 			case <-d.whole:
 			case <-ctx.Done():
 				return
 			}
-			done := d.beginFirstRead(ctx)
-			defer done()
 			in.FirstRead = done
 			if err := in.Run(ctx); err != nil && ctx.Err() == nil {
 				d.log.Warn("subscription codex import stopped", "component", "subs", "subscription", sub.ID, "err", err)

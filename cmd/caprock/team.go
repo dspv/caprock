@@ -75,33 +75,146 @@ func teamBatch(ctx context.Context, dir string, st team.State) (team.Batch, erro
 		LoopWindow: time.Duration(cfg.LoopTMinutes) * time.Minute, Now: time.Now()}, st)
 }
 
-// sessionsUnread reports whether Caprock has not finished reading this
-// computer's sessions, so a preview built from the database would leave out
-// what the first report will hold. That is the case with no database, and
-// with a running daemon whose first read is not done (or that cannot say).
-// A first read cut short by stopping the daemon leaves no mark to tell by.
-func sessionsUnread(dir string) bool {
-	if _, err := os.Stat(config.DBPath(dir)); errors.Is(err, os.ErrNotExist) {
-		return true
-	}
+// reading is where Caprock stands with this computer's sessions.
+type reading int
+
+const (
+	readDone    reading = iota // every agent's sessions were read
+	readStopped                // no daemon runs; the database is what an earlier one left
+	readNever                  // no daemon runs, and none ever read anything
+	readGoing                  // a daemon is reading them now
+	readFailed                 // a daemon runs and its reader stopped with an error
+	readUnknown                // a daemon runs and does not say
+)
+
+// readingNow asks the daemon, when one runs. A first read cut short by
+// stopping the daemon leaves no mark: that is readStopped, as is one done.
+func readingNow(dir string) reading {
+	_, err := os.Stat(config.DBPath(dir))
+	noDB := errors.Is(err, os.ErrNotExist)
 	rt, err := config.ReadRuntime(dir)
 	if err != nil || !daemonAlive(rt) {
-		return false
+		if noDB {
+			return readNever
+		}
+		return readStopped
 	}
 	resp, err := (&http.Client{Timeout: 3 * time.Second}).Get(fmt.Sprintf("http://127.0.0.1:%d/v1/status", rt.Port))
 	if err != nil {
-		return true
+		return readUnknown
 	}
 	defer resp.Body.Close()
 	var st struct {
 		Ingest *struct {
 			BackfillDone bool `json:"backfill_done"`
 		} `json:"ingest"`
+		// Every agent's reader; a daemon older than the field omits it, and
+		// then only Claude Code's is known.
+		ReadingHistory bool   `json:"reading_history"`
+		IngestError    string `json:"ingest_error"`
 	}
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&st) != nil {
-		return true
+		return readUnknown
 	}
-	return st.Ingest != nil && !st.Ingest.BackfillDone
+	claude := st.Ingest == nil || st.Ingest.BackfillDone
+	switch {
+	case !claude && st.IngestError != "":
+		return readFailed
+	case noDB || !claude || st.ReadingHistory:
+		return readGoing
+	}
+	return readDone
+}
+
+// sessionsUnread reports whether Caprock has not finished reading this
+// computer's sessions, so a preview built from the database would leave out
+// what the first report will hold.
+func sessionsUnread(dir string) bool {
+	r := readingNow(dir)
+	return r != readDone && r != readStopped
+}
+
+// How join waits for the first read, and how it asks for and starts a daemon.
+// Variables so a test neither waits, needs a terminal nor starts a process.
+var (
+	joinPoll  = time.Second
+	joinLimit = 10 * time.Minute
+	joinAsk   = confirm
+	joinStart = startForJoin
+)
+
+// joinUnknownMax is how many times in a row a running daemon may fail to say
+// where it stands before join stops waiting for it.
+const joinUnknownMax = 5
+
+// startForJoin starts Caprock as `caprock up` does, without opening a browser
+// and without its questions about Claude Code's settings.
+func startForJoin(cmd *cobra.Command, dir string) error {
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return err
+	}
+	_ = config.RemoveRuntime(dir) // stale file from a crashed run
+	if err := detach(cmd, dir, cfg, true, false, "", ""); err != nil {
+		return err
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), "Claude Code sessions show here a little later until its hooks are in: caprock hooks install")
+	return nil
+}
+
+// awaitRead waits until this computer's sessions are read, first offering to
+// start Caprock when it does not run, and reports whether they are. It sends
+// nothing. A daemon that stops while it waits left part of a read: that is
+// not one to preview.
+func awaitRead(cmd *cobra.Command, dir string) bool {
+	out := cmd.OutOrStdout()
+	if readingNow(dir) == readNever {
+		if !joinAsk(cmd, "Caprock is not running on this computer yet, so it cannot show what would be sent.\n"+
+			"Starting it sends nothing to your team. Start it now? [Y/n] ") {
+			return false
+		}
+		if err := joinStart(cmd, dir); err != nil {
+			fmt.Fprintln(out, err)
+			return false
+		}
+	}
+	const line = "Reading this computer's sessions…"
+	live := isTerminal(out)
+	start, said, unknown := time.Now(), false, 0
+	done := func(ok bool) bool {
+		if said && live {
+			fmt.Fprintln(out)
+		}
+		return ok
+	}
+	for {
+		switch readingNow(dir) {
+		case readDone:
+			return done(true)
+		case readNever, readStopped, readFailed:
+			return done(false)
+		case readUnknown:
+			if unknown++; unknown >= joinUnknownMax {
+				return done(false)
+			}
+		case readGoing:
+			unknown = 0
+			if live {
+				fmt.Fprintf(out, "\r%s %s", line, time.Since(start).Round(time.Second))
+			} else if !said {
+				fmt.Fprintln(out, line)
+			}
+			said = true
+		}
+		if time.Since(start) >= joinLimit {
+			return done(false)
+		}
+		select {
+		case <-cmd.Context().Done():
+			return done(false)
+		case <-time.After(joinPoll):
+		}
+	}
 }
 
 const unread = "Caprock has not read this computer's sessions yet, so it cannot show what would be sent."
@@ -166,9 +279,10 @@ func teamJoinCmd() *cobra.Command {
 			"in it). Join your other computers with --same-as <code>, or add\n" +
 			"&person=<code> to the join link, and the server counts them as one person.\n\n" +
 			"Before anything is sent, this shows what the first report would hold\n" +
-			"and asks. The first report reaches back five weeks. Before Caprock has\n" +
-			"read this computer's sessions there is nothing to show, and it does not\n" +
-			"join: run `caprock up` first. With --yes it joins and says so.",
+			"and asks. The first report reaches back five weeks. On a computer where\n" +
+			"Caprock is new, it offers to start it and waits, up to ten minutes, until\n" +
+			"it has read the sessions there. With --yes it neither shows nor waits: it\n" +
+			"joins and says so.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -233,7 +347,11 @@ func teamJoinCmd() *cobra.Command {
 			}
 			fmt.Fprintf(out, "Teams: joining %q at %s.\n\n", hello.Team, c.Base)
 			if st.Report {
-				if sessionsUnread(dir) {
+				unreadStill := sessionsUnread(dir)
+				if unreadStill && !yes {
+					unreadStill = !awaitRead(cmd, dir)
+				}
+				if unreadStill {
 					// --yes asked for no preview: a script joining new
 					// computers goes on, and is told what was not shown.
 					if !yes {

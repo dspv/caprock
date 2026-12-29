@@ -12126,8 +12126,12 @@ records the half that lives here: what the laptop runs, sends and shows.
   prints the next report byte for byte (`--last`: the last one accepted);
   `caprock team status`, `set`, `exclude`, `include` and `leave` do the rest.
   Before Caprock has read the computer's sessions (no database, or a running
-  daemon whose first read is not done) there is no preview, so join refuses;
-  `--yes`, which asks for none, joins and says so (2026-12-16). `caprock
+  daemon whose first read is not done) there is no preview. Join refused
+  there from 2026-12-16; since 2026-12-29 it waits: it offers to start
+  Caprock when none runs (a terminal only), says it is reading, and shows the
+  preview once every agent's sessions are read. After ten minutes, or when the
+  daemon stops, fails or does not say, it refuses as before. Nothing is sent
+  while it waits. `--yes`, which asks for no preview, joins at once and says so. `caprock
   team preview` says the same there instead of "Nothing new to send."; its
   JSON is unchanged. A join that fails on the way to the server ends
   with one more line on stderr: the page about joining and the developer's
