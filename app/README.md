@@ -28,6 +28,10 @@ whisper.cpp's header). Linux also needs the ALSA headers for the microphone.
   `cargo clippy --features offline-voice` compiles the engine on a Mac
   for checking, and then needs CMake too.
 
+Build with `make` on Windows (`make app-bundle`): it passes MSVC's
+optimisation flags to whisper.cpp, which a bare `cargo build` leaves out, and
+speech is then recognised many times slower.
+
 The ggml CPU flags (`GGML_NATIVE=OFF`, AVX2, FMA, F16C) are set in the
 repository's `.cargo/config.toml`, so a build runs on more processors than
 the one it was built on.

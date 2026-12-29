@@ -233,6 +233,16 @@ APP_VERSION ?=
 # tauri.updater.conf.json turns createUpdaterArtifacts on. Without the key
 # it builds exactly as before.
 
+# whisper.cpp for Windows, optimised. The `cmake` crate gives MSVC release
+# flags of its own with no /O2 among them, and voice input ran ten times
+# slower than on Linux (ADR-104, amended 2026-12-29). whisper-rs-sys passes
+# CMAKE_* variables on, and a set one wins. With dashes: a leading slash
+# reads as a path to Git's bash.
+ifeq ($(OS),Windows_NT)
+  export CMAKE_C_FLAGS_RELEASE = -MD -O2 -Ob2 -DNDEBUG
+  export CMAKE_CXX_FLAGS_RELEASE = -MD -O2 -Ob2 -DNDEBUG
+endif
+
 .PHONY: app-sidecar
 app-sidecar: ## Build the daemon the app bundles (app/src-tauri/binaries/caprock[-pty-host|-hook]-<triple>)
 	@[ -n "$(APP_TRIPLE)" ] || { echo "rustc not found: install Rust with rustup (see app/README.md)"; exit 1; }
@@ -257,6 +267,8 @@ app-test: app-sidecar ## Desktop app: cargo fmt --check, clippy -D warnings, car
 app-bundle: app-sidecar ## Build the release app bundle(s) under app/src-tauri/target/release/bundle
 	cd app && { [ -d node_modules ] || npm ci; }
 	cd app && npx tauri build $(if $(APP_BUNDLES),--bundles $(APP_BUNDLES),) $(if $(APP_VERSION),--config '{"version":"$(APP_VERSION)"}',) $(if $(TAURI_SIGNING_PRIVATE_KEY),--config src-tauri/tauri.updater.conf.json,)
+	@# A cached or misconfigured whisper.cpp with no optimisation works and is slow: fail instead.
+	@if [ "$(OS)" = Windows_NT ]; then find $(APP_SRC)/target/release/build -path '*whisper-rs-sys*' -name CMakeCache.txt -exec cat {} + | grep -q '^CMAKE_CXX_FLAGS_RELEASE:.*-O2' || { echo "whisper.cpp was built without optimisation: cargo clean -p whisper-rs-sys, then build again"; exit 1; }; fi
 
 .PHONY: app-local
 app-local: ## macOS: build this checkout's app (host arch, release) and install it over /Applications/Caprock.app

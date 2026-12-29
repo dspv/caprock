@@ -418,6 +418,13 @@ fn detect(vad: &Mutex<WhisperVadContext>, audio: &[f32]) -> Option<Vec<Speech>> 
     Some(segs.map(|s| Speech::from_centis(s.start, s.end)).collect())
 }
 
+/// whisper.cpp asks this while it works: whether the dictation whose flag
+/// `ctl` points at was cancelled or replaced.
+unsafe extern "C" fn stopped(ctl: *mut std::ffi::c_void) -> bool {
+    let ctl = unsafe { &*ctl.cast::<AtomicU8>() };
+    matches!(ctl.load(Ordering::SeqCst), CANCEL | SUPERSEDED)
+}
+
 /// One piece, in `lang`, with the window cut to its length.
 fn transcribe(
     ctx: &WhisperContext,
@@ -444,8 +451,14 @@ fn transcribe(
     p.set_suppress_blank(true);
     p.set_suppress_nst(true);
     p.set_audio_ctx(audio_ctx(piece.len()));
-    let c = ctl.clone();
-    p.set_abort_callback_safe(move || matches!(c.load(Ordering::SeqCst), CANCEL | SUPERSEDED));
+    // Not `set_abort_callback_safe`: in whisper-rs 0.16.0 it hands the callback
+    // a pointer to another type than it reads, so a cancel never arrived and
+    // whatever byte lay there now and then ended a transcription by itself.
+    // SAFETY: `ctl` outlives `full`, the only caller of the callback.
+    unsafe {
+        p.set_abort_callback(Some(stopped));
+        p.set_abort_callback_user_data(Arc::as_ptr(ctl).cast_mut().cast());
+    }
     let mut state = ctx.create_state().map_err(|_| ())?;
     state.full(p, &audio).map_err(|_| ())?;
     let texts: Vec<String> = state
@@ -476,6 +489,23 @@ mod tests {
             .iter()
             .map(|c| f32::from(i16::from_le_bytes(*c)) / 32768.0)
             .collect()
+    }
+
+    #[test]
+    fn only_a_cancel_or_a_newer_dictation_stops_a_transcription() {
+        for (flag, stops) in [
+            (LISTEN, false),
+            (FINISH, false),
+            (CANCEL, true),
+            (SUPERSEDED, true),
+        ] {
+            let ctl = Arc::new(AtomicU8::new(flag));
+            // SAFETY: the pointer is to `ctl`, which lives to the end of the loop.
+            assert_eq!(
+                unsafe { stopped(Arc::as_ptr(&ctl).cast_mut().cast()) },
+                stops
+            );
+        }
     }
 
     #[test]

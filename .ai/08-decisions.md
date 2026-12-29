@@ -9393,6 +9393,27 @@ will miss more ([12-risks.md](12-risks.md) OQ-30).
   (`capabilities/daemon.json`; the shell's tests check every refusal).
   On a Mac each but the status refuses and the block is not drawn.
 
+**Amended 2026-12-29: the Windows build was not optimised, and a cancel
+never reached whisper.cpp.** A user on Windows found it slow. Measured on
+GitHub's `windows-latest` and `ubuntu-latest` runners through the app's own
+code: nine synthetic phrases of 1.4–12 s in Russian and English, two rounds,
+the mean time for a phrase.
+
+- **Windows, as shipped:** base took 8.8 s, against 0.8 s on Linux. The
+  `cmake` crate sets MSVC's release flags itself and leaves `/O2` out.
+- **Windows, with `/O2 /Ob2`:** base 0.8 s, small 3.3 s; Linux 0.8 s and 3.2 s.
+  `make` sets the flags, and `make app-bundle` fails when the build lacks them.
+- **The cancel.** `set_abort_callback_safe` in whisper-rs 0.16.0 passes the
+  callback a pointer to one type and reads it as another. A cancel was never
+  seen, and a chance byte in memory could end a transcription as cancelled:
+  once in 43 on one runner. The app sets the plain callback now. It is asked
+  between whisper's passes, so a cancel waits for the pass under way.
+- **Tried and left alone.** Flash attention was slower on Linux with every
+  model. Greedy decoding saves about a fifth, but over 25 more phrases, clean
+  and noisy, it missed slightly more Russian words with this model (13% against
+  11% clean, 28% against 26% noisy). small q8_0 was not faster on Windows (3.6 s)
+  and is 75 MB more to download.
+
 **Rejected.**
 
 - *Windows' own dictation.* Microsoft's servers (above).
