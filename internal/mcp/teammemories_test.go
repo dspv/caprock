@@ -90,3 +90,28 @@ func TestAnUnsettledTeamConflictReachesTheAgentWithBothSides(t *testing.T) {
 		t.Errorf("a settled answer warns: %s", b)
 	}
 }
+
+// A search only the team's memories answer is not "not found".
+func TestTheHintPointsToTheTeamsAnswer(t *testing.T) {
+	weak := []termHits{{Term: "refund"}}
+	for _, c := range []struct {
+		own, shared int
+		terms       []termHits
+		starts      string
+		notFound    bool
+	}{
+		{0, 0, weak, "No memory matched.", false},
+		{0, 1, weak, "The team has an answer: read team_memories first.", false},
+		{0, 1, nil, "The team has an answer: read team_memories first.", false},
+		{2, 1, weak, "The team has memories on this too: read team_memories. In memories: 'refund' has no exact match", true},
+		{2, 0, weak, "'refund' has no exact match", true},
+	} {
+		h := searchHint(c.own, c.shared, c.terms)
+		if !strings.HasPrefix(h, c.starts) || strings.Contains(h, "Treat as not found") != c.notFound {
+			t.Errorf("%d own, %d of the team: %q", c.own, c.shared, h)
+		}
+	}
+	if h := searchHint(2, 1, nil); h != "" {
+		t.Errorf("exact hits need no hint: %q", h)
+	}
+}
