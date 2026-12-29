@@ -291,6 +291,9 @@ func Build(ctx context.Context, q store.Querier, p Params, s State) (Batch, erro
 			return b, err
 		}
 		s.history(ctx, h, reported, emails, hours, now.Add(-Backfill), &b)
+		if err := markCloud(ctx, q, b.Merges); err != nil {
+			return b, err
+		}
 	}
 	return b, nil
 }

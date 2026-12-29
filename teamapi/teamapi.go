@@ -21,7 +21,7 @@ const Major = 1
 
 // Minor grows with each optional field added under the same major. Both sides
 // ignore fields they do not know, so a minor never breaks either side.
-const Minor = 4
+const Minor = 5
 
 // Paths, under the server's base URL.
 const (
@@ -122,6 +122,12 @@ type Merge struct {
 	SHA     string   `json:"sha"`     // the commit on the default branch
 	At      int64    `json:"at"`      // its commit time, unix seconds
 	Commits []string `json:"commits"` // this computer's commit hashes in it
+	// CloudAgent (contract 1.5) is the agent that opened it where no Caprock
+	// runs, in its vendor's cloud or in GitHub Actions: "claude", "codex",
+	// "copilot", "cursor", "devin" or "jules". Its cost there is in no
+	// bucket, so a server says the pull request's figure leaves it out.
+	// Known only to a computer whose user connected GitHub; "" otherwise.
+	CloudAgent string `json:"cloud_agent,omitempty"`
 }
 
 // Tag is a tag on a repository's default branch: a release. Its name is

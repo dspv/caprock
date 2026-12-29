@@ -15209,9 +15209,9 @@ The messages a computer joined to a Caprock Teams server exchanges with it
 definition; this section says how they are used. Example payloads, which
 the server decodes too: `teamapi/testdata/*.json`.
 
-**Version.** Contract **1.4**: `teamapi.Major` 1, `teamapi.Minor` 4 (1.1
+**Version.** Contract **1.5**: `teamapi.Major` 1, `teamapi.Minor` 5 (1.1
 added rules, 1.2 merges and tags, 1.3 the person code, 1.4 passes for live
-links). Every
+links, 1.5 a merge's cloud agent). Every
 path carries the major; every report and enrolment carries both. An added
 optional field raises the minor and is ignored by a side that does not know
 it. A removed field or a changed meaning is a new major; a server answers
@@ -15308,6 +15308,12 @@ commits from its second parent's range; a single-parent commit whose title
 ends "(#N)" is a squash, linked to the author's commits whose subject is its
 title or one of its "* " body lines. Only merges holding at least one such
 commit are sent; nothing parsed from a message but the number leaves.
+`cloud_agent` (1.5, omitted when empty) is `claude`, `codex`, `copilot`,
+`cursor`, `devin` or `jules` when that agent opened the pull request where
+no Caprock runs ([ADR-136](08-decisions.md)): the stored
+`github_prs.cloud_agent` of a github.com repository (`team.markCloud`), so
+only from a computer whose user connected GitHub, and nothing is asked of
+GitHub for it.
 `tags[]`: `repo`, `name` (hashed like `branch` when branches are hidden),
 `sha` (the commit, not the tag object) and `at` (the tag's date), for tags
 merged into the default branch inside the window. Capped at

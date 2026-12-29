@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/teamapi"
 )
 
@@ -150,5 +151,36 @@ func TestOldServerDecodesReportWithMerges(t *testing.T) {
 	}
 	if err := json.Unmarshal(raw, &old); err != nil || len(old.Buckets) != 1 || old.Buckets[0].SessionID != "s" {
 		t.Fatalf("old decode: %v %+v", err, old)
+	}
+}
+
+// A pull request GitHub's list says a cloud agent opened is marked; the same
+// number elsewhere, one opened by a person and another host's are not.
+func TestMergesNameTheCloudAgent(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	if err := s.UpsertGitHubPRs(ctx, "Acme/API", []store.GitHubPR{
+		{Number: 7, URL: "https://github.com/Acme/API/pull/7", State: "merged", CloudAgent: "claude"},
+		{Number: 8, URL: "https://github.com/Acme/API/pull/8", State: "merged"},
+	}, 1); err != nil {
+		t.Fatal(err)
+	}
+	ms := []teamapi.Merge{
+		{Repo: "https://github.com/acme/api", Number: 7}, {Repo: "https://github.com/acme/api", Number: 8},
+		{Repo: "https://github.com/acme/web", Number: 7}, {Repo: "https://gitlab.com/acme/api", Number: 7},
+	}
+	if err := markCloud(ctx, s.DB(), ms); err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, m := range ms {
+		got = append(got, m.CloudAgent)
+	}
+	if strings.Join(got, "|") != "claude|||" {
+		t.Fatalf("cloud agents = %q", got)
+	}
+	raw, _ := json.Marshal(ms[1])
+	if strings.Contains(string(raw), "cloud_agent") {
+		t.Fatalf("an empty mark is sent: %s", raw)
 	}
 }

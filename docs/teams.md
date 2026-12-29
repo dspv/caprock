@@ -36,6 +36,8 @@ fetches them and gives them to the agents there, unless the developer turns that
 - **Where the work happened:** the repository's address, the branch, the folder's name, the Git email and commit hashes.
 - **From the developer's own git:** the numbers and times of merged pull requests, and release tags. The server needs no
   access to GitHub.
+- **When the developer connected GitHub in Caprock:** which cloud agent opened a merged pull request, so its cost here can
+  say that it leaves that agent's own spend out.
 - **About the computer:** the Caprock version, the operating system, and two random codes: one for the computer, one that
   counts a developer's computers as one person.
 - **Only when a developer confirms who they are in a teammate's shared session:** a hash of that session's link. The server

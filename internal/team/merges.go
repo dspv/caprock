@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/hidewin"
+	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/teamapi"
 )
 
@@ -308,4 +309,31 @@ func union(a, b []string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// markCloud names the cloud agent that opened a merged pull request, as the
+// pull requests this computer read from GitHub say (github_prs, ADR-136).
+// Nothing is asked of GitHub here: without the user's GitHub connection the
+// table is empty and no merge is marked.
+func markCloud(ctx context.Context, q store.Querier, merges []teamapi.Merge) error {
+	if len(merges) == 0 {
+		return nil
+	}
+	agents, err := store.CloudPRs(ctx, q)
+	if err != nil || len(agents) == 0 {
+		return err
+	}
+	for i, m := range merges {
+		if slug, ok := githubSlug(m.Repo); ok {
+			merges[i].CloudAgent = agents[store.PRKey{Repo: slug, Number: m.Number}]
+		}
+	}
+	return nil
+}
+
+// githubSlug is the lower-case owner/name of a github.com web address.
+func githubSlug(web string) (string, bool) {
+	s, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(web)), "https://github.com/")
+	s = strings.TrimSuffix(strings.TrimSuffix(s, "/"), ".git")
+	return s, ok && strings.Count(s, "/") == 1
 }

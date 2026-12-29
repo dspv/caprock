@@ -12197,7 +12197,7 @@ in CLAUDE.md rule 4, its copy in [00-index.md](00-index.md), SECURITY.md and
 > And a Caprock Teams server, once the user enrols this computer in it
 > with the address and token their team gave them: per session and hour,
 > the agent, model, tokens, cost, re-reads and loop alerts by tool name,
-> with the repository remote, branch, folder name, commit hashes (and, per repository, the numbers and times of the pull requests merged into its default branch that hold them, and its tags, a tag's name hashed with the branch), a random
+> with the repository remote, branch, folder name, commit hashes (and, per repository, the numbers and times of the pull requests merged into its default branch that hold them, which cloud agent opened one, and its tags, a tag's name hashed with the branch), a random
 > id made for this team and the Git email — the branch and folder name sent
 > hashed, the email left out, or a repository excluded, when the user
 > chooses — sent directly to that server, never to caprock.dev; and, only
@@ -12244,6 +12244,13 @@ server calling GitHub — measured on the maker's machine, git alone links as
 much spend to merged PRs as GitHub's own PR commit lists
 (cybrixcc/caprock-teams docs/plan.md § 0). Rules out: PR titles or authors
 from the laptop; the branch name parsed out of a merge message.
+
+**Amended 2026-12-29 (contract 1.5): a merge's cloud agent.** A merged pull
+request in the report names the cloud agent that opened it, when the laptop's
+GitHub connection already told it one did (ADR-136). Why: the server prices a
+pull request by what laptops reported, and an agent in its vendor's cloud
+reports nothing, so its figure was short with nothing saying so. One of six
+fixed names; rules out sending who else opened a pull request.
 
 **Amended 2026-12-12 (contract 1.3): one developer, several computers.** The
 first `caprock team join` on a computer makes a random person code (16 bytes
