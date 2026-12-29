@@ -223,6 +223,79 @@ type Given struct {
 	At        int64    `json:"at"` // unix ms
 	Repo      string   `json:"repo,omitempty"`
 	Rules     []string `json:"rules"` // "id@revision"
+	// Titles name them, one for each: a rule edited or deleted since can
+	// still be told. Absent in records made before 0.251.0.
+	Titles []string `json:"titles,omitempty"`
+	Left   int      `json:"left,omitempty"` // rules that did not fit
+}
+
+// GivenRule is one rule a session was given, as it stands now.
+type GivenRule struct {
+	Title string `json:"title"`
+	Text  string `json:"text,omitempty"` // absent when the rule is gone or has changed since
+	State string `json:"state"`          // "same", "changed" or "gone"
+}
+
+// GivenView is GivenTo with each rule's words, for the session's screen.
+type GivenView struct {
+	Team  string      `json:"team"`
+	At    int64       `json:"at"`
+	Left  int         `json:"left"`
+	Rules []GivenRule `json:"rules"`
+}
+
+// ViewGiven says which team rules a session was given; no rules is an empty
+// list. It reads this computer's files alone.
+func ViewGiven(dataDir, sessionID string) (GivenView, error) {
+	v := GivenView{Rules: []GivenRule{}}
+	st, err := Load(dataDir)
+	if err != nil {
+		return v, err
+	}
+	v.Team = st.Team
+	g, ok := GivenTo(dataDir, sessionID)
+	if !ok {
+		return v, nil
+	}
+	v.At, v.Left = g.At, g.Left
+	rs, err := LoadRules(dataDir)
+	if err != nil {
+		return v, err
+	}
+	now := map[string]teamapi.Rule{}
+	for _, r := range rs.Rules {
+		now[r.ID] = r
+	}
+	for i, ref := range g.Rules {
+		id, rev, _ := strings.Cut(ref, "@")
+		o := GivenRule{State: "gone"}
+		if i < len(g.Titles) {
+			o.Title = g.Titles[i]
+		}
+		if r, ok := now[id]; ok {
+			if o.Title == "" {
+				o.Title = ruleName(r)
+			}
+			o.State = "changed"
+			if strconv.Itoa(r.Revision) == rev {
+				o.State, o.Text = "same", r.Text
+			}
+		}
+		if o.Title == "" {
+			o.Title = "A rule since deleted"
+		}
+		v.Rules = append(v.Rules, o)
+	}
+	return v, nil
+}
+
+// ruleName is a rule's title, or how it begins.
+func ruleName(r teamapi.Rule) string {
+	if r.Title != "" {
+		return r.Title
+	}
+	line, _, _ := strings.Cut(r.Text, "\n")
+	return clip(line, 80)
 }
 
 var givenMu sync.Mutex
@@ -291,16 +364,18 @@ func ForSession(ctx context.Context, dataDir, sessionID, cwd, root string, g Git
 	if st.excluded(repo, cwd) {
 		return ""
 	}
-	text, given := RulesText(st.Team, RulesFor(rs.Rules, repo), RulesMaxRunes)
+	apply := RulesFor(rs.Rules, repo)
+	text, given := RulesText(st.Team, apply, RulesMaxRunes)
 	if text == "" {
 		return ""
 	}
-	ids := make([]string, 0, len(given))
+	ids, titles := make([]string, 0, len(given)), make([]string, 0, len(given))
 	for _, r := range given {
 		ids = append(ids, r.ID+"@"+strconv.Itoa(r.Revision))
+		titles = append(titles, ruleName(r))
 	}
 	if sessionID != "" {
-		_ = recordGiven(dataDir, Given{SessionID: sessionID, At: time.Now().UnixMilli(), Repo: repo, Rules: ids})
+		_ = recordGiven(dataDir, Given{SessionID: sessionID, At: time.Now().UnixMilli(), Repo: repo, Rules: ids, Titles: titles, Left: len(apply) - len(given)})
 	}
 	return text
 }

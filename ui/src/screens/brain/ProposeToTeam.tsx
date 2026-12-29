@@ -3,9 +3,14 @@
  * computer that joined a Caprock Teams server. The form holds every word that
  * is sent and says where; nothing leaves before *Propose*. The memory itself
  * stays the user's own, whatever the answer.
+ *
+ * While the form is open the user's own agent reads it beside the team's
+ * memories (issue #1194): one it repeats or updates is offered as the one to
+ * replace, and one it contradicts is named with the reason, which goes along
+ * for the maintainer. Editing the words does not ask again.
  */
-import { useState } from 'react'
-import { api, errText, type TeamDraft, type TeamMemoryKind } from '@/lib/api'
+import { useRef, useState } from 'react'
+import { api, errText, type TeamDraft, type TeamMemoryKind, type TeamRival } from '@/lib/api'
 import { fmtAgo } from '@/lib/format'
 import { proposalWord } from '@/lib/teamProposal'
 import { useEnrolledSeen } from '@/lib/teamsSeen'
@@ -24,6 +29,8 @@ function Joined({ memory }: { memory: number }) {
   const [form, setForm] = useState<(TeamDraft & { everywhere: boolean; supersedes: string }) | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [rivals, setRivals] = useState<TeamRival[] | 'reading' | null>(null)
+  const asked = useRef(0)
   if (!shared.data) return null
   const last = shared.data.proposals.find((p) => p.memory === memory)
   const run = async (fn: () => Promise<unknown>) => {
@@ -34,15 +41,28 @@ function Joined({ memory }: { memory: number }) {
   const open = () => run(async () => {
     const d = await api.teamDraft(memory)
     setForm({ ...d, everywhere: !d.repo, supersedes: d.current.find((m) => m.title === d.title)?.id ?? '' })
+    if (d.current.length === 0) return
+    const n = ++asked.current
+    setRivals('reading')
+    void api.teamCompare({ memory, title: d.title, text: d.text, everywhere: !d.repo }).then((r) => {
+      if (n !== asked.current) return
+      setRivals(r.found)
+      const same = r.found.find((f) => f.class !== 'contradicts')
+      if (same) setForm((f) => (f && !f.supersedes ? { ...f, supersedes: same.memory } : f))
+    }, () => { if (n === asked.current) setRivals(null) })
   })
+  const close = () => { asked.current++; setForm(null); setRivals(null); setError('') }
+  // Replaced, it is no conflict any more.
+  const against = Array.isArray(rivals) ? rivals.filter((r) => r.class === 'contradicts' && r.memory !== form?.supersedes) : []
   const send = () => run(async () => {
     if (!form) return
     const old = form.current.find((m) => m.id === form.supersedes)
     await api.proposeToTeam({
       memory, kind: form.kind, title: form.title, text: form.text, everywhere: form.everywhere,
       ...(old ? { supersedes: old.id, base: old.revision } : {}),
+      ...(against.length ? { conflicts: against.map((r) => ({ memory: r.memory, reason: r.reason ?? '' })) } : {}),
     })
-    setForm(null)
+    close()
     shared.refresh()
   })
   if (!form) {
@@ -78,10 +98,20 @@ function Joined({ memory }: { memory: number }) {
           {form.current.map((m) => <option key={m.id} value={m.id}>Replaces: {m.title}</option>)}
         </select>
       )}
+      {rivals === 'reading' && <p role="status" className="text-fg-muted">Your agent is reading it beside the team’s memories. You can propose without waiting.</p>}
+      {against.map((r) => (
+        <div key={r.memory} data-rival className="grid gap-1 rounded-[6px] border border-warning/40 p-2 [overflow-wrap:anywhere]">
+          <p className="text-fg"><b>Contradicts “{r.title}”:</b> {r.reason}</p>
+          {r.text && <p className="whitespace-pre-wrap text-fg-muted">{r.text}</p>}
+          <p className="text-fg-muted">This goes along, so a maintainer sees both. If yours takes its place, say so:{' '}
+            <button type="button" className="text-accent underline-offset-2 hover:underline" onClick={() => setForm({ ...form, supersedes: r.memory })}>Replace it</button>
+          </p>
+        </div>
+      ))}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       <div className="flex gap-2">
         <button type="submit" disabled={busy || !form.title.trim()} className="rounded-[6px] bg-accent px-2.5 py-1 text-[12.5px] font-medium text-panel disabled:opacity-50">{busy ? 'Sending…' : 'Propose'}</button>
-        <button type="button" className={PLAIN} onClick={() => { setForm(null); setError('') }}>Cancel</button>
+        <button type="button" className={PLAIN} onClick={close}>Cancel</button>
       </div>
     </form>
   )

@@ -34,6 +34,9 @@ type Controller struct {
 	// Git and NewClient replace the real ones in tests.
 	Git       Git
 	NewClient func(base, caFile, secret string) (*Client, error)
+	// Compare is the user's own agent asked about the team's memories; nil
+	// where there is none.
+	Compare Compare
 
 	mu     sync.Mutex
 	parent context.Context

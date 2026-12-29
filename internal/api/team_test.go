@@ -53,7 +53,7 @@ func teamCall(t *testing.T, srv *httptest.Server, method, path, body, bearer str
 // starts nothing (ADR-120 §0).
 func TestTeamRoutesAre404UntilJoined(t *testing.T) {
 	srv, c := teamServer(t)
-	for _, r := range [][2]string{{"GET", "/v1/team"}, {"PUT", "/v1/team"}, {"GET", "/v1/team/preview"}, {"POST", "/v1/team/leave"}, {"POST", "/v1/team/live-pass"}, {"GET", "/v1/team/memories"}, {"GET", "/v1/team/proposal?memory=1"}, {"POST", "/v1/team/proposals"}} {
+	for _, r := range [][2]string{{"GET", "/v1/team"}, {"PUT", "/v1/team"}, {"GET", "/v1/team/preview"}, {"POST", "/v1/team/leave"}, {"POST", "/v1/team/live-pass"}, {"GET", "/v1/team/memories"}, {"GET", "/v1/team/proposal?memory=1"}, {"POST", "/v1/team/proposals"}, {"POST", "/v1/team/proposal/compare"}, {"GET", "/v1/team/rule-drafts?dir=/"}, {"POST", "/v1/team/rule-drafts"}, {"GET", "/v1/team/given?session=s"}} {
 		if code, _ := teamCall(t, srv, r[0], r[1], `{}`, ""); code != http.StatusNotFound {
 			t.Errorf("%s %s = %d, want 404", r[0], r[1], code)
 		}

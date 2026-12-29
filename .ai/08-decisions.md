@@ -12266,6 +12266,23 @@ session, a link to it or who the person is; proposing what came from Omi,
 Pocket, Obsidian or a Personal folder. Rule 4's Teams sentence already said
 this and is unchanged by it.
 
+**Amended 2026-12-29 (contract 1.6, issues #1194 and #1195): contradictions,
+and rules from the files a team has.** Two team memories that contradict each
+other tell agents two things at once. The proposer's own agent reads the
+memory beside at most 10 of the team's that share its words, in one call within
+2nd Brain's daily limit; what it contradicts, and why, is shown in the form and
+goes with the proposal. A maintainer says which holds, or that both do; left
+open, agents get both and are told to ask the user. Why on the laptop: the
+server calls no model and makes no outbound connection. Its limits: a memory
+written on the server by hand, and two proposals that wait at the same time,
+are compared by nobody. `caprock team rules import` splits a repository's
+instructions files at their headings, and proposes the rules the user picks,
+to be approved like a memory: a team starts from the rules it has instead of
+an empty page. Rules out: importing without a person's pick, reading a file
+that a link takes out of the repository, changing those files, and settling a
+contradiction by itself. A session shows which team rules it was given from
+the record this computer already kept. Rule 4 names both.
+
 **Amended 2026-12-12 (contract 1.3): one developer, several computers.** The
 first `caprock team join` on a computer makes a random person code (16 bytes
 from `crypto/rand`, base64url, 22 characters) and keeps it in `team.json`;

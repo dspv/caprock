@@ -885,7 +885,7 @@ func (d *Daemon) run(ctx context.Context) error {
 	// POST /v1/team/reload. Without team.json nothing of Teams runs.
 	d.team = &team.Controller{DataDir: d.opt.DataDir, Store: d.store, Table: d.table, Secret: d.secretStore(team.SecretItem),
 		Version: d.opt.Version, Log: d.log, LoopK: d.opt.Config.LoopK, LoopWindow: time.Duration(d.opt.Config.LoopTMinutes) * time.Minute,
-		Go: d.goBg}
+		Go: d.goBg, Compare: d.compareWithTeam}
 	d.team.Start(ctx)
 	vaults := &obsidian.Service{Store: d.store, Log: d.log, Changed: func(id int64, removed bool) {
 		op := "vault"

@@ -17,6 +17,7 @@
  * panel is open, every 20 s; an agent's events once, then from the live
  * socket.
  */
+import { TeamRulesGiven } from './TeamRulesGiven'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { KeptViews } from './KeptViews'
 import { keepDiff, keptDiff } from '@/lib/sessionWarm'
@@ -203,6 +204,7 @@ function Body({ session: s, project, sessionId, hasPermission, onDetach, editor,
           release={chat ? undefined : <CockpitRelease sessionId={sessionId} session={s} repoRoot={s?.repo_root || undefined} />}
           processes={<Processes sessionId={sessionId} session={s} />}
         />
+        <TeamRulesGiven sessionId={sessionId} />
         {shell ? (
           // The shell's own actions: closing or stopping it ends the agent too.
           <section aria-label={`The shell: ${shell.name}`} data-host-shell className="grid gap-1.5">

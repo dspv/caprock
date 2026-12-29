@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-const m = vi.hoisted(() => ({ shared: vi.fn(), draft: vi.fn(), propose: vi.fn() }))
+const m = vi.hoisted(() => ({ shared: vi.fn(), draft: vi.fn(), propose: vi.fn(), compare: vi.fn() }))
 vi.mock('@/lib/api', async (orig) => {
   const actual = await orig<typeof import('@/lib/api')>()
-  return { ...actual, api: { ...actual.api, teamShared: m.shared, teamDraft: m.draft, proposeToTeam: m.propose } }
+  return { ...actual, api: { ...actual.api, teamShared: m.shared, teamDraft: m.draft, proposeToTeam: m.propose, teamCompare: m.compare } }
 })
 
 import type { TeamDraft, TeamShared } from '@/lib/api'
@@ -23,6 +23,7 @@ describe('proposing a memory to the team', () => {
     m.shared.mockResolvedValue(shared())
     m.draft.mockResolvedValue(draft)
     m.propose.mockResolvedValue({})
+    m.compare.mockResolvedValue({ found: [] })
   })
   afterEach(() => { cleanup(); vi.clearAllMocks(); resetStatusSeen() })
 
@@ -56,6 +57,34 @@ describe('proposing a memory to the team', () => {
     render(<ProposeToTeam memory={4} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Propose to Platform…' }))
     expect((await screen.findByLabelText('The team memory it replaces') as HTMLSelectElement).value).toBe('old')
+  })
+
+  it('names the team memory it contradicts and sends that along, unless it replaces it', async () => {
+    m.compare.mockResolvedValue({ found: [{ memory: 'old', title: 'Errors are 400', text: 'Every error is 400.', class: 'contradicts', reason: '422 against 400' }] })
+    render(<ProposeToTeam memory={4} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Propose to Platform…' }))
+    expect(await screen.findByText('422 against 400')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Propose' }))
+    await waitFor(() => expect(m.propose).toHaveBeenCalledWith(expect.objectContaining({ conflicts: [{ memory: 'old', reason: '422 against 400' }] })))
+    fireEvent.click(await screen.findByRole('button', { name: 'Propose to Platform…' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Replace it' }))
+    expect(screen.queryByText('422 against 400')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Propose' }))
+    await waitFor(() => expect(m.propose).toHaveBeenCalledTimes(2))
+    expect(m.propose.mock.lastCall![0]).toMatchObject({ supersedes: 'old', base: 3 })
+    expect(m.propose.mock.lastCall![0]).not.toHaveProperty('conflicts')
+  })
+
+  it('an update of a team memory is offered as its replacement; a failed comparison stops nothing', async () => {
+    m.compare.mockResolvedValueOnce({ found: [{ memory: 'old', title: 'Errors are 400', text: '', class: 'updates' }] }).mockRejectedValueOnce(new Error('no'))
+    render(<ProposeToTeam memory={4} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Propose to Platform…' }))
+    await waitFor(() => expect(screen.getByLabelText<HTMLSelectElement>('The team memory it replaces').value).toBe('old'))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Propose to Platform…' }))
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+    fireEvent.click(await screen.findByRole('button', { name: 'Propose' }))
+    await waitFor(() => expect(m.propose).toHaveBeenCalledTimes(1))
   })
 
   it('says why a memory cannot go, and offers no form', async () => {

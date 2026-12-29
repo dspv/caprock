@@ -72,3 +72,21 @@ func TestAgentsFindTeamMemories(t *testing.T) {
 		}
 	}
 }
+
+func TestAnUnsettledTeamConflictReachesTheAgentWithBothSides(t *testing.T) {
+	a := teamOut(team.State{Team: "Platform"}, []teamapi.Memory{
+		{ID: "a", Title: "Errors are 422", Conflicts: []teamapi.Conflict{{Memory: "b", Reason: "422 against 400"}, {Memory: "deleted", Reason: "x"}}},
+		{ID: "b", Title: "Errors are 400", Text: "Every error."},
+	}, []teamapi.Memory{{ID: "a", Title: "Errors are 422", Conflicts: []teamapi.Conflict{{Memory: "b", Reason: "422 against 400"}, {Memory: "deleted", Reason: "x"}}}})
+	res := map[string]any{}
+	noteTeam(res, a)
+	b, _ := json.Marshal(res)
+	if !strings.Contains(string(b), `"conflicts":[{"title":"Errors are 400","text":"Every error.","reason":"422 against 400"}]`) || !strings.Contains(string(b), "Ask the user") {
+		t.Errorf("answer = %s", b)
+	}
+	res = map[string]any{}
+	noteTeam(res, teamAnswer{Team: "Platform", Memories: []teamMemory{{Title: "x"}}})
+	if b, _ := json.Marshal(res); strings.Contains(string(b), "note") {
+		t.Errorf("a settled answer warns: %s", b)
+	}
+}

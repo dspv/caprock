@@ -34,7 +34,19 @@ fetches them and gives them to the agents there, unless the developer turns that
 
 A developer can propose a decision, a convention or a finding from their own 2nd Brain. Someone the team chose approves it,
 edits it or says no, with a reason the developer sees. Only then do the other developers' agents find it, marked as the
-team's, when they search 2nd Brain. Nothing is proposed by itself, and the developer's own memory stays as it was.
+team's, when they search 2nd Brain. Nothing is proposed by itself, and the
+developer's own memory stays as it was.
+
+Before a memory goes, the developer's own agent reads it beside the team's memories. If it contradicts one, the form says
+which and why, and so does the server's screen: the person approving picks which holds, or that both do. Left open, it
+stays listed as a conflict, and an agent that finds one of the two is given the other and told to ask.
+
+## Rules, starting from the files you have
+
+`caprock team rules import` reads a repository's CLAUDE.md, AGENTS.md, GEMINI.md, Cursor rules or Copilot instructions,
+splits them into rules and shows each one. The developer picks which to propose; none is in force before someone on the
+server approves it. The files stay as they are. In a session, *Started with 4 team rules* opens to the words the agent was
+given, so nobody has to guess what it knew.
 
 ## What leaves a developer's computer
 
@@ -50,7 +62,9 @@ team's, when they search 2nd Brain. Nothing is proposed by itself, and the devel
   learns neither the link nor anything in the session.
 
 - **Only when a developer proposes one:** a memory from their 2nd Brain, after a form showed its whole text. It carries no
-  session, path or name.
+  session, path or name. If it contradicts a team memory, which one and why goes with it.
+- **Only when a developer picks them:** rules from a repository's instructions files, such as CLAUDE.md, after each was shown
+  in full.
 
 Prompts, replies, code, diffs, commands, commit messages and full paths have no field in the report, so they stay on the
 computer.
