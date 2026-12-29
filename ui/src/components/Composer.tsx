@@ -167,12 +167,6 @@ export function Composer({ sessionId, agent, asking, model, onFiles, onBack }: {
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return
     if (chooser.onKeyDown(e)) return
-    if (e.key === 'Escape' && voice.busy) {
-      // Stops listening; the words stay in the box.
-      e.preventDefault()
-      voice.cancel()
-      return
-    }
     if (e.key === 'Escape') {
       e.preventDefault()
       setMenu('')
