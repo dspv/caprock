@@ -57,6 +57,24 @@ deploys to your own Cloudflare account with `npx wrangler deploy --env
 selfhost`. [`relay/README.md`](../relay/README.md) has the steps and the
 protocol.
 
+### All your computers on one phone
+
+Linked your computers with each other ([machines.md](machines.md#your-own-computers-all-linked-with-each-other))?
+Your phone can reach every one of them with nothing more to scan. On the
+computer your phone is connected to, open **Settings → Devices → Use on your
+phone** and press **Reach all my computers** beside the phone. It is off until
+you press it, and only a phone that can control sessions has it.
+
+- The phone then lists all your computers under **New agent** and where it
+  switches computers, and starts an agent on any of them. It connects to each
+  directly, so one keeps working while the others sleep.
+- A computer that is off stays in the list, grey, and says why.
+- A computer you link later appears on the phone by itself.
+- **Only this computer**, **Take control away** or **Remove** beside the phone
+  ends it on the others too. One that was off is named: remove the phone there.
+- **Forget** a computer on the phone, and it does not come back until you
+  connect to it again.
+
 ### From another of your computers
 
 One Caprock can work on another's sessions — a MacBook on the agents running

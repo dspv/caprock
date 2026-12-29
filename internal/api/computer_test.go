@@ -55,6 +55,8 @@ var computerMayAlso = map[string]bool{
 	"POST /v1/brain/sync": true,
 	// The owner's own computers linked with each other (ADR-067, 2026-12-29).
 	"GET /v1/computers/links": true, "POST /v1/computers/introduce": true, "POST /v1/computers/meet": true, "POST /v1/computers/part": true,
+	// A phone the owner let into all of them, brought and taken back (ADR-067, 2026-12-30).
+	"POST /v1/computers/phone": true, "POST /v1/computers/phone/remove": true,
 	// One Telegram bot for all the owner's computers (ADR-047, amended 2026-11-27).
 	"GET /v1/telegram/hub": true, "POST /v1/telegram/hub/messages": true, "GET /v1/telegram/hub/presses": true,
 	"POST /v1/telegram/hub/results": true, "POST /v1/telegram/hub/handover": true,
@@ -65,7 +67,7 @@ var computerMayAlso = map[string]bool{
 var neverAComputer = []string{
 	"POST /v1/moves", "POST /v1/moves/check",
 	"PUT /v1/settings", "POST /v1/pair/code", "DELETE /v1/pair/code", "DELETE /v1/pair/devices/{id}",
-	"PUT /v1/pair/devices/{id}/role", "POST /v1/pair/devices/{id}/allow", "POST /v1/pair/lan", "POST /v1/pair/remote",
+	"PUT /v1/pair/devices/{id}/computers", "PUT /v1/pair/devices/{id}/role", "POST /v1/pair/devices/{id}/allow", "POST /v1/pair/lan", "POST /v1/pair/remote",
 	"GET /v1/pair/state", "POST /v1/footprint/orphans/stop", "POST /v1/resources/reap", "POST /v1/system/memory/end-idle", "POST /v1/system/memory/restart", "POST /v1/shutdown",
 	"POST /v1/update/check", "POST /v1/hooks/install", "POST /v1/sessions/{id}/open-terminal", "GET /v1/editors",
 	"POST /v1/editors/open", "PUT /v1/telegram/token", "PUT /v1/telegram/via", "DELETE /v1/telegram/via", "POST /v1/telegram/via/take", "GET /v1/telegram/holders",

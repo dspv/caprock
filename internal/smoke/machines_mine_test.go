@@ -3,6 +3,7 @@
 package smoke
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/dspv/caprock/internal/peers"
 )
 
 // box is one real daemon in its own home and data directory.
@@ -152,6 +155,7 @@ func TestMyComputersReachEachOther(t *testing.T) {
 	if code := callJSON(t, "GET", pc.base+"/v1/m/"+miniID+"/v1/sessions", "", nil); code != 200 {
 		t.Fatalf("the PC reads the mini: %d\n%s", code, pc.p.log())
 	}
+	phoneReachesThemAll(t, laptop, pc, mini, pcID, miniID)
 	if v := stand.view(t); len(v.reaches) != 0 || v.allowed != 1 {
 		t.Fatalf("a computer nobody ticked reaches %v and lets %d in", v.reaches, v.allowed)
 	}
@@ -176,5 +180,102 @@ func TestMyComputersReachEachOther(t *testing.T) {
 			t.Fatalf("after the mini was removed: laptop %+v, pc %+v, mini %+v", l, p, m)
 		}
 		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// phones is how many phones b lists.
+func (b mineBox) phones(t *testing.T) (n int, id string) {
+	t.Helper()
+	var st struct {
+		Devices []struct{ ID, Kind string } `json:"devices"`
+	}
+	getJSONAt(t, b.base+"/v1/pair/state", &st)
+	for _, d := range st.Devices {
+		if d.Kind != "machine" {
+			n, id = n+1, d.ID
+		}
+	}
+	return n, id
+}
+
+// A phone paired with the laptop reaches the PC and the mini once the user
+// ticks it there, over channels of its own and with nothing scanned; before
+// the tick it learns only how many there are; and the tick taken away removes
+// it from both.
+func phoneReachesThemAll(t *testing.T, laptop, pc, mini mineBox, pcID, miniID string) {
+	t.Helper()
+	phone, err := peers.Open(peers.Options{Dir: t.TempDir(), Name: "iPhone"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(phone.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	post(t, laptop.base+"/v1/pair/code", `{"role":"controller"}`)
+	var st struct {
+		Remote struct {
+			Link string `json:"link"`
+		} `json:"remote"`
+	}
+	getJSONAt(t, laptop.base+"/v1/pair/state", &st)
+	home, err := phone.Pair(ctx, st.Remote.Link)
+	if err != nil {
+		t.Fatalf("pairing the phone with the laptop: %v", err)
+	}
+	type list struct {
+		Allowed   bool                          `json:"allowed"`
+		More      int                           `json:"more"`
+		Computers []struct{ ID, Status string } `json:"computers"`
+	}
+	var before list
+	if code := doJSON(t, phone, home.ID, "GET", "/v1/computers/mine", "", &before); code != 200 || before.Allowed || before.More != 2 || len(before.Computers) != 0 {
+		t.Fatalf("a phone nobody ticked reads %d %+v", code, before)
+	}
+	if code := doJSON(t, phone, home.ID, "POST", "/v1/computers/mine/"+pcID+"/phone", "{}", nil); code != 403 {
+		t.Fatalf("a phone nobody ticked got a link: %d", code)
+	}
+	_, id := laptop.phones(t)
+	if code := callJSON(t, "PUT", laptop.base+"/v1/pair/devices/"+id+"/computers", `{"on":true}`, nil); code != 200 {
+		t.Fatalf("the tick: %d", code)
+	}
+	var after list
+	if code := doJSON(t, phone, home.ID, "GET", "/v1/computers/mine", "", &after); code != 200 || !after.Allowed || len(after.Computers) != 2 {
+		t.Fatalf("a ticked phone reads %d %+v", code, after)
+	}
+	for _, far := range []string{pcID, miniID} {
+		// Asked twice, as a phone that lost the first answer would.
+		for range 2 {
+			var got struct {
+				Link string `json:"link"`
+			}
+			if code := doJSON(t, phone, home.ID, "POST", "/v1/computers/mine/"+far+"/phone", "{}", &got); code != 200 {
+				t.Fatalf("a link to %s: %d\n%s", far, code, laptop.p.log())
+			}
+			if _, err := phone.Pair(ctx, got.Link); err != nil {
+				t.Fatalf("pairing with %s: %v", far, err)
+			}
+		}
+		if code := doJSON(t, phone, far, "GET", "/v1/sessions", "", nil); code != 200 {
+			t.Fatalf("the phone reads %s: %d", far, code)
+		}
+	}
+	for _, b := range []mineBox{pc, mini} {
+		if n, _ := b.phones(t); n != 1 {
+			t.Fatalf("%s lists %d phones, want one", b.name, n)
+		}
+	}
+	var off struct {
+		Missed []string `json:"missed"`
+	}
+	if code := callJSON(t, "PUT", laptop.base+"/v1/pair/devices/"+id+"/computers", `{"on":false}`, &off); code != 200 || len(off.Missed) != 0 {
+		t.Fatalf("the tick taken away: %d %+v", code, off)
+	}
+	for _, b := range []mineBox{pc, mini} {
+		if n, _ := b.phones(t); n != 0 {
+			t.Fatalf("%s still lists the phone", b.name)
+		}
+	}
+	if n, _ := laptop.phones(t); n != 1 {
+		t.Fatal("the laptop lost its own phone")
 	}
 }

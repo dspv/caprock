@@ -5811,7 +5811,27 @@ Every pair stays an ordinary one-way link, listed and removable on both ends.
   one that does not answer is named, not guessed at.
 - An introduced computer gets nothing by itself: no memories (ADR-118), no
   sign-ins or setup (`by_hand`) until the user asks for it.
-- A phone still reaches only the computers it paired with.
+- A phone still reaches only the computers it paired with (changed the next
+  day, below).
+
+**Amended 2026-12-30 — a phone the owner ticks reaches all of *My computers***
+(owner, translated: "linked a computer once, and it is seen from all my
+computers and from the phone, with no separate pairing of each"; a computer
+that is off stands grey with the reason). Scanning a code per computer left a
+phone knowing one of three, and the others simply missing from its lists.
+- *The consent is the owner's, at a computer*: **Reach all my computers**
+  beside the phone (`Device.Computers`), off for every phone, a controller's
+  only, and never asked for or given from a phone.
+- *Nothing passes along.* That computer already controls the others and could
+  already ask each for a phone code (OQ-33). It asks for one made for this
+  phone and hands over the link; the phone redeems it on its own channel, so
+  the token exists on the phone and that computer alone.
+- *It ends everywhere.* The phone there carries who let it in and as whom
+  (`Device.By`, `Device.Ref`). Removing the phone, taking its control or the
+  tick away at home removes it on each; one that did not answer is named.
+  Removing the home computer from another takes the phones it brought too.
+- *Rejected:* the phone reaching the others through the home computer's link.
+  It would work only while that one is on, which is when a phone needs it least.
 
 ## ADR-068 — The dashboard bundle is rebuilt on master, never carried by a pull request
 

@@ -258,13 +258,14 @@ function MachineList() {
         <button
           key={m.id}
           type="button"
+          disabled={!m.current && !m.paired}
           onClick={() => { if (!m.current) sw.select(m.id) }}
           aria-current={m.current ? 'true' : undefined}
           className={`flex min-h-11 w-full items-center gap-2 text-left text-[15px] ${m.current ? 'font-medium text-fg' : 'text-fg-muted'}`}
         >
           <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${m.current ? 'bg-ok' : 'bg-transparent'}`} />
           {m.name}
-          {!m.paired && <span className="text-[13px] text-warn">not paired</span>}
+          {m.why && !m.current ? <span className="min-w-0 truncate text-[13px] text-fg-faint">{m.why}</span> : !m.paired && <span className="text-[13px] text-warn">not paired</span>}
         </button>
       ))}
     </div>

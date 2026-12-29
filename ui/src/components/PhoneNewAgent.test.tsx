@@ -165,6 +165,22 @@ describe('New agent on the phone home', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Win PC1' }))
     expect(select).toHaveBeenCalledWith('pc', '#/?open=agent')
   })
+
+  it('keeps a computer that is off in the row, grey, with why, and says how many more there are', async () => {
+    stubs()
+    const select = vi.fn()
+    provideMachineSwitch({ list: () => [
+      { id: 'mac', name: 'Studio Mac', current: true, paired: true },
+      { id: 'pc', name: 'Win PC1', current: false, paired: false, why: 'offline' },
+    ], select, more: () => 2 })
+    const sheet = await openSheet()
+    const pc = within(within(sheet).getByRole('group', { name: 'Computer' })).getByRole('button', { name: /Win PC1/ })
+    expect(pc.textContent).toContain('offline')
+    expect(pc.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(pc)
+    expect(select).not.toHaveBeenCalled()
+    expect(sheet.querySelector('[data-more-computers]')?.textContent).toContain('2 more computers of yours are linked')
+  })
 })
 
 describe('NewAgentSheet on a phone that may only watch', () => {

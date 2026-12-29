@@ -324,13 +324,23 @@ func (s *Server) handlePairRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id == "all" {
+		var reached []string
+		for _, d := range ps.Devices() {
+			if d.Computers {
+				reached = append(reached, d.ID)
+			}
+		}
 		n := ps.RevokeAll()
 		s.saveDevices()
 		s.closeDeviceSockets("")
 		s.devicesChanged()
+		for _, id := range reached {
+			s.dropPhoneElsewhere(r.Context(), id)
+		}
 		writeJSON(w, http.StatusOK, map[string]int{"revoked": n})
 		return
 	}
+	reached := phoneReaches(ps, id)
 	if !ps.Revoke(id) {
 		s.failCode(w, http.StatusNotFound, errors.New("no such device"))
 		return
@@ -339,7 +349,12 @@ func (s *Server) handlePairRevoke(w http.ResponseWriter, r *http.Request) {
 	// Its token stops at the next request; a socket it holds open stops now.
 	s.closeRemovedSockets(ps)
 	s.devicesChanged()
-	writeJSON(w, http.StatusOK, map[string]int{"revoked": 1})
+	out := map[string]any{"revoked": 1}
+	if reached {
+		// It was let into the user's other computers through this one.
+		out["missed"] = s.dropPhoneElsewhere(r.Context(), id)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // devicesOnDisk is the saved guest list without tokens, for a daemon that is
@@ -545,6 +560,7 @@ func (s *Server) handlePairSetRole(w http.ResponseWriter, r *http.Request) {
 		s.setRoleOnDisk(w, id, req.Role)
 		return
 	}
+	reached := phoneReaches(ps, id)
 	if !ps.SetRole(id, req.Role) {
 		s.failCode(w, http.StatusNotFound, errors.New("no such device"))
 		return
@@ -555,7 +571,11 @@ func (s *Server) handlePairSetRole(w http.ResponseWriter, r *http.Request) {
 	s.closeDeviceSockets(id)
 	s.devicesChanged()
 	s.d.Log.Info("paired device role changed", "component", "api", "device", id, "role", req.Role)
-	writeJSON(w, http.StatusOK, map[string]string{"id": id, "role": req.Role})
+	out := map[string]any{"id": id, "role": req.Role}
+	if reached && req.Role != pairing.RoleController {
+		out["missed"] = s.dropPhoneElsewhere(r.Context(), id)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // setRoleOnDisk is handlePairSetRole for a daemon that is not listening.
@@ -659,6 +679,9 @@ func (s *Server) handlePairForgetMe(w http.ResponseWriter, r *http.Request) {
 		// The other person's Remove (ADR-110): this side forgets them too,
 		// and their Talks end as ended by them.
 		s.d.Talks.PersonLeft(r.Context(), dev.Key)
+	}
+	if dev.Computers {
+		s.dropPhoneElsewhere(r.Context(), dev.ID)
 	}
 	s.d.Log.Info("a paired device removed itself", "component", "api", "device", dev.ID, "device_name", dev.Name)
 	writeJSON(w, http.StatusOK, map[string]int{"revoked": 1})

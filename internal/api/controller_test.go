@@ -48,6 +48,8 @@ var viewerMay = map[string]bool{
 	"GET /v1/settings": true, "GET /v1/premium": true, "GET /v1/gemini": true, "GET /v1/pricing": true,
 	"GET /v1/window-stop": true, "GET /v1/live": true, "GET /v1/tasks": true, "GET /v1/tasks/{id}": true, "GET /v1/approvals": true,
 	"GET /v1/statusline/{id}": true, "GET /v1/pair/me": true, "GET /healthz": true, "GET /v1/folder-labels": true,
+	// The owner's other computers: the names to a phone they ticked, a count to any other that controls.
+	"GET /v1/computers/mine":         true,
 	"GET /v1/agents/{id}/permission": true, "GET /v1/sessions/{id}/permission-mode": true,
 	// The message queue and the chat field's pickers (ADR-053).
 	"GET /v1/agents/{id}/queue": true, "GET /v1/sessions/{id}/compaction": true, "GET /v1/stats/compactions": true, "GET /v1/queue": true, "GET /v1/work": true, "GET /v1/jarvis": true, "GET /v1/sessions/{id}/commands": true, "GET /v1/sessions/{id}/files": true, "GET /v1/sessions/{id}/mcp": true,
@@ -78,6 +80,8 @@ var viewerMay = map[string]bool{
 // What a controller may do on top (ADR-034): work on a session, nothing about
 // the machine.
 var controllerMayAlso = map[string]bool{
+	// A link for itself to another of the owner's computers; the handler asks for the owner's tick.
+	"POST /v1/computers/mine/{id}/phone": true,
 	// Talks: start one, type into it and answer its holds (ADR-110).
 	"POST /v1/talks": true, "POST /v1/talks/{id}/messages": true, "POST /v1/talks/{id}/held/send": true,
 	"POST /v1/talks/{id}/held/edit": true, "POST /v1/talks/{id}/held/drop": true, "POST /v1/talks/{id}/continue": true,

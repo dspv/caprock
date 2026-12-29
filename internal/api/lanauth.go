@@ -360,6 +360,7 @@ var pairedDeviceRoutes = map[string]bool{
 	"GET /v1/approvals":                       true,
 	"GET /v1/statusline/{id}":                 true,
 	"GET /v1/pair/me":                         true, // which role this device holds, so its screens draw the right controls
+	"GET /v1/computers/mine":                  true, // the user's other computers, for a phone ticked to reach them; its handler tells any other only a count
 	"GET /v1/folder-labels":                   true, // Work / Personal tags on the Chats list (ADR-091)
 	"GET /v1/glance":                          true, // Now's At a glance
 	"GET /v1/week":                            true, // the Week screen
@@ -507,6 +508,9 @@ var pairedDeviceRoutes = map[string]bool{
 //     outbound call; none of them is "work on a session".
 //   - POST /v1/tasks/{id}/verify — it runs the task's done-criteria commands.
 var controllerRoutes = map[string]bool{
+	// A link for this phone to another of the user's computers: only for a
+	// phone the user ticked at this computer (phonecomputers.go).
+	"POST /v1/computers/mine/{id}/phone": true,
 	// Talks (ADR-110): start one with a person already linked, type into it,
 	// and answer what it holds — Send, Edit, Drop, Continue, End — from the
 	// phone, as the hold's notification asks (27-talks.md P1.3).
@@ -786,6 +790,10 @@ var computerRoutes = map[string]bool{
 	"POST /v1/computers/introduce": true,
 	"POST /v1/computers/meet":      true,
 	"POST /v1/computers/part":      true,
+	// A phone the user let into all of them, brought and taken back by the
+	// computer they ticked it on (phonecomputers.go).
+	"POST /v1/computers/phone":        true,
+	"POST /v1/computers/phone/remove": true,
 	// This computer's own name, renamed from the owner's other computer
 	// (2026-12-17): one name on both, and on the phones paired with this
 	// one. A phone cannot.

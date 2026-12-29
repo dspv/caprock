@@ -727,13 +727,14 @@ function FieldLabel({ children }: { children: ReactNode }) {
   return <div className="mb-1.5 mt-4 text-[12px] font-medium uppercase tracking-[0.08em] text-fg-faint first:mt-1">{children}</div>
 }
 
-function Chip({ on, onClick, children }: { on?: boolean; onClick: () => void; children: ReactNode }) {
+function Chip({ on, off, onClick, children }: { on?: boolean; off?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       aria-pressed={on}
+      disabled={off}
       onClick={onClick}
-      className={`inline-flex min-h-10 max-w-full shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[15px] ${on ? 'border-accent bg-accent/15 font-medium text-accent' : 'border-border-strong bg-bg text-fg'}`}
+      className={`inline-flex min-h-10 max-w-full disabled:border-border disabled:text-fg-faint shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[15px] ${on ? 'border-accent bg-accent/15 font-medium text-accent' : 'border-border-strong bg-bg text-fg'}`}
     >
       {children}
     </button>
@@ -849,6 +850,7 @@ export function NewAgentSheet({ projects, canControl, onClose }: { projects: Pro
   // pick switches the phone to that computer and reopens this sheet there.
   const sw = machineSwitch()
   const computers = computerChoices(sw?.list())
+  const unreached = sw?.more?.() ?? 0
   const agents = agentChoices(picks.agents)
   // Mode, model and the rest: the computer's (Settings → Agents → New sessions).
   const modePref = useSpawnModePreference()
@@ -911,12 +913,19 @@ export function NewAgentSheet({ projects, canControl, onClose }: { projects: Pro
           <FieldLabel>Computer</FieldLabel>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Computer">
             {computers.map((m) => (
-              <Chip key={m.id} on={m.current} onClick={() => { if (!m.current) sw.select(m.id, REOPEN_NEW_AGENT) }}>
+              // One that is off stays, grey, with why (hand-over 87).
+              <Chip key={m.id} on={m.current} off={!m.current && (!m.paired || !!m.why)} onClick={() => { if (!m.current) sw.select(m.id, REOPEN_NEW_AGENT) }}>
                 <span className="min-w-0 truncate">{m.name}</span>
+                {m.why && !m.current && <span className="min-w-0 truncate text-[13px]">{m.why}</span>}
               </Chip>
             ))}
           </div>
         </>
+      )}
+      {unreached > 0 && (
+        <p data-more-computers className="mb-2 mt-1 text-[14px] leading-[1.4] text-fg-muted">
+          {unreached === 1 ? 'One more computer of yours is' : `${unreached} more computers of yours are`} linked. To reach {unreached === 1 ? 'it' : 'them'} from here, open Settings → Devices → Use on your phone on {sw?.list().find((m) => m.current)?.name ?? 'your computer'} and press <b className="font-medium text-fg">Reach all my computers</b> beside this phone.
+        </p>
       )}
       <FieldLabel>Project</FieldLabel>
       {projects.length === 0 ? (
