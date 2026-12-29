@@ -1952,6 +1952,64 @@ export interface TeamView {
   /** Team rules on this computer now, and when they were last taken (unix ms). */
   rules: number
   rules_at?: number
+  /** Current team memories on this computer; absent from an older daemon. */
+  memories?: number
+}
+
+/** One approved team memory (contract 1.6). */
+export interface TeamMemory {
+  id: string
+  kind: TeamMemoryKind
+  title: string
+  text: string
+  /** Repository web addresses; absent: every repository. */
+  repos?: string[]
+  revision: number
+  updated_at: number
+}
+
+export type TeamMemoryKind = 'decision' | 'convention' | 'finding'
+
+/** One memory this user proposed, and what became of it. */
+export interface TeamProposed {
+  id: string
+  /** The 2nd Brain memory it was made from. */
+  memory: number
+  title: string
+  sent_at: number
+  state: 'pending' | 'approved' | 'rejected'
+  reason?: string
+}
+
+/** GET /v1/team/memories: the team's layer on this computer. */
+export interface TeamShared {
+  team: string
+  receive: boolean
+  memories: TeamMemory[]
+  proposals: TeamProposed[]
+}
+
+/** What proposing a memory would send, before anything is. */
+export interface TeamDraft {
+  team: string
+  server: string
+  kind: TeamMemoryKind
+  title: string
+  text: string
+  repo?: string
+  /** Team memories it might replace. */
+  current: TeamMemory[]
+}
+
+/** The form as sent. */
+export interface TeamProposing {
+  memory: number
+  kind: TeamMemoryKind
+  title: string
+  text: string
+  everywhere: boolean
+  supersedes?: string
+  base?: number
 }
 
 export type TeamPatch = Partial<Pick<TeamView, 'report' | 'receive' | 'hide_email' | 'hide_branch' | 'hide_dir' | 'exclude'>>
@@ -3739,6 +3797,10 @@ export const api = {
   team: () => get<TeamView>('/v1/team'),
   saveTeam: (patch: TeamPatch) => post<TeamView>('/v1/team', patch, 'PUT'),
   teamPreview: () => get<TeamPreview>('/v1/team/preview'),
+  teamShared: () => get<TeamShared>('/v1/team/memories'),
+  /** What proposing memory id would send; nothing is sent by asking. */
+  teamDraft: (memory: number) => get<TeamDraft>(`/v1/team/proposal?memory=${memory}`),
+  proposeToTeam: (p: TeamProposing) => post<TeamProposed>('/v1/team/proposals', p),
   leaveTeam: (keepServerData = false) =>
     post<{ left: boolean; server_deleted: boolean; server_error?: string }>('/v1/team/leave', { keep_server_data: keepServerData }),
   /** A new one-time code; the first private chat that sends it becomes the bot's only chat. */

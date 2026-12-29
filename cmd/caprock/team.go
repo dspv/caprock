@@ -37,13 +37,15 @@ func teamCmd() *cobra.Command {
 			"Nothing here runs until you join. Once joined, this computer sends that\n" +
 			"server usage counters per session and hour (agent, model, tokens, cost,\n" +
 			"re-reads, commit hashes, loops by tool name) with the repository, branch,\n" +
-			"folder name and Git email, and the numbers of merged pull requests and the\n" +
-			"tags that hold those commits —\n" +
+			"folder name and Git email, and the numbers of merged pull requests, which\n" +
+			"cloud agent opened one, and the tags that hold those commits —\n" +
 			"never prompts, replies, tool input or output, commands, files or commit\n" +
-			"messages. `caprock team preview` prints exactly what the next report sends.",
+			"messages. `caprock team preview` prints exactly what the next report sends.\n\n" +
+			"One thing with words in it can go, and only when you send it yourself: a\n" +
+			"2nd Brain memory you propose to the team, after you saw its whole text.",
 		RunE: func(cmd *cobra.Command, _ []string) error { return teamStatus(cmd.OutOrStdout()) },
 	}
-	cmd.AddCommand(teamJoinCmd(), teamPreviewCmd(), teamStatusCmd(), teamSetCmd(), teamExcludeCmd(), teamIncludeCmd(), teamRulesCmd(), teamLeaveCmd())
+	cmd.AddCommand(teamJoinCmd(), teamPreviewCmd(), teamStatusCmd(), teamSetCmd(), teamExcludeCmd(), teamIncludeCmd(), teamRulesCmd(), teamMemoriesCmd(), teamProposeCmd(), teamLeaveCmd())
 	return cmd
 }
 
@@ -382,7 +384,7 @@ func teamJoinCmd() *cobra.Command {
 				fmt.Fprintln(out, "Joining also sends a random person code made here (no name or email in it); your other computers join with it.")
 			}
 			if st.Receive {
-				fmt.Fprintln(out, "\nThis team's rules will be given to agents here at session start, in the repositories\neach names (list them: caprock team rules; turn off: caprock team set receive off).")
+				fmt.Fprintln(out, "\nThis team's rules will be given to agents here at session start, in the repositories\neach names (list them: caprock team rules), and they find its approved memories when\nthey search 2nd Brain (caprock team memories). Turn both off: caprock team set receive off.")
 			}
 			if !yes {
 				fmt.Fprint(out, "\nJoin and start reporting? [y/N] ")
@@ -420,7 +422,7 @@ func teamJoinCmd() *cobra.Command {
 	f.StringVar(&sameAs, "same-as", "", "the person code another of your computers shows in `caprock team status`, so the server counts both as you")
 	f.StringVar(&caFile, "ca-file", "", "a PEM file with your company's CA, for a server on an internal certificate")
 	f.BoolVar(&noReport, "no-report", false, "join without sending usage reports")
-	f.BoolVar(&noReceive, "no-receive", false, "join without taking team rules")
+	f.BoolVar(&noReceive, "no-receive", false, "join without taking team rules and memories")
 	f.BoolVar(&hideEmail, "hide-email", false, "leave the Git email out")
 	f.BoolVar(&hideBranch, "hide-branch", false, "send branch names hashed")
 	f.BoolVar(&hideDir, "hide-dir", false, "send folder names hashed")
@@ -550,6 +552,9 @@ func teamStatus(out io.Writer) error {
 	fmt.Fprintf(out, "  Receive:    %s\n", onOff(st.Receive))
 	if rs, err := team.LoadRules(dir); err == nil && st.Receive {
 		fmt.Fprintf(out, "  Rules:      %d\n", len(rs.Rules))
+	}
+	if ms, err := team.LoadMemories(dir); err == nil && st.Receive && ms.Version != "" {
+		fmt.Fprintf(out, "  Memories:   %d\n", len(team.CurrentMemories(ms.Memories)))
 	}
 	fmt.Fprintf(out, "  Hidden:     email %s, branch %s, folder %s\n", onOff(st.HideEmail), onOff(st.HideBranch), onOff(st.HideDir))
 	for _, e := range st.Exclude {

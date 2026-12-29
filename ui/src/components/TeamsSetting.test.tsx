@@ -24,6 +24,11 @@ vi.mock('@/lib/api', async (orig) => {
         summary: { buckets: 3, sessions: 2, repos: ['https://github.com/ex/service'], cost_usd: 4.5, commits: 1, loops: 0, skipped: { personal: 1, excluded: 0 } },
         pages: [{ major: 1, buckets: [] }],
       }),
+      teamShared: async () => ({
+        team: 'Platform', receive: true,
+        memories: [{ id: 'm1', kind: 'decision', title: 'Errors are 422', text: 'Validation errors return 422.', revision: 1, updated_at: 1 }],
+        proposals: [{ id: 'p1', memory: 4, title: 'Tabs', sent_at: 1, state: 'rejected', reason: 'we use spaces' }],
+      }),
       leaveTeam: async () => {
         h.left++
         return { left: true, server_deleted: true }
@@ -47,6 +52,14 @@ describe('TeamsSetting', () => {
   it('says how many team rules this computer holds', async () => {
     render(<TeamsSetting />)
     expect(await screen.findByText(/3 team rules on this computer/)).toBeTruthy()
+  })
+
+  it('lists the team memories and what became of the ones proposed', async () => {
+    render(<TeamsSetting />)
+    expect(await screen.findByText(/Team memories · 1 · you proposed 1/)).toBeTruthy()
+    fireEvent.click(screen.getByText(/Team memories · 1/))
+    expect(await screen.findByText('Validation errors return 422.')).toBeTruthy()
+    expect(screen.getByText(/not taken: we use spaces/)).toBeTruthy()
   })
 
   it('names the team and says what is sent', async () => {

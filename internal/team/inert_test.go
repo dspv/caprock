@@ -46,12 +46,12 @@ func TestNotEnrolledIsInert(t *testing.T) {
 }
 
 // Reporting and Receive switched off: no request at all. Reporting off with
-// Receive on: only the rules are asked for; nothing is sent up.
+// Receive on: only the rules and memories are asked for; nothing is sent up.
 func TestReportOffSendsNothing(t *testing.T) {
 	var calls, posts atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		if r.Method != http.MethodGet || r.URL.Path != teamapi.PathRules {
+		if r.Method != http.MethodGet || r.URL.Path != teamapi.PathRules && r.URL.Path != teamapi.PathMemories {
 			posts.Add(1)
 		}
 	}))
@@ -75,7 +75,7 @@ func TestReportOffSendsNothing(t *testing.T) {
 	if err := svc.Round(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if calls.Load() != 1 || posts.Load() != 0 {
-		t.Errorf("Receive only: %d requests, %d not a rules GET", calls.Load(), posts.Load())
+	if calls.Load() != 2 || posts.Load() != 0 {
+		t.Errorf("Receive only: %d requests, %d not a GET of rules or memories", calls.Load(), posts.Load())
 	}
 }

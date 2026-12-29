@@ -8,6 +8,7 @@ import { api, errText, type BrainKind, type BrainLink, type BrainNode, type Brai
 import { IMPORT_LABEL, isEntity, KIND_COLOR, KIND_LABEL, MEMORY_KINDS, useBrainFrames } from '@/lib/brain'
 import { fmtAgo } from '@/lib/format'
 import { OmiConversationBody } from './OmiConversation'
+import { ProposeToTeam } from './ProposeToTeam'
 import { href } from '@/lib/router'
 import { CloseButton } from '@/components/Dialog'
 
@@ -228,6 +229,7 @@ function Body({ data, editable, onSelect, onChanged, onDeleted }: {
               <button type="submit" disabled={!topic.trim()} className="rounded-[6px] border border-border px-2 text-[12px] text-fg-muted hover:text-fg disabled:opacity-50">Link</button>
             </form>
           )}
+          {!isEntity(node.kind) && node.kind !== 'note' && !node.imported_from && <ProposeToTeam key={`${node.id}-${node.updated_at}`} memory={node.id} />}
           <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
             <button type="button" onClick={() => void act(() => api.patchBrain(node.id, { pinned: !node.pinned }))}
               className="rounded-[6px] border border-border px-2.5 py-1 text-[12px] text-fg-muted hover:text-fg">

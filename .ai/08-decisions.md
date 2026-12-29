@@ -12187,8 +12187,7 @@ records the half that lives here: what the laptop runs, sends and shows.
   was given is kept on the laptop (`team-rules-given.json`, newest 500).
   Never passed on by ADR-118's sync or backed up by 2nd Brain Cloud
   (ADR-119); Receive off removes them, and leave deletes both files.
-  Team memories are outside contract 1.x so far: `memories` and `proposals`
-  are reserved in `hello`.
+  Team memories and proposals are contract 1.6 (amended 2026-12-29, below).
 
 **Rule 4.** A new outbound destination the user turns on. The sentence, as
 in CLAUDE.md rule 4, its copy in [00-index.md](00-index.md), SECURITY.md and
@@ -12251,6 +12250,21 @@ GitHub connection already told it one did (ADR-136). Why: the server prices a
 pull request by what laptops reported, and an agent in its vendor's cloud
 reports nothing, so its figure was short with nothing saying so. One of six
 fixed names; rules out sending who else opened a pull request.
+
+**Amended 2026-12-29 (contract 1.6, issue #1193): team memories, proposed by a
+person and approved by a person.** A developer proposes one 2nd Brain memory
+from its card or with `caprock team propose`; the form shows every word that
+goes and to which server, and can be edited. A maintainer on the team's server
+approves, edits or rejects it. Approved memories come down while Receive is on
+and agents find them in `search_memories` and `current_decisions`, in a field
+of their own that names the team. Why not automatic: one agent that misreads
+one session would tell every other agent on the team the same wrong thing. Why
+a layer of its own: leaving the team must remove every trace, and a memory
+merged into the user's own would be synced and backed up. Why not at session
+start: rules hold that space. Rules out: a proposal without a click; sending a
+session, a link to it or who the person is; proposing what came from Omi,
+Pocket, Obsidian or a Personal folder. Rule 4's Teams sentence already said
+this and is unchanged by it.
 
 **Amended 2026-12-12 (contract 1.3): one developer, several computers.** The
 first `caprock team join` on a computer makes a random person code (16 bytes

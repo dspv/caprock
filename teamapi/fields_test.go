@@ -104,3 +104,14 @@ func TestGoldenPayloadsDecodeStrictly(t *testing.T) {
 		}
 	}
 }
+
+// A proposal is the one upward type that carries words (contract 1.6), so it
+// has a list of its own: exactly what the user saw on the screen, and nothing
+// that says where it came from.
+func TestAProposalCarriesOnlyWhatTheScreenShowed(t *testing.T) {
+	got := jsonFields(reflect.TypeOf(Proposal{}))
+	want := []string{"base", "id", "kind", "repo", "supersedes", "text", "title"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Proposal fields = %v, want %v\nA new one must be on the screen before it is sent, and in SECURITY.md and .ai/03-contracts.md § Teams channel.", got, want)
+	}
+}

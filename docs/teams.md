@@ -30,6 +30,12 @@ A computer reports every five minutes when something changed. This is a record o
 server never connects to a developer's computer. The team can also write rules on the server; each developer's Caprock
 fetches them and gives them to the agents there, unless the developer turns that off.
 
+## Memories the team shares
+
+A developer can propose a decision, a convention or a finding from their own 2nd Brain. Someone the team chose approves it,
+edits it or says no, with a reason the developer sees. Only then do the other developers' agents find it, marked as the
+team's, when they search 2nd Brain. Nothing is proposed by itself, and the developer's own memory stays as it was.
+
 ## What leaves a developer's computer
 
 - **Usage, per session, model and hour:** the agent, turns, tokens, cost, and loops by tool name.
@@ -42,6 +48,9 @@ fetches them and gives them to the agents there, unless the developer turns that
   counts a developer's computers as one person.
 - **Only when a developer confirms who they are in a teammate's shared session:** a hash of that session's link. The server
   learns neither the link nor anything in the session.
+
+- **Only when a developer proposes one:** a memory from their 2nd Brain, after a form showed its whole text. It carries no
+  session, path or name.
 
 Prompts, replies, code, diffs, commands, commit messages and full paths have no field in the report, so they stay on the
 computer.
