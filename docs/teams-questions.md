@@ -56,7 +56,8 @@ address, branch, folder name, Git email and commit hashes. Prompts, replies,
 code, commands and full paths have no field in the report. A developer can hide
 the email, branch or folder and exclude a repository.
 If a developer confirms who they are in a teammate's shared session, a hash of
-that session's link goes too.
+that session's link goes too. A memory or a rule goes only when the developer
+proposes it, after seeing its whole text.
 [Every field](https://caprock.dev/what-caprock-teams-records/).
 
 ## What does my employer see if I join?
@@ -81,8 +82,9 @@ it yourself.
 ## Which sign-in does it support: Okta, Entra ID, Google?
 
 OpenID Connect with Okta, Microsoft Entra ID, Google Workspace, Keycloak, Auth0
-and others, on the Business plan and up. Everyone who signs in that way is the
-one admin, and there is no SAML. [Setup for each provider](https://caprock.dev/teams/single-sign-on/).
+and others, on the Business plan and up. Everyone who signs in that way is an
+admin, and there is no SAML. A maintainer signs in with a personal token
+instead. [Setup for each provider](https://caprock.dev/teams/single-sign-on/).
 
 ## Can developers see the team dashboard without admin rights?
 
@@ -90,21 +92,45 @@ Yes. An admin can turn on a view-only sign-in, on any plan. It opens Team usage
 and the Work ledger, and no other screen. It is one token shared by the team,
 not an account per person, and it does not work through single sign-on.
 
+## Are there roles, and a log of who changed what?
+
+Yes, from server version 1.10.0. An admin adds people on the Accounts screen,
+each with a personal token and one of two roles. An admin does everything. A
+maintainer sees the figures, keeps the rules and the team's memories, and
+answers what developers propose; the server refuses them the machines, people,
+accounts and settings screens. The audit log says who changed what on the
+server, and when; the screen shows the newest 200 lines. A change made with the
+shared admin token or through single sign-on is logged without a person's name.
+Whoever runs the server can edit its database, the log included. It is a log of
+changes on the server, not of what the coding agents did.
+
+## Can a team share what its agents know, such as decisions and CLAUDE.md rules?
+
+Yes, from server version 1.10.0 with Caprock 0.251.0 or later on the computers.
+A developer proposes a memory, or picks rules from a repository's CLAUDE.md or
+AGENTS.md with `caprock team rules import`. An admin or a maintainer approves,
+edits or declines each one, and nothing reaches the team before that. Approved
+rules go to agents when a session starts. Approved memories are found when an
+agent searches. A developer can turn receiving off.
+[What the team shares](teams.md#memories-the-team-shares).
+
 ## Can the server push rules to every developer's agents, and is that a risk?
 
-Yes, and it is a risk to weigh. An admin can write text rules that developers'
-agents get when a session starts, so whoever holds the admin token can instruct
-agents that run commands. Guard it like a deploy key. A developer can read the
-rules or turn receiving off. For settings a developer cannot override, use
+Yes, and it is a risk to weigh. An admin or a maintainer can write text rules
+that developers' agents get when a session starts, so whoever holds the admin
+token or an account's can instruct agents that run commands. Guard both like a
+deploy key. A developer can read the rules or turn receiving off. For settings
+a developer cannot override, use
 [Claude Code's managed settings](https://caprock.dev/guides/claude-code-managed-settings/).
 
 ## How do I delete a developer's data and set how long it is kept?
 
 An admin sets the retention in days, and older reports are deleted hourly.
 Removing a machine, or a developer running `caprock team leave`, deletes that
-computer's usage data at once. With no retention set, reports are kept. Daily
-backup copies, where they are on, hold deleted data until they are replaced: 14
-days as installed.
+computer's usage data and its proposals at once. A memory the team approved
+stays, without a name, until someone deletes it. With no retention set, reports
+are kept. Daily backup copies, where they are on, hold deleted data until they
+are replaced: 14 days as installed.
 
 ## What server do I need, and does it need a database?
 

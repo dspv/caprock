@@ -23,6 +23,10 @@ repository's name, never a person, a branch or a prompt.
 
 Developers can have a view-only sign-in. It opens these figures and none of the settings.
 
+People who run the server can each have an account: an admin does everything, a maintainer keeps the rules and the team's
+memories. An audit log says who changed what on the server, and when. A change made with the shared admin token or through
+single sign-on carries no person's name.
+
 It counts Claude Code, Codex, OpenCode and [the other agents Caprock reads](agents.md), and prices them the same way however
 the company pays: API keys, seats, Bedrock or Vertex. Costs are estimates at API list prices, not a bill.
 
