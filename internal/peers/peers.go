@@ -71,6 +71,9 @@ type Machine struct {
 	// when it joined with a server's key (New server, a ready server), or
 	// by the user's *Move to Servers* (ADR-108 amended 2026-12-16).
 	Server bool `json:"server,omitempty"`
+	// Mine: one of the user's own computers, which reach each other (ADR-067,
+	// amended 2026-12-29). Set on the user's tick, here or on another of them.
+	Mine bool `json:"mine,omitempty"`
 	// ByHand: the user chose *Only install Caprock, change nothing else*
 	// (ADR-133), so nothing is installed or brought there by itself; every
 	// step on its page waits for a click.

@@ -59,6 +59,8 @@ export interface Machine {
   /** The setup steps that need its own screen, marked done there by hand (issue #1088). */
   setup_done?: string[]
   /** Listed under Settings → Devices → Servers: it joined with a server's key, or the user moved it there. */
+  /** One of the user's own computers, all linked with each other. */
+  mine?: boolean
   server?: boolean
   /** Only Caprock was to be put there (ADR-133): nothing is set up or brought there by itself, each step waits for a click. */
   by_hand?: boolean
@@ -125,6 +127,16 @@ function changed<T>(p: Promise<T>): Promise<T> {
   return p.then((v) => { window.dispatchEvent(new Event(MACHINES_EVENT)); return v })
 }
 
+/** One direction between two of the user's computers, as POST /v1/machines/mine answers it. */
+export interface MineLink {
+  from: string
+  to: string
+  from_name: string
+  to_name: string
+  state: 'linked' | 'already' | 'failed'
+  error?: string
+}
+
 export const machinesApi = {
   /** `check` asks each computer first (up to 12 s), and every list on the page re-reads what it said. */
   list: (check = false) => {
@@ -136,10 +148,14 @@ export const machinesApi = {
   rename: (id: string, name: string) => changed(call<Machine>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ name }) })),
   /** The setup steps that need its own screen, marked done there by hand, kept here (issue #1088). */
   setSetupDone: (id: string, done: string[]) => changed(call<Machine>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ setup_done: done }) })),
-  /** Lists it under Settings → Devices → Servers (true) or Computers. */
   /** Whether 2nd Brain's memories go to that computer (ADR-118): off until the user ticks it. */
   setBrainShare: (id: string, on: boolean) => changed(call<Machine>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ brain_share: on }) })),
+  /** Lists it under Settings → Devices → Servers (true) or Computers. */
   setServer: (id: string, server: boolean) => changed(call<Machine>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ server }) })),
+  /** These linked computers are the user's own: each is made to reach every other, this one included (ADR-067). */
+  linkMine: (ids: string[]) => changed(call<{ links: MineLink[] }>('/v1/machines/mine', { method: 'POST', body: JSON.stringify({ machines: ids }) }).then((r) => r.links ?? [])),
+  /** Removes one of the user's own from every other one, both ways; `missed` did not answer. */
+  removeMine: (id: string) => changed(call<{ removed: boolean; missed: string[] }>(`/v1/machines/mine/${encodeURIComponent(id)}`, { method: 'DELETE' })),
   /** Deletes it and its token here, after asking it to drop this machine. */
   forget: (id: string) => changed(call<{ forgotten: boolean; released: boolean }>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'DELETE' })),
   /** Every computer's running sessions, kept by the daemon a few seconds, so every window shares one read per computer. */

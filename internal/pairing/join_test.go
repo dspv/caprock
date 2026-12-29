@@ -67,3 +67,44 @@ func TestAnOrdinaryCodeAfterAJoinCodeWaitsForAllow(t *testing.T) {
 		t.Fatal("a join code with no key")
 	}
 }
+
+// A computer another one introduced does not outlive it: removing the
+// introducer removes it too, and a code the introducer asked for dies.
+func TestRemovingAComputerRemovesThoseItIntroduced(t *testing.T) {
+	s := New()
+	let := func(key, by string) *Device {
+		t.Helper()
+		code, err := s.NewCodeForKeyBy(key, by)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := s.RedeemFrom(code, key, key)
+		if err != nil || d.Pending || d.By != by {
+			t.Fatalf("%+v %v", d, err)
+		}
+		return d
+	}
+	a, own := let("a", ""), let("own", "")
+	b := let("b", a.ID)
+	let("c", b.ID)
+	code, err := s.NewCodeForKeyBy("d", a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Revoke(a.ID) {
+		t.Fatal("not removed")
+	}
+	if ds := s.Devices(); len(ds) != 1 || ds[0].ID != own.ID {
+		t.Fatalf("left: %+v", ds)
+	}
+	if _, err := s.RedeemFrom(code, "d", "d"); err == nil {
+		t.Fatal("a removed computer's code still lets one in")
+	}
+	// The next code is the owner's own, tied to nobody.
+	if d := let("e", ""); d.By != "" {
+		t.Fatalf("%+v", d)
+	}
+	if ids := s.RevokeKey("e"); len(ids) != 1 || len(s.RevokeKey("")) != 0 {
+		t.Fatalf("by key: %v", ids)
+	}
+}

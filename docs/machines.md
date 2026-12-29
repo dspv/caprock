@@ -240,6 +240,27 @@ not. While it is open your laptop waits for the new computer at its relay;
 only end-to-end ciphertext passes through. **Cancel** withdraws it. The
 steps below are the same thing by hand, with a link.
 
+### Your own computers, all linked with each other
+
+A link runs one way: linking the PC from the laptop lets the laptop reach the
+PC. To have your laptop, desktop and PC all see each other, link the others
+from one of them, then in Settings → Devices → Computers, under **My
+computers**, tick the ones that are yours and press **Link them with each
+other**. Each then lists every other and runs agents on it; nothing to do at
+their screens. It turns access from anywhere on here if it was off, since they
+are to reach this one too.
+
+- Leave out a work server or somebody else's computer: it learns of none of
+  the others, and none of them of it.
+- A computer that was offline is named. Press the button again once it is on;
+  pairs that are linked stay as they are.
+- Every pair is an ordinary link: listed on both ends, through your end-to-end
+  encrypted relay. Memories are a separate choice, below.
+- **Disconnect** one of them, and it leaves all your computers, both ways. If
+  one was off at that moment, the screen names it: disconnect it there too.
+- Removing a computer from the list of a computer it was let into also removes
+  those it brought there, so a lost laptop leaves nothing behind.
+
 ### One 2nd Brain across your computers
 
 Your agents on another computer of yours can know what your laptop's 2nd Brain

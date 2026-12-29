@@ -75,7 +75,7 @@ describe('in the Computers section', () => {
     setup([mini])
     noteStatus({ teams: undefined })
     const { container } = render(<Computers />)
-    await screen.findByText('Mac mini')
+    await screen.findByTitle('Mac mini')
     expect(container.querySelector('[data-computers-team]')?.textContent).toContain(TEXT)
   })
 
@@ -90,7 +90,7 @@ describe('in the Computers section', () => {
     resetStatusSeen()
     setup([mini])
     const unknown = render(<Computers />)
-    await screen.findByText('Mac mini')
+    await screen.findByTitle('Mac mini')
     expect(unknown.container.querySelector('[data-computers-team]')).toBeNull()
   })
 })

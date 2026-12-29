@@ -111,6 +111,8 @@ type Status struct {
 	Server bool `json:"server,omitempty"`
 	// ByHand is Machine.ByHand: nothing is set up there by itself.
 	ByHand bool `json:"by_hand,omitempty"`
+	// Mine is Machine.Mine: one of the user's own, all linked with each other.
+	Mine bool `json:"mine,omitempty"`
 	// BrainShare is Machine.BrainShare: whether 2nd Brain goes there.
 	BrainShare string `json:"brain_share,omitempty"`
 	// Traffic is what this machine's channel to it has cost the relay since
@@ -235,7 +237,7 @@ func (m *Manager) findLocked(id string) (Machine, bool) {
 }
 
 func (m *Manager) statusLocked(mach Machine) Status {
-	s := Status{ID: mach.ID, Name: mach.Name, Relay: mach.Relay, AddedAt: mach.AddedAt, SetupDone: mach.SetupDone, LetStart: mach.LetStart, Server: mach.Server, ByHand: mach.ByHand, BrainShare: mach.BrainShare}
+	s := Status{ID: mach.ID, Name: mach.Name, Relay: mach.Relay, AddedAt: mach.AddedAt, SetupDone: mach.SetupDone, LetStart: mach.LetStart, Server: mach.Server, ByHand: mach.ByHand, BrainShare: mach.BrainShare, Mine: mach.Mine}
 	p := m.peers[mach.ID]
 	if p == nil {
 		s.Status = "offline"
@@ -325,6 +327,7 @@ func (m *Manager) Pair(ctx context.Context, link string) (Status, error) {
 			mach.Server = old.Server // paired again, still where the user put it
 			mach.ByHand = old.ByHand
 			mach.BrainShare = old.BrainShare
+			mach.Mine = old.Mine
 		}
 	}
 	list = append(list, mach)
@@ -485,6 +488,27 @@ func (m *Manager) SetBrainShare(id string, on bool) error {
 			if on {
 				list[i].BrainShare = BrainShareOn
 			}
+		}
+	}
+	if !found {
+		return ErrUnknown
+	}
+	if err := WriteFile(m.opt.Dir, m.file(), list); err != nil {
+		return err
+	}
+	m.list = list
+	return nil
+}
+
+// SetMine keeps whether computer id is one of the user's own.
+func (m *Manager) SetMine(id string, on bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	list := append([]Machine(nil), m.list...)
+	found := false
+	for i := range list {
+		if list[i].ID == id {
+			list[i].Mine, found = on, true
 		}
 	}
 	if !found {

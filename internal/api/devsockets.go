@@ -5,6 +5,8 @@ import (
 	"sync"
 
 	"github.com/coder/websocket"
+
+	"github.com/dspv/caprock/internal/pairing"
 )
 
 // A paired device's open sockets, closed when the owner removes it or changes
@@ -53,6 +55,17 @@ func (d *deviceSockets) hold(id string, c *websocket.Conn) (release func()) {
 	}
 }
 
+// devices are the devices holding a socket open.
+func (d *deviceSockets) devices() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := make([]string, 0, len(d.byDev))
+	for id := range d.byDev {
+		out = append(out, id)
+	}
+	return out
+}
+
 // close closes every socket of device id, or of every device for "".
 // Returns how many it closed. The close handshake runs on its own goroutine:
 // a device that never answers it must not hold up the owner's request.
@@ -83,6 +96,20 @@ func (s *Server) holdSocket(r *http.Request, c *websocket.Conn) (release func())
 		return func() {}
 	}
 	return s.socks.hold(dev.ID, c)
+}
+
+// closeRemovedSockets closes the sockets of every device ps no longer lists:
+// removing a computer removes those it introduced too (pairing.Device.By).
+func (s *Server) closeRemovedSockets(ps *pairing.Store) {
+	listed := map[string]bool{}
+	for _, d := range ps.Devices() {
+		listed[d.ID] = true
+	}
+	for _, id := range s.socks.devices() {
+		if !listed[id] {
+			s.closeDeviceSockets(id)
+		}
+	}
 }
 
 // closeDeviceSockets closes device id's sockets ("" for every device's).
