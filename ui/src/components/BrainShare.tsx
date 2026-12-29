@@ -151,3 +151,10 @@ export function BrainShareToggle() {
     </div>
   )
 }
+
+/** Asked before a computer is disconnected: the memories it got do not leave with the link. */
+export function BrainCopyStays({ machine }: { machine: string }) {
+  const st = useApi(() => api.brainSync(), [], { live: false })
+  if (!st.data?.readers.some((r) => r.machine === machine && r.has_copy)) return null
+  return <span className="basis-full text-warn" data-brain-copy-stays>It keeps the copy of your 2nd Brain it already has.</span>
+}

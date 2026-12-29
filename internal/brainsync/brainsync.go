@@ -279,6 +279,9 @@ type MachineState struct {
 	// this daemon's life.
 	Sent  int `json:"sent"`
 	Taken int `json:"taken"`
+	// HasCopy: it exchanged with this brain at least once, so memories from
+	// here are on it, shared with now or not.
+	HasCopy bool `json:"has_copy,omitempty"`
 }
 
 // Home is the side that drives rounds: the computer that linked the others.

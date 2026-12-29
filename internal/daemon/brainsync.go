@@ -190,6 +190,9 @@ func (b *brainShare) Status(ctx context.Context) (brainsync.Status, error) {
 			}
 		}
 	}
+	for i := range st.Readers {
+		st.Readers[i].HasCopy, _ = store.BrainSharedWith(ctx, db, st.Readers[i].Machine)
+	}
 	// A first-allowed computer that never sent a round is no home to speak of
 	// while this one is itself a home that shares: an entry left by an old
 	// pairing said "not reached yet" over a brain that was level.

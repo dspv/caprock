@@ -9325,7 +9325,7 @@ POST /v1/brain/sync/now        → BrainSyncStatus  (a round with every computer
 POST /v1/brain/sync            SyncRequest → SyncResponse            a computer allowed here only (computerRoutes)
 
 BrainSyncStatus {on, self: {id, name}, home?: {device, name, last_heard?, stale, memories, picked},
-                 homes: [{device, name}], readers: [{machine, name, peer?, state, home_name?, error?, last_ok?, sent, taken}]}
+                 homes: [{device, name}], readers: [{machine, name, peer?, state, home_name?, error?, last_ok?, has_copy?, sent, taken}]}
 SyncRequest  {from: {id, name}, after, batch?: BrainSyncBatch, family: [{id, name, machine?}] | null, chosen?}
 SyncResponse {self: {id, name}, on, home, home_name?, received, batch?: BrainSyncBatch}
 BrainSyncBatch {nodes: [BrainSyncNode], refs?: [BrainSyncNode], edges?: [{from, to, kind, weight}], deleted?: [uid], through, more?}
