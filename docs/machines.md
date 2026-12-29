@@ -260,6 +260,9 @@ are to reach this one too.
   pairs that are linked stay as they are.
 - Every pair is an ordinary link: listed on both ends, through your end-to-end
   encrypted relay. Memories are a separate choice, below.
+- Agents on them reach each other too: one can [message a session or hand it a
+  task](mcp.md) on another of these computers. A task still waits for your
+  approval.
 - **Disconnect** one of them, and it leaves all your computers, both ways. If
   one was off at that moment, the screen names it: disconnect it there too.
 - Removing a computer from the list of a computer it was let into also removes

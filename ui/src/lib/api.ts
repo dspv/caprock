@@ -473,8 +473,8 @@ export interface Handover {
   expires_at: number
   decided_at?: number
   approved_by_owner: boolean
-  /** How the user approved it: signed on the phone, one click on the computer, an hour's trust, or a standing rule. */
-  approved_via?: 'phone' | 'computer' | 'trust' | 'rule'
+  /** How the user approved it: signed on the phone, one click on the computer, an hour's trust, a standing rule, or on their other computer `approved_on`, where the asking session runs. */
+  approved_via?: 'phone' | 'computer' | 'trust' | 'rule' | 'other_computer'
   approved_on?: string
   trust_until?: number
   trusted_by?: number

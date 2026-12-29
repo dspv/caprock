@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httputil"
+	pathpkg "path"
 	"strings"
 	"sync"
 	"time"
@@ -312,6 +313,10 @@ func (s *Server) handleMachineProxy(w http.ResponseWriter, r *http.Request) {
 	path := "/" + r.PathValue("path")
 	if !strings.HasPrefix(path, "/v1/") && path != "/healthz" {
 		s.failCode(w, http.StatusNotFound, errors.New("only the other computer's API is reached through this"))
+		return
+	}
+	if daemonOnlyFar[pathpkg.Clean(path)] {
+		s.failCode(w, http.StatusForbidden, errors.New("only Caprock itself asks another computer that: use tell_session or hand_over"))
 		return
 	}
 	st, err := s.d.Machines.Get(id)

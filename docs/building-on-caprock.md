@@ -292,7 +292,7 @@ Start a teammate for its part.
 
 ### `tell_session`
 
-Message a session on this computer.
+Message another session.
 
 - **Input:** `message` (string, required), `to` (string, required).
 - **Output:** `sent`.

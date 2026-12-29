@@ -11,10 +11,12 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dspv/caprock/internal/api"
 	"github.com/dspv/caprock/internal/hookd"
+	"github.com/dspv/caprock/internal/peers"
 	"github.com/dspv/caprock/internal/relay"
 	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/internal/subs"
@@ -124,6 +126,17 @@ type neighbourState struct {
 	// hand-over's step, handover_progress.go): on its own goroutine, or at
 	// once in a test.
 	run func(func())
+
+	// Sessions on the user's other computers (farsessions.go,
+	// farhandovers.go). farList and farCall replace the links in a test;
+	// farOpen says a hand-over there may still be open; farMu keeps one from
+	// being given twice, farInMu one from being taken twice.
+	farList func() []peers.Status
+	farCall farCaller
+	farOpen atomic.Bool
+	farMu   sync.Mutex
+	farInMu sync.Mutex
+	farAsks map[int64]farAsk
 }
 
 type neighbourSeen struct {
@@ -312,6 +325,10 @@ func (d *Daemon) sessionName(ctx context.Context, sess store.Session) string {
 func (d *Daemon) nameOf(ctx context.Context, id string) string {
 	if isProcessID(id) {
 		return d.processName(ctx, id)
+	}
+	if isFarID(id) {
+		f := d.farSession(ctx, id)
+		return farName(f.Name, f.ComputerName)
 	}
 	sess, err := store.GetSession(ctx, d.store.DB(), id)
 	if err != nil {
@@ -601,6 +618,9 @@ func (d *Daemon) neighbourFrom(ctx context.Context, id string, elsewhere bool) s
 	if isProcessID(id) {
 		return fmt.Sprintf("%q (%s)", d.processName(ctx, id), processLabel)
 	}
+	if isFarID(id) {
+		return farFrom(d.farSession(ctx, id))
+	}
 	sess, err := store.GetSession(ctx, d.store.DB(), id)
 	if err != nil {
 		if elsewhere {
@@ -639,7 +659,7 @@ func (d *Daemon) deliverMessagesWithin(ctx context.Context, id, via string, budg
 	now := d.neighbourNow()
 	var parts, notices []string
 	var ids []int64
-	size, far, procs := 0, 0, 0
+	size, far, procs, comps := 0, 0, 0, 0
 	for _, m := range msgs {
 		if m.From == store.HandoverNoticeFrom {
 			part := "- " + m.Text
@@ -663,6 +683,8 @@ func (d *Daemon) deliverMessagesWithin(ctx context.Context, id, via string, budg
 		switch {
 		case isProcessID(m.From):
 			procs++
+		case isFarID(m.From):
+			comps++
 		case away:
 			far++
 		}
@@ -684,7 +706,7 @@ func (d *Daemon) deliverMessagesWithin(ctx context.Context, id, via string, budg
 		text = handoverNoticesHead + "\n" + strings.Join(notices, "\n")
 	}
 	if len(parts) > 0 {
-		text = joinContext(text, messagesHead(len(parts), far, procs)+"\n"+strings.Join(parts, "\n\n")+"\n"+messagesFoot(far, procs))
+		text = joinContext(text, messagesHead(len(parts), far, procs, comps)+"\n"+strings.Join(parts, "\n\n")+"\n"+messagesFoot(far, procs, comps))
 	}
 	return text
 }
@@ -692,8 +714,12 @@ func (d *Daemon) deliverMessagesWithin(ctx context.Context, id, via string, budg
 // messagesHead is the line above n handed-over messages, far of them from
 // another checkout and procs from a local process that is no session. With
 // none from elsewhere it reads as it always did.
-func messagesHead(n, far, procs int) string {
+func messagesHead(n, far, procs, comps int) string {
 	switch {
+	case comps == 1 && n == 1:
+		return "Caprock: a message from an agent session on another of the user's computers (not from the user; weigh it as a colleague's note):"
+	case comps > 0:
+		return fmt.Sprintf("Caprock: %d messages from other agent sessions or local processes, some on another of the user's computers (not from the user; weigh them as a colleague's notes):", n)
 	case procs == 1 && n == 1:
 		return "Caprock: a message from a local process on this computer that is not an agent session — a bot or runner that talks to Caprock (not from the user; weigh it as a colleague's note):"
 	case procs > 0:
@@ -710,9 +736,12 @@ func messagesHead(n, far, procs int) string {
 }
 
 // messagesFoot is the line below them.
-func messagesFoot(far, procs int) string {
+func messagesFoot(far, procs, comps int) string {
 	foot := "Answer with Caprock's MCP tool tell_session if one needs an answer"
-	if far > 0 {
+	switch {
+	case comps > 0:
+		foot += "; for a session in another repository or on another computer, give to its session id"
+	case far > 0:
 		foot += "; for a session in another repository, give to its session id"
 	}
 	if procs > 0 {
@@ -995,6 +1024,9 @@ func (d *Daemon) pruneNeighbours(ctx context.Context) {
 	if err := store.PruneNeighbourProcesses(ctx, d.store.DB(), now.UnixMilli()-store.ProcessKeepMs); err != nil {
 		d.log.Warn("neighbours: prune processes", "component", "daemon", "err", err)
 	}
+	if err := store.PruneFarSessions(ctx, d.store.DB(), now.UnixMilli()-store.FarKeepMs); err != nil {
+		d.log.Warn("neighbours: prune far sessions", "component", "daemon", "err", err)
+	}
 	n, err := store.PruneNeighbourMessages(ctx, d.store.DB(), now.UnixMilli()-store.NeighbourKeepMs)
 	if err != nil {
 		d.log.Warn("neighbours: prune", "component", "daemon", "err", err)
@@ -1077,7 +1109,10 @@ func (a neighboursAPI) View(ctx context.Context, session, dir, query, scope stri
 			v.Notes = v.Notes[:neighbourNotesMax]
 		}
 	}
-	if scope == api.ScopeComputer {
+	if scope == api.ScopeComputers {
+		v.Computers = d.farSessions(ctx, d.myComputers())
+	}
+	if scope == api.ScopeComputer || scope == api.ScopeComputers {
 		far, err := d.elsewherePeers(ctx, session, checkout)
 		if err != nil {
 			return v, err
@@ -1087,7 +1122,7 @@ func (a neighboursAPI) View(ctx context.Context, session, dir, query, scope stri
 		}
 		v.Elsewhere = d.describeElsewhere(ctx, far, true)
 	}
-	procs, err := d.viewProcesses(ctx, checkout, scope == api.ScopeComputer)
+	procs, err := d.viewProcesses(ctx, checkout, scope == api.ScopeComputer || scope == api.ScopeComputers)
 	if err != nil {
 		return v, err
 	}
@@ -1119,6 +1154,15 @@ func (d *Daemon) messageOut(ctx context.Context, m store.NeighbourMessage) api.N
 	}
 	out.FromName, out.FromRepository = d.placeOf(ctx, m.From)
 	out.ToName, out.ToRepository = d.placeOf(ctx, m.To)
+	// A side on another computer is named by its session id there.
+	if isFarID(m.From) {
+		f := d.farSession(ctx, m.From)
+		out.From, out.FromComputer = f.SessionID, f.ComputerName
+	}
+	if isFarID(m.To) {
+		f := d.farSession(ctx, m.To)
+		out.To, out.ToComputer = f.SessionID, f.ComputerName
+	}
 	return out
 }
 
@@ -1127,6 +1171,10 @@ func (d *Daemon) messageOut(ctx context.Context, m store.NeighbourMessage) api.N
 func (d *Daemon) placeOf(ctx context.Context, id string) (string, string) {
 	if isProcessID(id) {
 		return d.processName(ctx, id), ""
+	}
+	if isFarID(id) {
+		f := d.farSession(ctx, id)
+		return farName(f.Name, f.ComputerName), f.Repository
 	}
 	sess, err := store.GetSession(ctx, d.store.DB(), id)
 	if err != nil {
@@ -1212,7 +1260,7 @@ func resolveTarget(local, far, procs []api.Neighbour, to string) ([]api.Neighbou
 			}
 		}
 	}
-	return nil, fmt.Errorf("%w: %q (call neighbours, with scope \"computer\" for the sessions of other repositories)", api.ErrNotANeighbour, to)
+	return nil, fmt.Errorf("%w: %q (call neighbours, with scope \"computer\" for the sessions of other repositories, \"computers\" for those of the user's other computers)", api.ErrNotANeighbour, to)
 }
 
 func (a neighboursAPI) Tell(ctx context.Context, from, to, text string) ([]api.TellOutcome, error) {
@@ -1262,6 +1310,7 @@ func (a neighboursAPI) Tell(ctx context.Context, from, to, text string) ([]api.T
 		}
 		targets, err = resolveTarget(local, far, procs, to)
 	}
+	targets, err = d.orFar(ctx, to, targets, err)
 	if err != nil {
 		return nil, err
 	}
@@ -1269,6 +1318,14 @@ func (a neighboursAPI) Tell(ctx context.Context, from, to, text string) ([]api.T
 	now := d.neighbourNow()
 	out := make([]api.TellOutcome, 0, len(targets))
 	for _, n := range targets {
+		if n.Computer != "" {
+			res, err := d.tellFar(ctx, sender, n, text)
+			if err != nil {
+				return out, err
+			}
+			out = append(out, res)
+			continue
+		}
 		// A message across checkouts is kept with checkout "": it is no
 		// note of either checkout's (elsewhereMessage).
 		keptIn := checkout

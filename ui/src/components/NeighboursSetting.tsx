@@ -30,7 +30,7 @@ export function NeighboursSetting() {
   return (
     <Section id="neighbours" title="Sessions in one repository">
       <p className="text-[12px] leading-relaxed text-fg-muted">
-        Claude Code sessions on different subscriptions cannot see each other, even in one folder. Caprock tells each live session which others work in the same repository, on what, and which files they edited lately; warns one about to write a file another just changed; and lets them leave each other short messages with its MCP tools. Messages stay on this computer and are deleted after a day.
+        Claude Code sessions on different subscriptions cannot see each other, even in one folder. Caprock tells each live session which others work in the same repository, on what, and which files they edited lately; warns one about to write a file another just changed; and lets them leave each other short messages with its MCP tools. They can also message a session in another repository, or on another of your own computers once you linked them with each other, through your end-to-end encrypted link. Messages are deleted after a day.
       </p>
       {st.data && (
         <label className="flex cursor-pointer items-center gap-2 text-[13px] text-fg">

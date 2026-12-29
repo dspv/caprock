@@ -28,6 +28,9 @@ const (
 	NeighbourViaHook  = "hook"  // additionalContext at one of its hooks
 	NeighbourViaTyped = "typed" // typed into a session Caprock started, at its prompt
 	NeighbourViaInbox = "inbox" // read with the MCP tool inbox
+	// NeighbourViaComputer is the sender's copy of a message handed to
+	// another of the user's computers, which delivers it there.
+	NeighbourViaComputer = "computer"
 )
 
 // NeighbourMessage is one row of neighbour_messages.

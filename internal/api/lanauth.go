@@ -794,6 +794,9 @@ var computerRoutes = map[string]bool{
 	// computer they ticked it on (phonecomputers.go).
 	"POST /v1/computers/phone":        true,
 	"POST /v1/computers/phone/remove": true,
+	// Sessions here from the user's other computers: who is live, a note,
+	// and a task the user approved there (farsessions.go).
+	"GET /v1/computers/sessions": true, "POST /v1/computers/tell": true, "POST /v1/computers/handovers": true, "GET /v1/computers/handovers/{id}": true,
 	// This computer's own name, renamed from the owner's other computer
 	// (2026-12-17): one name on both, and on the phones paired with this
 	// one. A phone cannot.

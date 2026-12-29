@@ -98,6 +98,7 @@ func (a handoversAPI) Ask(ctx context.Context, from, to, task, why string) (api.
 		return api.Handover{}, err
 	}
 	targets, err := resolveNeighbour(d.describeNeighbours(ctx, checkout, peers), d.describeElsewhere(ctx, others, false), to)
+	targets, err = d.orFar(ctx, to, targets, err)
 	if err != nil {
 		return api.Handover{}, err
 	}
@@ -133,8 +134,10 @@ func (a handoversAPI) Ask(ctx context.Context, from, to, task, why string) (api.
 	}
 	// A standing rule the user set by approving an earlier one: delivered at
 	// once, and its first line says which rule.
-	if receiver, err := store.GetSession(ctx, d.store.DB(), n.SessionID); err == nil {
-		if r, ok := d.matchHandoverRule(ctx, sender, receiver); ok {
+	fromParty, ok1 := d.handoverPartyOf(ctx, from)
+	toParty, ok2 := d.handoverPartyOf(ctx, n.SessionID)
+	if ok1 && ok2 {
+		if r, ok := d.matchHandoverRule(ctx, fromParty, toParty); ok {
 			if done, err := store.DecideHandoverByRule(ctx, d.store.DB(), h.ID, now.UnixMilli(), r.ID); err == nil && done {
 				if err := store.UseHandoverRule(ctx, d.store.DB(), r.ID, now.UnixMilli()); err != nil {
 					d.log.Warn("handovers: count rule use", "component", "daemon", "err", err)
@@ -175,6 +178,11 @@ func (a handoversAPI) Get(ctx context.Context, id int64) (api.Handover, error) {
 	}
 	if err != nil {
 		return api.Handover{}, err
+	}
+	if isFarID(h.To) {
+		cctx, cancel := context.WithTimeout(ctx, farListWait)
+		defer cancel()
+		a.d.askFarHandover(cctx, &h)
 	}
 	return a.view(ctx, h), nil
 }
@@ -310,54 +318,33 @@ func handoverRepoOf(s store.Session) string {
 // sessions by repository and name, AlwaysRepository any session of the
 // sender's repository to any session of the receiver's.
 func (d *Daemon) handoverRuleFor(ctx context.Context, h store.Handover, always string) (store.HandoverRule, error) {
-	from, err1 := store.GetSession(ctx, d.store.DB(), h.From)
-	to, err2 := store.GetSession(ctx, d.store.DB(), h.To)
-	if err1 != nil || err2 != nil {
+	from, ok1 := d.handoverPartyOf(ctx, h.From)
+	to, ok2 := d.handoverPartyOf(ctx, h.To)
+	if !ok1 || !ok2 {
 		return store.HandoverRule{}, fmt.Errorf("%w: a standing rule needs both sessions, and one is gone", api.ErrHandoverBad)
 	}
-	r := store.HandoverRule{FromRepo: handoverRepoOf(from), ToRepo: handoverRepoOf(to)}
+	r := store.HandoverRule{FromRepo: from.repo, ToRepo: to.repo}
 	if r.FromRepo == "" || r.ToRepo == "" {
 		return store.HandoverRule{}, fmt.Errorf("%w: a standing rule names sessions by repository, and one of these works in none", api.ErrHandoverBad)
 	}
 	if always == handover.AlwaysPair {
-		r.FromName, r.ToName = strings.TrimSpace(d.sessionName(ctx, from)), strings.TrimSpace(d.sessionName(ctx, to))
+		r.FromName, r.ToName = from.name, to.name
 	}
 	return r, nil
 }
 
 // matchHandoverRule is the oldest standing rule that covers a hand-over
 // from one session to another, if any.
-func (d *Daemon) matchHandoverRule(ctx context.Context, from, to store.Session) (store.HandoverRule, bool) {
+func (d *Daemon) matchHandoverRule(ctx context.Context, from, to handoverParty) (store.HandoverRule, bool) {
 	rules, err := store.ListHandoverRules(ctx, d.store.DB())
-	if err != nil || len(rules) == 0 {
+	if err != nil || from.repo == "" || to.repo == "" {
 		return store.HandoverRule{}, false
 	}
-	fromRepo, toRepo := handoverRepoOf(from), handoverRepoOf(to)
-	if fromRepo == "" || toRepo == "" {
-		return store.HandoverRule{}, false
-	}
-	var fromName, toName string
 	for _, r := range rules {
-		if r.FromRepo != fromRepo || r.ToRepo != toRepo {
-			continue
+		if r.FromRepo == from.repo && r.ToRepo == to.repo &&
+			(r.FromName == "" || strings.EqualFold(r.FromName, from.name)) && (r.ToName == "" || strings.EqualFold(r.ToName, to.name)) {
+			return r, true
 		}
-		if r.FromName != "" {
-			if fromName == "" {
-				fromName = strings.TrimSpace(d.sessionName(ctx, from))
-			}
-			if !strings.EqualFold(r.FromName, fromName) {
-				continue
-			}
-		}
-		if r.ToName != "" {
-			if toName == "" {
-				toName = strings.TrimSpace(d.sessionName(ctx, to))
-			}
-			if !strings.EqualFold(r.ToName, toName) {
-				continue
-			}
-		}
-		return r, true
 	}
 	return store.HandoverRule{}, false
 }
@@ -370,8 +357,8 @@ func (a handoversAPI) Rules(ctx context.Context) ([]api.HandoverRule, error) {
 	out := make([]api.HandoverRule, 0, len(list))
 	for _, r := range list {
 		out = append(out, api.HandoverRule{
-			ID: r.ID, FromRepository: repoName(r.FromRepo), FromRepositoryPath: r.FromRepo, FromName: r.FromName,
-			ToRepository: repoName(r.ToRepo), ToRepositoryPath: r.ToRepo, ToName: r.ToName,
+			ID: r.ID, FromRepository: a.d.ruleRepoName(r.FromRepo), FromRepositoryPath: r.FromRepo, FromName: r.FromName,
+			ToRepository: a.d.ruleRepoName(r.ToRepo), ToRepositoryPath: r.ToRepo, ToName: r.ToName,
 			CreatedAt: r.CreatedAt, CreatedVia: r.CreatedVia, FromHandover: r.FromHandover, Uses: r.Uses, LastUsedAt: r.LastUsedAt,
 		})
 	}
@@ -453,6 +440,9 @@ func (a handoversAPI) view(ctx context.Context, h store.Handover) api.Handover {
 			v.ApprovedByOwner, v.ApprovedVia, v.RuleID = true, "rule", h.RuleID
 		case h.DecidedBy == store.HandoverByComputer:
 			v.ApprovedByOwner, v.ApprovedVia = true, "computer"
+		case h.DecidedBy == store.HandoverByFar && isFarID(h.From):
+			// The user approved it on their other computer, named.
+			v.ApprovedByOwner, v.ApprovedVia, v.ApprovedOn = true, "other_computer", d.farSession(ctx, h.From).ComputerName
 		case h.Signature != "":
 			v.ApprovedByOwner, v.ApprovedVia, v.ApprovedOn = true, "phone", h.DecidedBy
 		}
@@ -478,6 +468,18 @@ func (d *Daemon) expireHandovers(ctx context.Context, now time.Time) {
 // user's voice naming the hand-over's number, the asker and when the user
 // approved it, then the task as approved.
 func (d *Daemon) assignmentText(ctx context.Context, h store.Handover, trust *store.Handover, rule *store.HandoverRule) string {
+	from, id := d.nameOf(ctx, h.From), shortSession(h.From)
+	how := d.approvalWords(ctx, h, trust, rule)
+	if h.DecidedBy == store.HandoverByFar {
+		f := d.farSession(ctx, h.From)
+		how, id = h.ApprovedHow+" on "+f.ComputerName, shortSession(f.SessionID)
+	}
+	return fmt.Sprintf("Assignment from me (the user), %s: hand-over %d, passed on by session %q (%s). "+
+		"Caprock's verify_assignment tool confirms it by that number.\n\n%s", how, h.ID, from, id, h.Task)
+}
+
+// approvalWords is how the user approved h, in their voice.
+func (d *Daemon) approvalWords(ctx context.Context, h store.Handover, trust *store.Handover, rule *store.HandoverRule) string {
 	at := time.UnixMilli(h.DecidedAt).In(d.handoverZone()).Format("15:04")
 	from := d.nameOf(ctx, h.From)
 	how := fmt.Sprintf("approved on my phone in Caprock at %s", at)
@@ -491,8 +493,7 @@ func (d *Daemon) assignmentText(ctx context.Context, h store.Handover, trust *st
 	case h.DecidedBy == store.HandoverByComputer:
 		how = fmt.Sprintf("approved on this computer in Caprock at %s", at)
 	}
-	return fmt.Sprintf("Assignment from me (the user), %s: hand-over %d, passed on by session %q (%s). "+
-		"Caprock's verify_assignment tool confirms it by that number.\n\n%s", how, h.ID, from, shortSession(h.From), h.Task)
+	return how
 }
 
 // handoverZone is the zone the first line's times are written in: the
@@ -514,6 +515,10 @@ func (d *Daemon) handoverZone() *time.Location {
 func (d *Daemon) deliverHandover(ctx context.Context, h *store.Handover, trust *store.Handover, rule *store.HandoverRule) {
 	ctx = context.WithoutCancel(ctx)
 	now := d.neighbourNow().UnixMilli()
+	if isFarID(h.To) {
+		d.giveFarHandover(ctx, h, d.approvalWords(ctx, *h, trust, rule))
+		return
+	}
 	send := d.handoverSend()
 	note, failed := "", false
 	text := d.assignmentText(ctx, *h, trust, rule)

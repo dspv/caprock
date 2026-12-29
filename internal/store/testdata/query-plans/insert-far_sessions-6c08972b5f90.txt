@@ -1,0 +1,2 @@
+-- callers: store.SaveFarSession
+INSERT INTO far_sessions (id, computer, computer_name, session_id, name, repository, checkout, agent, subscription, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET computer_name = excluded.computer_name, name = excluded.name, repository = excluded.repository, checkout = excluded.checkout, agent = excluded.agent, subscription = excluded.subscription, seen_at = excluded.seen_at

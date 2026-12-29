@@ -5094,7 +5094,7 @@ PUT    /v1/sessions/{id}/name        {name} → {session_id, name}; "" clears it
 PUT    /v1/sessions/{id}/needs       {needs} → {session_id, needs}; "needs me?" / "not needed" on the turn that ended last; 409 mid-turn (§ Needs you and Done)
 POST   /v1/sessions/remove           {ids?: [id], cwd_prefix?, dry_run?} → {dry_run, sessions: [RemovalCandidate], skipped: [RemovalCandidate + reason], cost_usd, unmatched_usd}
 GET    /v1/overlap                   → {window_minutes, sessions: {id: {checkout, with: [OverlapPeer]}}}; live sessions sharing a checkout (§ Same-checkout overlap)
-GET    /v1/neighbours?session=&dir=&q=&scope= → NeighboursView; a session's neighbours on any subscription, its messages, the checkout's notes; scope=computer adds elsewhere (§ Neighbours)
+GET    /v1/neighbours?session=&dir=&q=&scope= → NeighboursView; a session's neighbours on any subscription, its messages, the checkout's notes; scope=computer adds elsewhere, scope=computers also the user's other computers (§ Neighbours)
 POST   /v1/neighbours/tell           {from | from_name, to, text} → {sent: [TellOutcome]}; to any live session on the computer, repo:<folder>, or a local process's name; 404 no such session or ambiguous, 400 too long, a bad name or all from a process, 409 switched off or a live session's name (§ Neighbours, Local processes)
 POST   /v1/neighbours/inbox          {session | name} → {messages: [NeighbourMessage]}; what waits for a session or a local process's name, marked delivered (§ Neighbours)
 GET    /v1/handovers?status=         → HandoversView; the hand-overs, newest first, the phones that approve, the standing rules, and what this screen may do (§ Hand-overs)
@@ -5297,7 +5297,8 @@ checkout's kept messages of the last 24 hours, newest first, at most 20,
 those holding every word of `q` when given (case folded) — with, for a
 `session`, its own messages to and from other checkouts among them (never
 another session's). `scope` is `repository` (the default; the answer is
-exactly the one above) or `computer` (`400` for anything else): `elsewhere`
+exactly the one above), `computer` or `computers` (*Across the user's
+computers* below; `400` for anything else): with either, `elsewhere`
 then lists every live session outside this checkout — not this session, not
 a chat, not one in a folder that is nobody's project (the same exclusions as
 neighbours) — at most 50, by repository folder name and then oldest first,
@@ -5347,6 +5348,42 @@ lines below, the text with every line quoted (`> `; 2026-12-08, ADR-127 — a
 message from the same checkout reads the same with `session <8 chars>,
 another agent session in this repository`). The awareness block, the
 conflict warning and rename notices stay per checkout.
+
+**Across the user's computers** (2026-12-30, ADR-123 amended;
+`internal/daemon/farsessions.go`, `internal/api/farsessions.go`). When `to`
+fits nothing on this computer — and is not `all`, `*` or `repo:<folder>` —
+each of *My computers* (`mine`, § My computers) is asked through its link,
+at once, for 8 s at most, who is live there; `to` is then a whole session
+id, a prefix of 4 or more characters or an exact name (case folded), in that
+order; `<name> (<computer>)` or `<name>@<computer>` asks that one only.
+Several matches are `404` naming each with its repository and computer; none
+is the usual `404`, which also names every computer that did not answer and
+why. A session here always wins, and a part of a name never leaves this
+computer. The receiving computer stores the note, delivers it by its own
+rules (its hooks, its `inbox`, or typed at the prompt of a session *it*
+started) and answers its `TellOutcome`; the sender keeps a copy with
+`delivered_via: "computer"`. An outcome carries `computer`, its `to` the
+session's id there. Such a side is stored as `far:<computer id>:<session
+id>` (§ Far sessions DDL) and shown as `<name> (<computer>)`; a
+`NeighbourMessage` gives the plain session id with `from_computer` or
+`to_computer`. At a hook the message reads `From "<name>" (session <whole
+id>; <agent> on <subscription>; repository <folder>; on the user's computer
+<computer>)`, under a head that says it comes from another of the user's
+computers and not from the user.
+
+`scope=computers` adds, to what `computer` answers, `computers: [{id, name,
+sessions: [Neighbour], error?}]`: each of *My computers* and its live
+sessions, or why it did not say (offline, an older Caprock, the switch
+turned off there).
+
+Between the computers (`computerRoutes`), each `403` unless the asking
+computer is allowed here **and** is one of *My computers* here:
+**`GET /v1/computers/sessions`** → `{on, sessions: [Neighbour]}`;
+**`POST /v1/computers/tell`** `{from: {session_id, name, repository?,
+checkout?, agent?, subscription?}, to, text}` → `TellOutcome`, `to` a whole
+session id (`410` when it is not live, `409` when the switch is off there).
+`POST …/tell` and `…/handovers` are asked by the daemon itself: a local
+client's request for either through `/v1/m/{id}/…` is `403`.
 
 **`POST /v1/neighbours/inbox`** — what waits for `session`, oldest first,
 marked delivered (`inbox`), from its checkout or another.
@@ -5465,6 +5502,29 @@ One row per name a local process posted under (§ Neighbours, Local
 processes): a session may address it while `last_posted` is within 7 days;
 older rows are deleted with the neighbour messages' prune.
 
+### Far sessions DDL (migration 0124)
+
+[0124_far_sessions.sql](../internal/store/migrations/0124_far_sessions.sql)
+
+```sql
+CREATE TABLE IF NOT EXISTS far_sessions (
+  id            TEXT PRIMARY KEY,           -- 'far:<computer>:<session id>'
+  computer      TEXT    NOT NULL,           -- the other computer's id
+  computer_name TEXT    NOT NULL,           -- what this computer calls it
+  session_id    TEXT    NOT NULL,           -- the session's id there
+  name          TEXT    NOT NULL,           -- its name there, when last seen
+  repository    TEXT    NOT NULL DEFAULT '',-- its checkout's folder name
+  checkout      TEXT    NOT NULL DEFAULT '',-- its checkout's path there
+  agent         TEXT    NOT NULL DEFAULT '',-- 'Claude Code', 'Codex', …
+  subscription  TEXT    NOT NULL DEFAULT '',-- the sign-in's label there
+  seen_at       INTEGER NOT NULL            -- unix ms
+);
+```
+
+What a session on another of the user's computers was called when a note or
+a hand-over last named it. Forgotten 7 days after that, unless a hand-over
+names it.
+
 ### Hand-overs
 
 [ADR-127](08-decisions.md): one session asks to give another a task on the
@@ -5506,7 +5566,9 @@ user's authority (§ Neighbours). `internal/handover` (the signed text),
   name); `decided_by: "computer"` (`approved_via: "computer"`); a trust
   whose granting row is signed or approved on the computer, for the same
   pair, and held when it was used (`approved_via: "trust"`, `trusted_by` its
-  number); or a standing rule (`approved_via: "rule"`, `rule_id` its
+  number); `decided_by: "far"`, approved on another of the user's computers
+  (`approved_via: "other_computer"`, `approved_on` its name; *On another of
+  the user's computers* below); or a standing rule (`approved_via: "rule"`, `rule_id` its
   number, kept after the rule is removed). `from_repository` and
   `to_repository` are present only when the two differ, `repository` only
   when they are the same.
@@ -5670,7 +5732,32 @@ user's authority (§ Neighbours). `internal/handover` (the signed text),
   controlling phone, no signature (a forged decline only fails safe);
   `decided_by` is the device id or `computer`.
 
-### Hand-overs DDL (migrations 0110, 0111, 0118)
+**On another of the user's computers** (2026-12-30, ADR-127 amended;
+`internal/daemon/farhandovers.go`). `to` may name a session on one of *My
+computers*, as `tell` finds it (§ Neighbours). It must be one that computer's
+Caprock started (`409`). Asking, the card, the phone's signature, the hour's
+trust and standing rules are all the asking computer's; the other one hears
+nothing before the approval. A rule names the far repository as
+`far:<computer id>:<checkout>`, so a rule for a repository here never covers
+the same one there; the rule list shows it as `<folder> (<computer>)`.
+
+Approved, the task goes to **`POST /v1/computers/handovers`** `{id, from, to,
+task, why?, owner_prompt?, decided_at, how}` → `Handover`, the receiving
+computer's own row with its own number, stored approved (`decided_by:
+"far"`, `far_id` the asker's number, `approved_how` the words of `how`), once
+per asker, session, number and task: a repeat after a lost answer returns
+the first. It is given as any hand-over is, its first line `Assignment from
+me (the user), <how> on <computer>: hand-over <number there>, …`, and
+`verify_assignment` there confirms that number. **`GET
+/v1/computers/handovers/{id}`** → `Handover`, only one the asking computer
+gave (`410` otherwise). Both are `computerRoutes` under the same two checks
+as § Neighbours' far routes. The asking computer reads it every 15 s while it is open (every 2
+minutes once 10 minutes brought no news) and when `GET /v1/handovers/{id}`
+is read, and tells its asker each new step. A computer that does not answer
+gets the task when it is back, tried for 24 hours after the approval, then
+the hand-over is `failed`; a `4xx` answer fails it at once with its words.
+
+### Hand-overs DDL (migrations 0110, 0111, 0118, 0124)
 
 [0110_handovers.sql](../internal/store/migrations/0110_handovers.sql),
 [0111_handover_rules.sql](../internal/store/migrations/0111_handover_rules.sql),
@@ -5687,7 +5774,7 @@ CREATE TABLE IF NOT EXISTS handovers (
   owner_prompt TEXT    NOT NULL DEFAULT '',       -- the newest prompt typed into from_session when asked
   status       TEXT    NOT NULL DEFAULT 'pending', -- pending, approved, declined, expired, failed
   decided_at   INTEGER NOT NULL DEFAULT 0,
-  decided_by   TEXT    NOT NULL DEFAULT '',       -- approving device id, 'computer', 'trust', 'rule', or who declined
+  decided_by   TEXT    NOT NULL DEFAULT '',       -- approving device id, 'computer', 'trust', 'rule', 'far', or who declined
   signature    TEXT    NOT NULL DEFAULT '',       -- base64url Ed25519 over handover.MessageAlways
   trust_until  INTEGER NOT NULL DEFAULT 0,        -- unix ms
   trusted_by   INTEGER NOT NULL DEFAULT 0,        -- for decided_by 'trust': the granting row
@@ -5699,7 +5786,9 @@ CREATE TABLE IF NOT EXISTS handovers (
   taken_via    TEXT    NOT NULL DEFAULT '',       -- 0118: 'step' or 'verify'
   finished_at  INTEGER NOT NULL DEFAULT 0,        -- 0118: its turn on it ended, or its session
   finished_via TEXT    NOT NULL DEFAULT '',       -- 0118: 'turn' or 'ended'
-  outcome      TEXT    NOT NULL DEFAULT ''        -- 0118: its last line then, at most 300 bytes
+  outcome      TEXT    NOT NULL DEFAULT '',       -- 0118: its last line then, at most 300 bytes
+  far_id       INTEGER NOT NULL DEFAULT 0,        -- 0124: its number on the other computer
+  approved_how TEXT    NOT NULL DEFAULT ''        -- 0124: on the receiving computer, how the user approved it on the asking one
 );
 CREATE INDEX IF NOT EXISTS idx_handovers_status ON handovers(status, ts);
 CREATE INDEX IF NOT EXISTS idx_handovers_pair ON handovers(from_session, to_session, trust_until);
