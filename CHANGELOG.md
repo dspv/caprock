@@ -12,6 +12,37 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.252.0] - 2026-12-29
+
+### Added
+
+- **Computers:** *My computers* in Settings → Computers: tick the ones that are
+  yours once, and each sees and runs agents on every other. Disconnect one, and
+  it leaves all of them.
+
+### Fixed
+
+- **teams:** when only your team's memories answer a search, your agent is told
+  so and pointed to them first. The hint could read as "not found".
+- **2nd Brain:** memories keep moving between your computers after one of them
+  restarts. Until someone opened Settings → Computers there, it shared nothing.
+- **2nd Brain:** your computers stay level with each other while the one that
+  keeps the brain is off, when they are linked with each other. Settings →
+  Computers says which computer nothing moves with, and why.
+- **Settings:** a link to one setting opens it on a slow computer too; now and
+  then it was left folded.
+
+### Security
+
+- **2nd Brain:** a linked computer gets your memories only once you tick it.
+  Until now every computer you linked with full control got a copy of all of
+  them, a work server or someone else's computer included, unless *One 2nd
+  Brain across my computers* was off. After this update sharing is paused until
+  you choose: tick your own computers in Settings → Computers, *Share it
+  with*. What changed meanwhile follows at once. A computer that already has a
+  copy keeps it.
+- **2nd Brain:** a computer you removed is no longer listed as sharing.
+
 ## [0.251.0] - 2026-12-29
 
 ### Added

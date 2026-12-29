@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-29 — 0.252.0: 2nd Brain goes only to the computers you tick, and your own computers all reach each other
+
+Released the same day as 0.251.0, out of band: a linked computer got a copy of the user's whole 2nd Brain by being linked. The owner found theirs on a work stand, where agents had answered from it. Each computer now has its own tick, off for old links too, checked by the side that sends and by the side that takes ([ADR-118](08-decisions.md) amended, #1636); until it is ticked nothing moves, and Settings and the 2nd Brain screen say so. Sharing itself had stood still for five days after a restart and now does not need a screen opened (#1635). *My computers* links the ones the user ticks with each other in one press, and removes one from all of them ([ADR-067](08-decisions.md) amended, #1637); tested on four daemons through a local relay, not yet on real computers over the internet. A phone still pairs with each computer on its own.
+
 ### 2026-12-29 — 0.251.0: a team's memories and rules, and voice input on Windows ten times faster
 
 A Windows user said dictation was slow: whisper.cpp had been compiled for Windows without optimisation (8.8 s for a phrase against 0.8 s on Linux, measured on GitHub's runners with synthetic voices; [ADR-104](08-decisions.md) amended). The same work found that a cancel never reached the recogniser and that it could stop by chance (#1631); not tried with a real microphone or on a laptop. Esc now cancels dictation wherever the focus is (#1629). For a team ([ADR-120](08-decisions.md) amended): memories proposed to it and approved, contradictions named before proposing, rules imported from CLAUDE.md and its like, and the rules a session was given shown on it (#1625–#1628, #1630). App and server were run together; the comparison of two memories was answered by a stand-in, not by a real model. It is the second release of the day, at the owner's word.
