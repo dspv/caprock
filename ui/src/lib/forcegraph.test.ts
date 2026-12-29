@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bounds, seed, Simulation, type SimLink } from './forcegraph'
+import { bounds, layFlat, seed, Simulation, type SimLink } from './forcegraph'
 
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -149,5 +149,25 @@ describe('the quadtree over many ticks', () => {
     const s = new Simulation(seed([1, 2, 3, 4], () => 3, [], new Map([[1, at], [2, at], [3, at], [4, at]])), [])
     for (let i = 0; i < 50; i++) s.tick()
     expect(new Set(s.nodes.map((n) => `${n.x.toFixed(2)},${n.y.toFixed(2)}`)).size).toBe(4)
+  })
+})
+
+describe('layFlat', () => {
+  it('turns the longer side level, keeping every distance', () => {
+    const at = (x: number, y: number, id: number) => ({ id, x, y, vx: 0, vy: 0, r: 1 })
+    // A tall, narrow, leaning one, away from the middle.
+    const nodes = [at(100, 0, 1), at(110, 50, 2), at(120, 100, 3), at(95, 52, 4), at(125, 48, 5)]
+    const before = nodes.map((n) => ({ ...n }))
+    layFlat(nodes)
+    const b = bounds(nodes)
+    expect(b.x1 - b.x0).toBeGreaterThan(2 * (b.y1 - b.y0))
+    nodes.forEach((n, i) => nodes.forEach((m, j) => expect(dist(n, m)).toBeCloseTo(dist(before[i]!, before[j]!), 6)))
+  })
+
+  it('leaves one node, or none, alone', () => {
+    const one = [{ id: 1, x: 5, y: 6, vx: 0, vy: 0, r: 1 }]
+    layFlat(one)
+    expect(one[0]).toMatchObject({ x: 5, y: 6 })
+    expect(() => layFlat([])).not.toThrow()
   })
 })

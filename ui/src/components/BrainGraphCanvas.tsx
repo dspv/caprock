@@ -60,7 +60,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { BrainGraph, BrainNode } from '@/lib/api'
 import { brainArrivalsOn, isEntity, KIND_COLOR } from '@/lib/brain'
-import { ALPHA_MIN, bounds, seed, Simulation, type SimLink } from '@/lib/forcegraph'
+import { ALPHA_MIN, bounds, layFlat, seed, Simulation, type SimLink } from '@/lib/forcegraph'
 
 const DROP_MS = 900
 const RIPPLE_MS = 900
@@ -278,6 +278,12 @@ export function BrainGraphCanvas({ graph, selected, onSelect, mini = false, clas
     const nodes = seed(ids, (i) => dotRadius(graph.nodes[i]!), links, places.current)
     // Keep adjacent dots apart without imposing a grid or fixed clusters.
     for (const n of nodes) n.cr = n.r + 4.5
+    if (mini) {
+      // What nothing links to drifts to a ring round the rest, which in a
+      // small box shrinks the picture itself: it stays close instead.
+      const linked = new Set(links.flatMap((l) => [l.s, l.t]))
+      nodes.forEach((n, i) => { if (!linked.has(i)) Object.assign(n, { ax: 0, ay: 0, pull: 0.12 }) })
+    }
     const opts = mini ? { charge: -14, distance: 14, gravity: 0.08 } : { charge: -48, distance: 20, gravity: 0.06 }
     const s = new Simulation(nodes, links, opts)
     // A project sits in the middle of its own memories: while a first look
@@ -789,6 +795,8 @@ export function BrainGraphCanvas({ graph, selected, onSelect, mini = false, clas
         if (!layout.done && t0 - settleFrom < SETTLE_MAX_MS) { frame.current = requestAnimationFrame(loop); return }
         settling = false
         if (layout.done) hold.hubs = false
+        // The small one's box is twice as wide as it is tall.
+        if (mini) layFlat(nodes)
         for (const n of nodes) places.current.set(n.id, { x: n.x, y: n.y })
         if (!touched.current) fit()
         introAt = still ? 0 : now

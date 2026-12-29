@@ -5038,7 +5038,7 @@ GET    /v1/inbox                     → {items, max}; what was saved for later 
 POST   /v1/inbox                     {text?, project_id?, files?} → {item}; save a note, a link or a photo (§ Inbox)
 DELETE /v1/inbox/{id}                → 204; with its files (§ Inbox)
 GET    /v1/inbox/{id}/files/{n}      → an item's image, for its thumbnail (§ Inbox)
-GET    /v1/brain                     ?q=&project=&since=&until=&limit=&summaries=1 → BrainGraph; without project=, excluded folders' projects are left out (§ 2nd Brain)
+GET    /v1/brain                     ?q=&project=&since=&until=&limit=&sample=&summaries=1 → BrainGraph; without project=, excluded folders' projects are left out (§ 2nd Brain)
 GET    /v1/brain/status              → BrainStatus: counts, projects (§ 2nd Brain)
 GET    /v1/brain/handoff             ?project= → {project, memories, max, budget, served?, excluded?}; what a new session there is handed (§ 2nd Brain)
 GET    /v1/brain/spend               ?days= → BrainSpend; what the automatic reads spent, per day and project (§ 2nd Brain)
@@ -8383,7 +8383,7 @@ What the sessions decided, found and left open, kept as a graph
 Brain conflict checks DDL (migration 0107).
 
 ```
-GET    /v1/brain                ?q=&project=&since=&until=&limit=&summaries=1 → {nodes: [BrainNode], edges: [BrainEdge], total, terms?, close?, term_hits?: [{term, exact, close, near?}]}
+GET    /v1/brain                ?q=&project=&since=&until=&limit=&sample=&summaries=1 → {nodes: [BrainNode], edges: [BrainEdge], total, projects?: [{project, count}], terms?, close?, term_hits?: [{term, exact, close, near?}]}
 GET    /v1/brain/status         → {memories, manual, projects: [{project, count}], auto?, db_path?}
 GET    /v1/brain/handoff        ?project= → {project, decisions: [BrainNode], memories: [BrainNode], max, budget, decisions_max, decisions_budget, served?: {on, left_off_at?, holdout_pct}, excluded?}
 GET    /v1/brain/spend          ?days=1–90 (14) → {days: [{day, start, tokens, cost_usd, reads, projects: [{project, retag?, tokens}]}], projects: [{project, reads, tokens, cost_usd, memories}], daily_tokens, spent_24h, claude_tokens_24h}
@@ -8401,6 +8401,17 @@ DELETE /v1/brain/links          {from, to, kind?} → 204
 PUT    /v1/brain/settings       {auto?, daily_tokens?, model?, exclude?, reader?, models?, daily_reads?, names?} → BrainAutoStatus
 POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
 ```
+
+**`sample=N`** (1–500, not with `q`) returns N memories chosen to have the
+whole read's shape instead of its newest (`store.brainSample`): out of the
+newest 5,000 — what the screen draws — each project gets its share by largest
+remainder, the three newest memories are always in, and the rest are picked
+by a hash of their id, so the next read picks the same ones. Of the entities
+only those that hold three or more of the picked memories come along, unless
+N covers every memory. `projects` lists what it was drawn from, most memories
+first, so a small picture gives each project the colour the screen does.
+`limit` is then ignored; a daemon older than `sample` ignores `sample` and
+answers by `limit`.
 
 - **`/v1/brain/handoff`** — what a new session in `project` (required,
   exact; else `400`) is handed from 2nd Brain with its handoff

@@ -7,10 +7,12 @@
  * Unfolded, it is a small copy of the `#/brain` screen's graph
  * (BrainGraphCanvas `mini`, coloured by project as there), so opening the
  * screen shows the same picture, larger (owner, 2026-11-23: the turning orb
- * and the screen's graph were two pictures of one thing). It draws what the
- * card already fetches — the newest NEWEST memories, pinned first, and the
- * topics and projects they link to — and nothing more: no endpoint of its
- * own, no polling; it re-reads on the brain's live frames as before, and a
+ * and the screen's graph were two pictures of one thing). It draws SAMPLE
+ * memories that have the whole graph's shape, each project in proportion and
+ * in its colour there, and what several of them share (owner, 2026-12-29:
+ * the newest thirty, drawn until then, were one project over a count of
+ * thousands). The daemon chooses them, so the card reads no large graph; no
+ * polling; it re-reads on the brain's live frames as before, and a
  * read that changed nothing drawn keeps the picture as it is. A memory that
  * lands flashes at its place in the accent (with *Show memories moving* on,
  * never under reduced motion). The canvas settles off screen, fades in and
@@ -100,7 +102,9 @@ import { sellsHere } from '@/native/platform'
 import { setBrainFold, useBrainFold } from '@/lib/sidebarAccordion'
 import './BrainLive.css'
 
-/** The memories the card fetches and draws: the newest (pinned first), with what they link to. */
+/** How many memories the picture draws: as many as 120px keeps apart. */
+const SAMPLE = 60
+/** What a daemon older than `sample` gives instead: its newest. */
 const NEWEST = 30
 /** The picture's box: 120px, giving way down to 64px, and not drawn in a window under 640px tall. */
 const PICTURE = 'h-[120px] min-h-[64px] shrink [@media(max-height:640px)]:hidden'
@@ -129,7 +133,7 @@ export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) =
   const block = useRef<HTMLDivElement>(null)
   // Folded unless this viewer unfolded it (owner, 2026-10-15).
   const open = fold ? fold === 'open' : false
-  const { graph } = useBrainGraph({ limit: NEWEST }, 600)
+  const { graph } = useBrainGraph({ limit: NEWEST, sample: SAMPLE }, 600)
   const landed = useBrainLanded()
   const now = useNow(60_000)
   // A read that changed nothing drawn (most brain frames are progress) keeps
@@ -148,9 +152,7 @@ export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) =
   const auto = status.auto
   const faces = readFaces(auto)
   const memories = (graph?.nodes ?? []).filter((n) => !isEntity(n.kind)).sort((a, b) => b.created_at - a.created_at)
-  const midnight = new Date(now).setHours(0, 0, 0, 0)
-  const today = memories.filter((n) => n.kind !== 'note' && n.created_at >= midnight).length
-  const { mode, metric, active } = brainMode(status, today)
+  const { mode, metric, active } = brainMode(status)
   const building = isBuilding(auto)
   // Actually reading right now, not just with sessions queued: the glyph's pulse.
   const reading = active && !!(auto?.reading || auto?.running)
@@ -256,14 +258,14 @@ export function BrainSidebar({ onOpen, working = 0 }: { onOpen: (hash: string) =
           ) : (
             <div className="flex min-h-0 min-w-0 flex-col gap-1 px-1 pb-2" data-brain-card>
               {picture && memories.length > 0 ? (
-                // The screen's graph, small: the newest NEWEST memories and
-                // what they link to, coloured by project as on #/brain.
+                // The screen's graph, small: SAMPLE memories in its
+                // proportions, coloured by project as on #/brain.
                 <BrainGraphCanvas
                   graph={picture}
                   mini
                   tint={tint}
                   className={`w-full ${PICTURE}`}
-                  ariaLabel={`2nd Brain graph: the newest ${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} — ${mode}`}
+                  ariaLabel={`2nd Brain graph: ${memories.length < (graph?.total ?? 0) ? `${memories.length} of ${graph!.total.toLocaleString('en-US')} memories, each project in proportion` : `${memories.length} ${memories.length === 1 ? 'memory' : 'memories'}`} — ${mode}`}
                 />
               ) : !graph && status.memories > 0 ? (
                 // The graph is on its way: its room, held, so nothing jumps.

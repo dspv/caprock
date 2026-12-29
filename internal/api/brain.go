@@ -265,6 +265,14 @@ func (s *Server) handleBrainGraph(w http.ResponseWriter, r *http.Request) {
 		}
 		f.Limit = n
 	}
+	if v := qv.Get("sample"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			s.failCode(w, http.StatusBadRequest, errors.New("sample is a positive number"))
+			return
+		}
+		f.Sample = n
+	}
 	f.ExcludeProjects = s.brainExcluded()
 	g, err := store.ReadBrainGraph(r.Context(), s.d.Store.DB(), f)
 	if err != nil {

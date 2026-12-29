@@ -313,10 +313,10 @@ export function brainActivity(auto: BrainAutoStatus | undefined): number {
  * doing right now matters more than the numbers"), so while it works the
  * figure shrinks to the count and the mode keeps the room.
  */
-export function brainMode(status: BrainStatus | null, today = 0): { mode: string; metric: string; active: boolean } {
+export function brainMode(status: BrainStatus | null): { mode: string; metric: string; active: boolean } {
   const n = status?.memories ?? 0
   const count = `${n} ${n === 1 ? 'memory' : 'memories'}`
-  const metric = n > 0 ? (today > 0 ? `${n} · +${today} today` : count) : ''
+  const metric = n > 0 ? count : ''
   const auto = status?.auto
   const notes = status?.notes ?? 0
   if (notes > 0 && !auto?.on) return {

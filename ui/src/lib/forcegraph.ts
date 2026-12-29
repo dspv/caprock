@@ -453,3 +453,35 @@ export function seed(
   })
   return nodes
 }
+
+/**
+ * Turns a layout about its middle so that its longer side lies flat: a
+ * layout has no way up of its own, and a wide, low box shows one lying down
+ * nearly twice as large. Distances are kept, so it stays settled.
+ */
+export function layFlat(nodes: readonly SimNode[]): void {
+  if (nodes.length < 2) return
+  let mx = 0
+  let my = 0
+  for (const n of nodes) { mx += n.x / nodes.length; my += n.y / nodes.length }
+  let xx = 0
+  let yy = 0
+  let xy = 0
+  for (const n of nodes) {
+    xx += (n.x - mx) ** 2
+    yy += (n.y - my) ** 2
+    xy += (n.x - mx) * (n.y - my)
+  }
+  const a = -0.5 * Math.atan2(2 * xy, xx - yy)
+  const c = Math.cos(a)
+  const s = Math.sin(a)
+  for (const n of nodes) {
+    const x = n.x - mx
+    const y = n.y - my
+    const { vx, vy } = n
+    n.x = x * c - y * s
+    n.y = x * s + y * c
+    n.vx = vx * c - vy * s
+    n.vy = vx * s + vy * c
+  }
+}

@@ -2403,6 +2403,8 @@ export interface BrainGraph {
   nodes: BrainNode[]
   edges: BrainEdge[]
   total: number
+  /** In a sample: the projects it was drawn from, most memories first. */
+  projects?: { project: string; count: number }[]
   /** In a search: its words, folded, and the close words that matched them, to highlight (lib/brainsearch.ts). */
   terms?: string[]
   /** In a search: some returned memory is a close match. */
@@ -2879,7 +2881,7 @@ export interface BrainDrop {
   pinned?: boolean
 }
 
-export interface BrainFilterQuery { q?: string; project?: string; since?: number; until?: number; limit?: number; summaries?: boolean }
+export interface BrainFilterQuery { q?: string; project?: string; since?: number; until?: number; limit?: number; sample?: number; summaries?: boolean }
 
 /** One thing saved for later from the phone or the machine (03-contracts.md § Inbox). */
 export interface InboxItem {
@@ -4009,6 +4011,7 @@ export const api = {
     if (f.since) qs.set('since', String(f.since))
     if (f.until) qs.set('until', String(f.until))
     if (f.limit) qs.set('limit', String(f.limit))
+    if (f.sample) qs.set('sample', String(f.sample))
     if (f.summaries) qs.set('summaries', '1')
     const tail = qs.toString()
     return get<BrainGraph>(`/v1/brain${tail ? `?${tail}` : ''}`)
