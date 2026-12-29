@@ -42,6 +42,7 @@ import { live } from '@/lib/live'
 import { latestByComputer, secretNames, secretsApi, type SecretArrival } from '@/lib/secretshare'
 import { COMPUTERS_SECTION } from './Pairing'
 import { SetupChecklist } from './SetupChecklist'
+import { MyComputers } from './MyComputers'
 import { BrainCopyStays, BrainShareToggle } from './BrainShare'
 import { MachineReadiness } from './MachineReadiness'
 import { REVEAL_EVENT, Section, Toggle } from './SettingsParts'
@@ -155,6 +156,7 @@ export function Computers() {
   const pair = useApi(() => api.pairState(), [], { live: false, intervalMs: linkUp ? 2000 : 10_000 })
   const refreshPair = pair.refresh
   useEffect(() => live.onFrame((f) => { if (f.type === 'devices') refreshPair() }), [refreshPair])
+  const [missed, setMissed] = useState('')
   const here = reachedBy(pair.data?.devices)
   // Which keys each of those computers sent here, by name (ADR-107).
   const received = useApi(() => secretsApi.received(), [], { live: false, intervalMs: 10_000, active: here.length > 0 })
@@ -201,9 +203,11 @@ export function Computers() {
           <li data-this-computer className={ROW}>
             <RowHead tone="ok" name={pair.data?.remote?.name || thisComputer()} note="· this one" word="running" />
           </li>
-          {computers.map((m) => <ComputerRow key={m.id} m={m} now={now} onChanged={list.refresh} />)}
+          {computers.map((m) => <ComputerRow key={m.id} m={m} now={now} onChanged={list.refresh} onMissed={setMissed} />)}
           {here.map((d) => <ReachesHereRow key={d.id} d={d} now={now} sent={sentHere.get(d.id)} onChanged={refreshPair} />)}
         </ul>
+        {missed && <span role="alert" className="text-[12.5px] text-warn" data-computer-missed>{missed}</span>}
+        {!connecting && <MyComputers computers={computers} onChanged={onLinked} />}
         {!connecting && <ComputersTeamLine computers={total + 1} enrolled={enrolledSeen !== false} now={now} />}
 
         <div ref={panelRef} id={CONNECT_ROW_ID} className="min-w-0 scroll-mt-[var(--settings-top,4rem)]" data-connect-row>
@@ -535,7 +539,7 @@ function RelayInfo({ remote }: { remote?: RemoteState }) {
 }
 
 /** A computer this one reaches: one big row, the rest under More. */
-export function ComputerRow({ m, now, onChanged, stops }: { m: Machine; now: number; onChanged: () => void; stops?: number }) {
+export function ComputerRow({ m, now, onChanged, onMissed, stops }: { m: Machine; now: number; onChanged: () => void; onMissed?: (line: string) => void; stops?: number }) {
   const look = machineLook(m)
   const [more, setMore] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -555,6 +559,12 @@ export function ComputerRow({ m, now, onChanged, stops }: { m: Machine; now: num
     setBusy(true)
     setErr('')
     try { await fn(); onChanged() } catch (e) { setErr(errText(e)) } finally { setBusy(false); setConfirm(false) }
+  }
+  // Removed on every one of the user's computers; its row goes, so what did
+  // not answer is said under the list.
+  const removeMine = async () => {
+    const { missed } = await machinesApi.removeMine(m.id)
+    onMissed?.(missed.length ? `${missed.join(', ')} did not answer and may still list ${m.name}: disconnect it there too.` : '')
   }
   let relayHost = m.relay
   try { relayHost = new URL(m.relay).host } catch { /* shown as given */ }
@@ -592,9 +602,9 @@ export function ComputerRow({ m, now, onChanged, stops }: { m: Machine; now: num
           {look.reachable && m.status !== 'offline' && <MachineReadiness m={m} />}
           {confirm ? (
             <span className="flex min-w-0 flex-wrap items-center gap-2">
-              <span className="text-fg-muted">Disconnect {m.name}?</span>
+              <span className="text-fg-muted">{m.mine ? `Disconnect ${m.name} from all your computers?` : `Disconnect ${m.name}?`}</span>
               <BrainCopyStays machine={m.id} />
-              <button type="button" onClick={() => void act(() => machinesApi.forget(m.id))} disabled={busy} className="rounded-md border border-danger px-2.5 py-1 text-danger disabled:opacity-50">{busy ? 'Disconnecting…' : 'Disconnect'}</button>
+              <button type="button" onClick={() => void act(() => (m.mine ? removeMine() : machinesApi.forget(m.id)))} disabled={busy} className="rounded-md border border-danger px-2.5 py-1 text-danger disabled:opacity-50">{busy ? 'Disconnecting…' : 'Disconnect'}</button>
               <button type="button" onClick={() => setConfirm(false)} className={SMALL_BTN}>Cancel</button>
             </span>
           ) : (

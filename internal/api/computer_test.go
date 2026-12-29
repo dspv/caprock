@@ -53,6 +53,8 @@ var computerMayAlso = map[string]bool{
 	"POST /v1/setup/progress": true,
 	// One 2nd Brain across the owner's computers: the home's round (ADR-118).
 	"POST /v1/brain/sync": true,
+	// The owner's own computers linked with each other (ADR-067, 2026-12-29).
+	"GET /v1/computers/links": true, "POST /v1/computers/introduce": true, "POST /v1/computers/meet": true, "POST /v1/computers/part": true,
 	// One Telegram bot for all the owner's computers (ADR-047, amended 2026-11-27).
 	"GET /v1/telegram/hub": true, "POST /v1/telegram/hub/messages": true, "GET /v1/telegram/hub/presses": true,
 	"POST /v1/telegram/hub/results": true, "POST /v1/telegram/hub/handover": true,
@@ -76,6 +78,8 @@ var neverAComputer = []string{
 	"POST /v1/m/{id}/drop",
 	// The brain's home is this computer's own pick (ADR-118).
 	"PUT /v1/brain/sync/home", "POST /v1/brain/sync/now",
+	// Which computers are the owner's own is ticked on this one.
+	"POST /v1/machines/mine", "DELETE /v1/machines/mine/{id}",
 	// Join keys (ADR-108): a computer that could mint one could add controllers here.
 	"POST /v1/machines/join-key", "GET /v1/machines/join-key", "DELETE /v1/machines/join-key", "POST /v1/join",
 	// Join codes (ADR-108, 2026-12-15): showing one ends in a join; typing one hands out a key.

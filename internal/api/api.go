@@ -1057,6 +1057,14 @@ func New(d Deps) *Server {
 	// Other computers this machine reaches (ADR-067, machines.go). Loopback
 	// only, in the handlers, and on no device's allowlist: not transitive.
 	m.HandleFunc("GET /v1/machines", s.handleMachines)
+	// The user's own computers, all linked with each other (mycomputers.go):
+	// what they click is loopback only; the rest is asked by another of them.
+	m.HandleFunc("POST /v1/machines/mine", s.handleLinkMine)
+	m.HandleFunc("DELETE /v1/machines/mine/{id}", s.handleRemoveMine)
+	m.HandleFunc("GET /v1/computers/links", s.handleComputerLinks)
+	m.HandleFunc("POST /v1/computers/introduce", s.handleIntroduceComputer)
+	m.HandleFunc("POST /v1/computers/meet", s.handleMeetComputer)
+	m.HandleFunc("POST /v1/computers/part", s.handlePartComputer)
 	m.HandleFunc("GET /v1/machines/sessions", s.handleMachineSessions)
 	m.HandleFunc("POST /v1/machines", s.handleAddMachine)
 	m.HandleFunc("PATCH /v1/machines/{id}", s.handlePatchMachine)

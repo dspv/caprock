@@ -85,6 +85,19 @@ func (a *machinesAdapter) SetBrainShare(id string, on bool) error {
 	return a.mgr().SetBrainShare(id, on)
 }
 
+// SetMine keeps whether a computer is one of the user's own (internal/api,
+// mycomputers.go). met is one another of them introduced: nothing is set up
+// or brought there by itself, since nobody here asked for it.
+func (a *machinesAdapter) SetMine(id string, on, met bool) error {
+	if err := a.mgr().SetMine(id, on); err != nil {
+		return err
+	}
+	if on && met {
+		a.markByHand(id, true)
+	}
+	return nil
+}
+
 // SetServer lists a computer under Settings → Servers or Computers
 // (PATCH /v1/machines/{id} {server}).
 func (a *machinesAdapter) SetServer(id string, on bool) error {

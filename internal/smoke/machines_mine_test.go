@@ -1,0 +1,180 @@
+//go:build smoke
+
+package smoke
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// box is one real daemon in its own home and data directory.
+type mineBox struct {
+	name, base string
+	env        []string
+	p          *proc
+}
+
+// mineView is what the test reads of a daemon's computers.
+type mineView struct {
+	reaches []string // ids it lists as the user's own
+	allowed int      // computers allowed on it
+}
+
+func (b mineBox) view(t *testing.T) mineView {
+	t.Helper()
+	var list struct {
+		Machines []struct {
+			ID   string `json:"id"`
+			Mine bool   `json:"mine"`
+		} `json:"machines"`
+	}
+	getJSONAt(t, b.base+"/v1/machines", &list)
+	v := mineView{}
+	for _, m := range list.Machines {
+		if m.Mine {
+			v.reaches = append(v.reaches, m.ID)
+		}
+	}
+	var st struct {
+		Devices []struct {
+			Kind    string `json:"kind"`
+			Pending bool   `json:"pending"`
+		} `json:"devices"`
+	}
+	getJSONAt(t, b.base+"/v1/pair/state", &st)
+	for _, d := range st.Devices {
+		if d.Kind == "machine" && !d.Pending {
+			v.allowed++
+		}
+	}
+	return v
+}
+
+// *My computers* (ADR-067, amended 2026-12-29) on three real daemons: the
+// laptop links the PC and the mini, as today, and ticks both as its own. Each
+// then reaches both others with nobody touching the PC or the mini; ticking
+// again changes nothing; a fourth, linked and not ticked, is reached by
+// nobody but the laptop and reaches nobody; and the mini removed on the
+// laptop is gone from the PC too, both ways.
+func TestMyComputersReachEachOther(t *testing.T) {
+	root := t.TempDir()
+	if r, err := filepath.EvalSymlinks(root); err == nil {
+		root = r
+	}
+	bin := filepath.Join(root, "bin")
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	exe := ""
+	if runtime.GOOS == "windows" {
+		exe = ".exe"
+	}
+	caprock := filepath.Join(bin, "caprock"+exe)
+	goBuild(t, caprock, "./cmd/caprock")
+	relayURL := "ws://" + startRelay(t, "127.0.0.1:0").addr
+	start := func(name string) mineBox {
+		home, data := filepath.Join(root, name+"-home"), filepath.Join(root, name+"-data")
+		for _, d := range []string{home, data} {
+			if err := os.MkdirAll(d, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		port := freePort(t)
+		env := append(daemonEnv(bin, home, data), "CAPROCK_SECRET_STORE=file")
+		b := mineBox{name: name, base: "http://127.0.0.1:" + strconv.Itoa(port), env: env, p: startBinary(t, caprock, env, port, data, name)}
+		post(t, b.base+"/v1/pair/remote", `{"on":true,"relay":"`+relayURL+`"}`)
+		waitRemoteOnline(t, b.base, b.p)
+		return b
+	}
+	laptop, pc, mini, stand := start("laptop"), start("pc"), start("mini"), start("stand")
+	link := func(b mineBox) string {
+		out := runCLI(t, caprock, b.env, "pair", "--computer", "--no-wait")
+		for _, f := range strings.Fields(out) {
+			if !strings.Contains(f, "#/pair?") {
+				continue
+			}
+			var st machineStatus
+			if code := callJSON(t, "POST", laptop.base+"/v1/machines", `{"link":`+strconv.Quote(strings.Trim(f, "'"))+`}`, &st); code != 200 {
+				t.Fatalf("linking %s: %d\n%s", b.name, code, laptop.p.log())
+			}
+			var ps struct {
+				Devices []struct {
+					ID      string `json:"id"`
+					Pending bool   `json:"pending"`
+				} `json:"devices"`
+			}
+			getJSONAt(t, b.base+"/v1/pair/state", &ps)
+			for _, d := range ps.Devices {
+				if d.Pending {
+					post(t, b.base+"/v1/pair/devices/"+d.ID+"/allow", `{}`)
+				}
+			}
+			return st.ID
+		}
+		t.Fatalf("%s printed no link:\n%s", b.name, out)
+		return ""
+	}
+	pcID, miniID, standID := link(pc), link(mini), link(stand)
+
+	type answer struct {
+		Links []struct {
+			FromName, ToName string
+			State, Error     string
+		} `json:"links"`
+	}
+	mine := func(want string) {
+		t.Helper()
+		var got answer
+		code := callJSON(t, "POST", laptop.base+"/v1/machines/mine", `{"machines":["`+pcID+`","`+miniID+`"]}`, &got)
+		if code != 200 || len(got.Links) != 4 {
+			t.Fatalf("my computers: %d %+v\n%s", code, got, laptop.p.log())
+		}
+		for _, l := range got.Links {
+			if l.State != want {
+				t.Fatalf("a pair is %q (%s), want %q\nlaptop:\n%s\npc:\n%s\nmini:\n%s", l.State, l.Error, want, laptop.p.log(), pc.p.log(), mini.p.log())
+			}
+		}
+	}
+	mine("linked")
+	mine("already")
+	for _, b := range []mineBox{laptop, pc, mini} {
+		if v := b.view(t); len(v.reaches) != 2 || v.allowed != 2 {
+			t.Fatalf("%s reaches %v and lets %d in, want two and two", b.name, v.reaches, v.allowed)
+		}
+	}
+	// Not only listed: the PC reads the mini through its own link.
+	if code := callJSON(t, "GET", pc.base+"/v1/m/"+miniID+"/v1/sessions", "", nil); code != 200 {
+		t.Fatalf("the PC reads the mini: %d\n%s", code, pc.p.log())
+	}
+	if v := stand.view(t); len(v.reaches) != 0 || v.allowed != 1 {
+		t.Fatalf("a computer nobody ticked reaches %v and lets %d in", v.reaches, v.allowed)
+	}
+	if v := pc.view(t); slices.Contains(v.reaches, standID) {
+		t.Fatal("the PC reaches a computer nobody ticked")
+	}
+
+	var gone struct {
+		Removed bool     `json:"removed"`
+		Missed  []string `json:"missed"`
+	}
+	if code := callJSON(t, "DELETE", laptop.base+"/v1/machines/mine/"+miniID, "", &gone); code != 200 || !gone.Removed || len(gone.Missed) != 0 {
+		t.Fatalf("removing the mini: %d %+v", code, gone)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		l, p, m := laptop.view(t), pc.view(t), mini.view(t)
+		if len(l.reaches) == 1 && l.allowed == 1 && len(p.reaches) == 1 && p.allowed == 1 && m.allowed == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("after the mini was removed: laptop %+v, pc %+v, mini %+v", l, p, m)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}

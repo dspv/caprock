@@ -181,6 +181,11 @@ type Device struct {
 	// no channel that proved another key or none. Empty for a phone, and for
 	// a computer whose Caprock predates the proof.
 	Key string `json:"key,omitempty"`
+	// By is the device that introduced this computer here (NewCodeForKeyBy),
+	// empty for one the owner let in on this machine. Removing that device
+	// removes this one too, so no computer outlives its own removal through
+	// one it brought.
+	By string `json:"by,omitempty"`
 }
 
 // Public is a Device without its token, for listing in the dashboard.
@@ -217,6 +222,7 @@ type Store struct {
 	// only a computer whose channel proved it may redeem the code, and it is
 	// allowed at once. Empty for every other code.
 	codeKey  string
+	codeBy   string // the device that asked for it (NewCodeForKeyBy)
 	codeAt   time.Time
 	attempts int
 	devices  map[string]*Device // by token
@@ -263,7 +269,7 @@ func (s *Store) NewCodeFor(role, kind string) (string, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.code, s.codeRole, s.codeKind, s.codeKey, s.codeAt, s.attempts = code, role, kind, "", s.Now(), 0
+	s.code, s.codeRole, s.codeKind, s.codeKey, s.codeBy, s.codeAt, s.attempts = code, role, kind, "", "", s.Now(), 0
 	return code, nil
 }
 
@@ -277,6 +283,20 @@ func (s *Store) NewCodeFor(role, kind string) (string, error) {
 // another key, or none, burns the code.
 func (s *Store) NewCodeForKey(key string) (string, error) {
 	return s.NewCodeForKeyKind(key, KindMachine)
+}
+
+// NewCodeForKeyBy is NewCodeForKey asked by a computer already allowed here,
+// device by, for another of the owner's computers (ADR-067, amended
+// 2026-12-29). The computer it pairs carries by (Device.By).
+func (s *Store) NewCodeForKeyBy(key, by string) (string, error) {
+	code, err := s.NewCodeForKey(key)
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.codeBy = by
+	return code, nil
 }
 
 // NewCodeForKeyKind is NewCodeForKey for a device of kind: KindMachine (a
@@ -440,7 +460,7 @@ func (s *Store) RedeemFrom(code, name, peer string) (*Device, error) {
 		// A join's code (NewCodeForKey): the owner allowed exactly this
 		// computer here before it asked, and its token is held to its key
 		// from the first request.
-		d.Pending, d.Key = false, s.codeKey
+		d.Pending, d.Key, d.By = false, s.codeKey, s.codeBy
 	}
 	s.devices[tok] = d
 	// Single use: the code is spent whether or not another device is waiting.
@@ -597,13 +617,51 @@ func (s *Store) Allow(id string) bool {
 func (s *Store) Revoke(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.revokeLocked(id)
+}
+
+// revokeLocked removes device id, everything it introduced here (Device.By),
+// and a code it asked for that is still live.
+func (s *Store) revokeLocked(id string) bool {
+	if id == "" {
+		return false
+	}
+	found := false
 	for tok, d := range s.devices {
 		if d.ID == id {
 			delete(s.devices, tok)
-			return true
+			found = true
 		}
 	}
-	return false
+	if !found {
+		return false
+	}
+	if s.codeBy == id {
+		s.code, s.codeKey, s.codeBy, s.attempts = "", "", "", 0
+	}
+	for _, d := range s.devices {
+		if d.By == id {
+			s.revokeLocked(d.ID)
+		}
+	}
+	return true
+}
+
+// RevokeKey removes the computers whose token is bound to key and answers
+// their ids.
+func (s *Store) RevokeKey(key string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var ids []string
+	for _, d := range s.devices {
+		if key != "" && d.Key == key && d.Kind == KindMachine {
+			ids = append(ids, d.ID)
+		}
+	}
+	for _, id := range ids {
+		s.revokeLocked(id)
+	}
+	return ids
 }
 
 // RevokeAll unpairs everything. What the user reaches for when they no longer

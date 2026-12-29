@@ -337,7 +337,7 @@ func (s *Server) handlePairRevoke(w http.ResponseWriter, r *http.Request) {
 	}
 	s.saveDevices()
 	// Its token stops at the next request; a socket it holds open stops now.
-	s.closeDeviceSockets(id)
+	s.closeRemovedSockets(ps)
 	s.devicesChanged()
 	writeJSON(w, http.StatusOK, map[string]int{"revoked": 1})
 }
@@ -653,7 +653,7 @@ func (s *Server) handlePairForgetMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.saveDevices()
-	s.closeDeviceSockets(dev.ID)
+	s.closeRemovedSockets(ps)
 	s.devicesChanged()
 	if dev.Kind == pairing.KindPerson && dev.Key != "" && s.d.Talks != nil {
 		// The other person's Remove (ADR-110): this side forgets them too,

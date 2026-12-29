@@ -778,6 +778,12 @@ var computerRoutes = map[string]bool{
 	// signed out again on its Remove; an SSH key made here for git.
 	"POST /v1/setup/carry":        true,
 	"POST /v1/setup/carry/remove": true,
+	// The owner's own computers, linked with each other from one of them
+	// (ADR-067, amended 2026-12-29, mycomputers.go).
+	"GET /v1/computers/links":      true,
+	"POST /v1/computers/introduce": true,
+	"POST /v1/computers/meet":      true,
+	"POST /v1/computers/part":      true,
 	// This computer's own name, renamed from the owner's other computer
 	// (2026-12-17): one name on both, and on the phones paired with this
 	// one. A phone cannot.

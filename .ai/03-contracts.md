@@ -505,9 +505,25 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   request outside `/v1/pair` is answered below 400 — is asked `GET
   /v1/pair/me` again by itself, so the state clears without Settings'
   Check; the watch below does it before it says `online`.
+- **My computers** (ADR-067, amended 2026-12-29; `internal/api/mycomputers.go`).
+  **`POST /v1/machines/mine`** `{machines: [id…]}` (1 to 20, loopback only)
+  marks them `mine` and makes each of them and this one reach every other:
+  `{links: [{from, to, from_name, to_name, state, error?}]}`, `state`
+  `linked`, `already` or `failed`; it turns access from anywhere on here, and
+  answers `409` when this computer cannot reach its relay. **`DELETE
+  /v1/machines/mine/{id}`** (loopback only) removes that one from every `mine`
+  computer and from this one, both ways: `{removed, missed: [name…]}`, the
+  ones that did not answer. Asked through the link by a computer allowed here
+  (`computerRoutes`): `GET /v1/computers/links` → `{id, reaches: [id…]}`;
+  `POST /v1/computers/introduce` `{id}` → `{link}`, whose code only the
+  computer with that relay key can redeem and which is allowed at once (`409`
+  while a code for another device is live); `POST /v1/computers/meet`
+  `{link}` → `{id}`, pairs and marks it `mine` and `by_hand`; `POST
+  /v1/computers/part` `{id}` → `{removed}`. `devices.json` keeps `by`, the
+  device that introduced a computer; removing that device removes it too.
 - **`GET /v1/machines`** answers `{machines: [{id, name, relay, added_at,
   status, error?, version?, role?, kind?, last_seen?, streams,
-  traffic, setup_done?, server?, brain_share?}]}`, in the order added, never a token. `?check=1` first asks each computer `GET
+  traffic, setup_done?, server?, mine?, brain_share?}]}`, in the order added, never a token. `?check=1` first asks each computer `GET
   /v1/pair/me` through its channel, at once, for 12 s at most. **`POST
   /v1/machines`** `{link}` pairs (60 s at most) and answers that computer's
   entry: `400` for a link that does not parse, carries no code, names this

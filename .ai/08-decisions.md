@@ -5793,6 +5793,26 @@ through this channel (`POST /v1/brain/sync`, in a computer's scope). Those
 memories are stored in SQLite on both sides; nothing else about another
 computer is. Still one-way: the target never calls the computer.
 
+**Amended 2026-12-29 — *My computers*: the owner ticks theirs once, and each
+reaches every other** (owner, translated: "I want a circle of my computers:
+M5, M1, my PC1"; nobody else). Six pairings by hand for three computers left
+the PC reaching nobody. The group rejected above was one where trust passes
+along; this one has none. The computer the owner clicks on already has full
+control of each, so it asks one to let another in and hands that one the link.
+Every pair stays an ordinary one-way link, listed and removable on both ends.
+- *What one stolen computer reaches* does grow, to the ticked ones, and the
+  owner chose that for those alone. A linked computer left unticked learns of
+  no other and is reached by none.
+- *Removal stays final.* The link a computer gives at another's word works
+  only for the relay key it was asked for, and the device it lists carries who
+  introduced it (`Device.By`): removing the introducer removes those too. This
+  is why a computer may now cause a pairing here, which it could not before.
+- *Disconnect* on one of the ticked removes it from all of them, both ways;
+  one that does not answer is named, not guessed at.
+- An introduced computer gets nothing by itself: no memories (ADR-118), no
+  sign-ins or setup (`by_hand`) until the user asks for it.
+- A phone still reaches only the computers it paired with.
+
 ## ADR-068 — The dashboard bundle is rebuilt on master, never carried by a pull request
 
 **Date:** 2026-10-15 · **Status:** accepted (owner, 2026-10-15)
