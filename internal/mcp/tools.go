@@ -590,15 +590,26 @@ func (t *tools) searchMemories(ctx context.Context, args json.RawMessage) (any, 
 		terms = append(terms, tm)
 	}
 	res["term_matches"] = terms
-	if len(out) == 0 && len(shared.Memories) == 0 {
-		res["hint"] = "No memory matched. Retry once with another spelling or in the user's language, then try search_prose."
-	} else if h := weakTermHint(g.TermHits); h != "" {
-		if len(shared.Memories) > 0 {
-			h = "In memories: " + h + " team_memories matched on their own."
-		}
+	if h := searchHint(len(out), len(shared.Memories), g.TermHits); h != "" {
 		res["hint"] = h
 	}
 	return res, nil
+}
+
+// searchHint is what the agent is told about a search that found own
+// memories of the user's and shared ones of the team's. What only the team
+// has must not read as "not found" (found on a test server, 2026-12-29).
+func searchHint(own, shared int, ths []termHits) string {
+	switch h := weakTermHint(ths); {
+	case own == 0 && shared == 0:
+		return "No memory matched. Retry once with another spelling or in the user's language, then try search_prose."
+	case own == 0:
+		return "The team has an answer: read team_memories first. Only the user's own memories hold nothing on this."
+	case h != "" && shared > 0:
+		return "The team has memories on this too: read team_memories. In memories: " + h
+	default:
+		return h
+	}
 }
 
 // weakTermHint names each query word no memory has exactly, when others

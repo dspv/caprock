@@ -10160,7 +10160,11 @@ idempotentHint: true` but `tell_session`, `inbox`, `hand_over` and `start_teamma
   [{kind, title, text, applies_to?, changed_at, superseded_by?}]}`, read from
   `team-memories.json`, at most 5 in a search and 20 decisions and
   conventions, each whole. They stand beside the user's own memories, never
-  among them.
+  among them. When a search finds only these, `hint` is *The team has an
+  answer: read team_memories first. Only the user's own memories hold nothing
+  on this.*; when both layers match and a word is weak in the user's own, it
+  starts *The team has memories on this too: read team_memories. In
+  memories:* (2026-12-29).
 - **`search_memories`** `{query?, project?, limit? (30, at most 50)}` → `GET /v1/brain?summaries=1&q&project&limit`
   → `{total, returned, memories: [{id, kind, title, summary, project,
   session_id, pinned, created_at, topics[], keywords[], superseded_by?,
