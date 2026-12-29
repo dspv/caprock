@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"hash/fnv"
 	"slices"
 )
 
@@ -22,17 +23,19 @@ const (
 // brainSampleRow is what choosing a sample needs of a memory.
 type brainSampleRow struct {
 	id      int64
+	uid     string // the same on every computer that shares this brain
 	project string
 }
 
 // brainSample picks n of rows (newest first): each project in proportion to
 // its memories, by largest remainder. The newest few are always among them;
-// the rest are chosen by a hash of their id, so the same memories are chosen
-// again on the next read and one that lands moves little.
+// the rest are chosen by a hash of their uid, so the same memories are chosen
+// again on the next read and on the user's other computers, and one that
+// lands moves little.
 func brainSample(rows []brainSampleRow, n int) (ids []int64, projects []BrainProjectCount) {
-	by := map[string][]int64{}
+	by := map[string][]brainSampleRow{}
 	for _, r := range rows {
-		by[r.project] = append(by[r.project], r.id)
+		by[r.project] = append(by[r.project], r)
 	}
 	for p, l := range by {
 		projects = append(projects, BrainProjectCount{Project: p, Count: len(l)})
@@ -75,11 +78,20 @@ func brainSample(rows []brainSampleRow, n int) (ids []int64, projects []BrainPro
 			}
 		}
 	}
-	mix := func(id int64) uint64 { return uint64(id) * 0x9E3779B97F4A7C15 }
+	mix := func(r brainSampleRow) uint64 {
+		if r.uid == "" {
+			return uint64(r.id) * 0x9E3779B97F4A7C15
+		}
+		h := fnv.New64a()
+		_, _ = h.Write([]byte(r.uid))
+		return h.Sum64()
+	}
 	for _, p := range projects {
-		l := slices.DeleteFunc(by[p.Project], func(id int64) bool { return newest[id] })
-		slices.SortFunc(l, func(a, b int64) int { return cmp.Compare(mix(a), mix(b)) })
-		ids = append(ids, l[:min(quota[p.Project], len(l))]...)
+		l := slices.DeleteFunc(by[p.Project], func(r brainSampleRow) bool { return newest[r.id] })
+		slices.SortFunc(l, func(a, b brainSampleRow) int { return cmp.Compare(mix(a), mix(b)) })
+		for _, r := range l[:min(quota[p.Project], len(l))] {
+			ids = append(ids, r.id)
+		}
 	}
 	return ids, projects
 }
@@ -88,8 +100,8 @@ func brainSample(rows []brainSampleRow, n int) (ids []int64, projects []BrainPro
 // read of the whole graph returns (BrainGraphMax), so that a small picture
 // has the shape and the proportions of the large one.
 func sampleBrain(ctx context.Context, q Querier, cond, order string, args []any, n int, summaries bool) ([]BrainNode, []BrainProjectCount, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, project FROM (
-		SELECT n.id, n.project, n.created_at FROM brain_nodes n WHERE `+cond+` ORDER BY `+order+` LIMIT ?)
+	rows, err := q.QueryContext(ctx, `SELECT id, uid, project FROM (
+		SELECT n.id, n.uid, n.project, n.created_at FROM brain_nodes n WHERE `+cond+` ORDER BY `+order+` LIMIT ?)
 		ORDER BY created_at DESC, id DESC`, append(slices.Clone(args), BrainGraphMax)...)
 	if err != nil {
 		return nil, nil, err
@@ -98,7 +110,7 @@ func sampleBrain(ctx context.Context, q Querier, cond, order string, args []any,
 	var all []brainSampleRow
 	for rows.Next() {
 		var r brainSampleRow
-		if err := rows.Scan(&r.id, &r.project); err != nil {
+		if err := rows.Scan(&r.id, &r.uid, &r.project); err != nil {
 			return nil, nil, err
 		}
 		all = append(all, r)
@@ -140,4 +152,65 @@ func brainShared(ents []BrainNode, edges []BrainEdge, in map[int64]bool) []Brain
 		add(e.To, e.From)
 	}
 	return slices.DeleteFunc(ents, func(n BrainNode) bool { return len(holds[n.ID]) < brainSampleShared })
+}
+
+// foldBrainNames draws a topic and a project of one name as one: the project,
+// with the topic's edges. The two are one thing recorded twice, once as
+// where memories were made and once as what they are about, and which of them
+// a computer holds depends on which it met first.
+func foldBrainNames(ents []BrainNode, edges []BrainEdge) ([]BrainNode, []BrainEdge) {
+	projects := map[string]int64{}
+	for _, n := range ents {
+		if n.Kind == BrainProject {
+			projects[NormTitle(n.Title)] = n.ID
+		}
+	}
+	into := map[int64]int64{}
+	merged := map[int64]bool{}
+	for _, n := range ents {
+		if p := projects[NormTitle(n.Title)]; n.Kind == BrainTopic && p != 0 {
+			into[n.ID] = p
+			merged[p] = true
+		}
+	}
+	if len(into) == 0 {
+		return ents, edges
+	}
+	ents = slices.DeleteFunc(ents, func(n BrainNode) bool { return into[n.ID] != 0 })
+	type pair struct{ from, to int64 }
+	at := map[pair]int{}
+	out := make([]BrainEdge, 0, len(edges))
+	for _, e := range edges {
+		if p := into[e.From]; p != 0 {
+			e.From = p
+		}
+		if p := into[e.To]; p != 0 {
+			e.To = p
+		}
+		if e.From == e.To {
+			continue
+		}
+		if merged[e.From] || merged[e.To] {
+			k := pair{e.From, e.To}
+			if i, ok := at[k]; ok {
+				if e.Weight > out[i].Weight {
+					out[i] = e
+				}
+				continue
+			}
+			at[k] = len(out)
+		}
+		out = append(out, e)
+	}
+	return ents, out
+}
+
+// brainTwin is the topic of the same name as project id, drawn as one with
+// it (foldBrainNames); 0 when there is none. The IN is what lets SQLite use
+// the partial index idx_brain_nodes_entity.
+func brainTwin(ctx context.Context, q Querier, id int64) (int64, error) {
+	var twin int64
+	err := q.QueryRowContext(ctx, `SELECT COALESCE((SELECT t.id FROM brain_nodes p JOIN brain_nodes t ON t.kind = 'topic' AND t.kind IN ('topic','person','project') AND t.norm = p.norm
+		WHERE p.id = ? AND p.kind = 'project' LIMIT 1), 0)`, id).Scan(&twin)
+	return twin, err
 }

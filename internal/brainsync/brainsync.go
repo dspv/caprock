@@ -190,7 +190,11 @@ func (r *Reader) Serve(ctx context.Context, caller Caller, req Request) (Respons
 		}
 	}
 	if req.Batch != nil {
-		got, err := r.Store.ImportBrainBatch(ctx, req.From.ID, *req.Batch, now)
+		take := r.Store.ImportBrainBatch
+		if isHome {
+			take = r.Store.ImportHomeBatch
+		}
+		got, err := take(ctx, req.From.ID, *req.Batch, now)
 		if err != nil {
 			return Response{}, err
 		}

@@ -1,0 +1,2 @@
+-- callers: store.(*Store).importBrainBatch.func1
+INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v

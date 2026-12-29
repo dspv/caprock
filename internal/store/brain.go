@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -314,7 +315,7 @@ func InsertBrainNode(ctx context.Context, q Querier, v BrainNode, now int64) (Br
 	}
 	if IsBrainEntity(v.Kind) {
 		var id int64
-		err := q.QueryRowContext(ctx, `SELECT id FROM brain_nodes WHERE kind = ? AND norm = ?`, v.Kind, norm).Scan(&id)
+		err := q.QueryRowContext(ctx, `SELECT id FROM brain_nodes WHERE kind = ? AND norm = ? AND kind IN ('topic','person','project')`, v.Kind, norm).Scan(&id)
 		if err == nil {
 			n, err := GetBrainNode(ctx, q, id)
 			return n, false, err
@@ -755,6 +756,9 @@ func ReadBrainGraph(ctx context.Context, q Querier, f BrainFilter) (BrainGraph, 
 		if ents, err = scanBrainRows(rows); err != nil {
 			return g, err
 		}
+		if !f.Agents {
+			ents, edges = foldBrainNames(ents, edges)
+		}
 	} else {
 		seen := map[int64]bool{}
 		var need []int64
@@ -775,10 +779,18 @@ func ReadBrainGraph(ctx context.Context, q Querier, f BrainFilter) (BrainGraph, 
 		// Only entities join a selection: a memory a selected one relates to
 		// did not pass the filter, and the limit counts memories.
 		ents = slices.DeleteFunc(ents, func(n BrainNode) bool { return !IsBrainEntity(n.Kind) })
+		if !f.Agents {
+			ents, edges = foldBrainNames(ents, edges)
+		}
 		// A picture of a few of many draws only what several of them share;
 		// one of them all draws everything.
 		if len(g.Projects) > 0 && g.Total > len(mems) {
 			ents = brainShared(ents, edges, in)
+			// In an order the user's other computers have too: the layout
+			// starts from it.
+			slices.SortFunc(ents, func(a, b BrainNode) int {
+				return cmp.Or(strings.Compare(NormTitle(a.Title), NormTitle(b.Title)), strings.Compare(a.Kind, b.Kind))
+			})
 		}
 		// A narrow read found only the edges that touch a memory; an edge
 		// between two of its entities (a topic part_of a project) is read
@@ -962,28 +974,41 @@ type BrainLink struct {
 	Weight float64 `json:"weight"`
 }
 
-// BrainNeighbours returns what a node is linked to, strongest first.
+// BrainNeighbours returns what a node is linked to, strongest first; for a
+// project, what the topic of the same name is linked to as well.
 func BrainNeighbours(ctx context.Context, q Querier, id int64, limit int) ([]BrainLink, error) {
 	if limit <= 0 {
 		limit = 200
 	}
+	twin, err := brainTwin(ctx, q, id)
+	if err != nil {
+		return nil, err
+	}
+	if twin == 0 {
+		twin = -1
+	}
 	rows, err := q.QueryContext(ctx, `
 		SELECT `+brainCols+`, l.kind, l.out, l.weight FROM (
-			SELECT dst AS other, kind, 1 AS out, weight FROM brain_edges WHERE src = ?
+			SELECT dst AS other, kind, 1 AS out, weight FROM brain_edges WHERE src IN (?, ?)
 			UNION ALL
-			SELECT src AS other, kind, 0 AS out, weight FROM brain_edges WHERE dst = ?
+			SELECT src AS other, kind, 0 AS out, weight FROM brain_edges WHERE dst IN (?, ?)
 		) l JOIN brain_nodes n ON n.id = l.other
-		ORDER BY l.weight DESC, n.created_at DESC LIMIT ?`, id, id, limit)
+		ORDER BY l.weight DESC, n.created_at DESC LIMIT ?`, id, twin, id, twin, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []BrainLink{}
+	seen := map[int64]bool{}
 	for rows.Next() {
 		var l BrainLink
 		if err := rows.Scan(append(brainDest(&l.Node), &l.Kind, &l.Out, &l.Weight)...); err != nil {
 			return nil, err
 		}
+		if twin > 0 && (l.Node.ID == id || l.Node.ID == twin || seen[l.Node.ID]) {
+			continue
+		}
+		seen[l.Node.ID] = true
 		out = append(out, l)
 	}
 	return out, rows.Err()

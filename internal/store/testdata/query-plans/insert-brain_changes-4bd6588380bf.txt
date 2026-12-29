@@ -1,4 +1,4 @@
--- callers: store.(*Store).ImportBrainBatch.func1
+-- callers: store.(*Store).importBrainBatch.func1
 INSERT INTO brain_changes (node_id, uid, deleted, at) SELECT 0, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM brain_changes WHERE uid = ? AND deleted = 1)
     SCAN CONSTANT ROW
     SCALAR SUBQUERY 1

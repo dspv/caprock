@@ -11935,6 +11935,21 @@ other's. A brain's id is its caller's own word, so a computer with full
 control here that read a named id could claim it; it could already read the
 database.
 
+**Amended 2026-12-30 — one picture on every computer.** The owner
+(translated): *"is it normal that the miniature differs on the M5 and the PC
+though the number of memories is the same?"* The memories were the same;
+their links were not. Compared link by link on the three computers, two
+causes: a name was a topic on one, a project on another and both on a third,
+depending on which came first; and a reader matched the home's names through
+aliases, so what the home linked to *caprock.dev* a reader linked to
+*caprock-web*. The miniature also picked its memories by local row ids. Now a
+reader keeps the home's names as they are, a topic and a project of one name
+are drawn as one, and the sample is picked by the id all computers share.
+Decided: the doubles are folded when drawn, not merged in the database, since
+a merge cannot be undone and nobody asked for one; the home keeps matching
+aliases, since that is where names are tidied. A name a reader made itself,
+which the home keeps under another, can still differ by that one circle.
+
 ## ADR-119 — 2nd Brain backs up to the cloud end-to-end encrypted, under a key made on the machine
 
 **Date:** 2026-11-29 · **Status:** accepted (the owner approved the cloud

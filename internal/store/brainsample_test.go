@@ -71,7 +71,7 @@ func TestBrainSampleEdges(t *testing.T) {
 	if ids, ps := brainSample(nil, 60); len(ids) != 0 || len(ps) != 0 {
 		t.Errorf("of nothing: %v %v", ids, ps)
 	}
-	rows := []brainSampleRow{{3, "a"}, {2, ""}, {1, "b"}}
+	rows := []brainSampleRow{{id: 3, project: "a"}, {id: 2, project: ""}, {id: 1, project: "b"}}
 	if ids, _ := brainSample(rows, 3); !slices.Equal(ids, []int64{3, 2, 1}) {
 		t.Errorf("all of a small one: %v", ids)
 	}

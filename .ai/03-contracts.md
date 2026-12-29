@@ -8538,12 +8538,20 @@ POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
 whole read's shape instead of its newest (`store.brainSample`): out of the
 newest 5,000 — what the screen draws — each project gets its share by largest
 remainder, the three newest memories are always in, and the rest are picked
-by a hash of their id, so the next read picks the same ones. Of the entities
+by a hash of their `uid`, so the next read, and the user's other computers
+that share this brain, pick the same ones (2026-12-30). Of the entities
 only those that hold three or more of the picked memories come along, unless
 N covers every memory. `projects` lists what it was drawn from, most memories
 first, so a small picture gives each project the colour the screen does.
 `limit` is then ignored; a daemon older than `sample` ignores `sample` and
 answers by `limit`.
+
+**One name, one circle** (2026-12-30). A topic and a project whose names fold
+to the same (`NormTitle`) are returned as the project alone, with the topic's
+edges, each pair of nodes once at its larger weight (`foldBrainNames`);
+`GET /v1/brain/nodes/{id}` of such a project lists the topic's links too.
+Both rows stay in the database, and a read for agents (`agents=1`, the MCP
+tools) is not folded.
 
 - **`/v1/brain/handoff`** — what a new session in `project` (required,
   exact; else `400`) is handed from 2nd Brain with its handoff
@@ -9542,6 +9550,16 @@ BrainSyncNode {uid, origin?, kind, title, summary?, keywords?, entity_type?, pro
   on unless turned off, stored as a pointer in `config.json`; off, the home
   starts no rounds and a reader answers `on: false`. The home's pick is
   `brain_home` in `config.json`, written only by `PUT /v1/brain/sync/home`.
+
+**Names as the home has them** (2026-12-30; `store.ImportHomeBatch`). A
+reader taking in its home's batch finds an entity by its own name only, never
+by an alias, so a memory is linked there to what it is linked to at home; a
+topic here that is a project at home becomes a project, and a project here
+answers for a topic of its name. The home, and brains that exchange directly,
+still match by name or alias. A reader that took in batches before this asks
+its home for everything once more (`meta` `brain_mirrored_home` holds the
+home it was done for): the links it lacked arrive, and nothing is added
+twice.
 
 ### 2nd Brain cloud backup
 

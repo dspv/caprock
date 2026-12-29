@@ -1,0 +1,7 @@
+-- callers: store.sampleBrain
+SELECT id, uid, project FROM ( SELECT n.id, n.uid, n.project, n.created_at FROM brain_nodes n WHERE n.kind NOT IN ('topic','person','project') ORDER BY n.pinned DESC, n.created_at DESC, n.id DESC LIMIT ?) ORDER BY created_at DESC, id DESC
+    CO-ROUTINE (subquery-1)
+        SCAN n
+        USE TEMP B-TREE FOR ORDER BY
+    SCAN (subquery-1)
+    USE TEMP B-TREE FOR ORDER BY
