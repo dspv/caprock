@@ -29,6 +29,9 @@ const (
 	HandoverByTrust    = "trust"
 	HandoverByComputer = "computer"
 	HandoverByRule     = "rule"
+	// HandoverByFar is, on the receiving computer, the user's approval on the
+	// asking one of their computers (amended 2026-12-30).
+	HandoverByFar = "far"
 )
 
 // Handover is one row of handovers.
@@ -59,6 +62,10 @@ type Handover struct {
 	FinishedAt   int64
 	FinishedVia  string
 	Outcome      string
+	// FarID is its number on the other computer, when one side is there
+	// (migration 0124); ApprovedHow how it was approved there.
+	FarID       int64
+	ApprovedHow string
 }
 
 // How a hand-over reached its receiver (delivered_via).
@@ -86,12 +93,12 @@ const HandoverNoticeFrom = "caprock:handover"
 // HandoverOutcomeMax bounds the receiver's last line kept as the outcome.
 const HandoverOutcomeMax = 300
 
-const handoverCols = `id, ts, from_session, to_session, task, why, owner_prompt, status, decided_at, decided_by, signature, trust_until, trusted_by, delivered_at, note, rule_id, delivered_via, taken_at, taken_via, finished_at, finished_via, outcome`
+const handoverCols = `id, ts, from_session, to_session, task, why, owner_prompt, status, decided_at, decided_by, signature, trust_until, trusted_by, delivered_at, note, rule_id, delivered_via, taken_at, taken_via, finished_at, finished_via, outcome, far_id, approved_how`
 
 func scanHandover(sc interface{ Scan(...any) error }) (Handover, error) {
 	var h Handover
 	err := sc.Scan(&h.ID, &h.Ts, &h.From, &h.To, &h.Task, &h.Why, &h.OwnerPrompt, &h.Status, &h.DecidedAt, &h.DecidedBy, &h.Signature, &h.TrustUntil, &h.TrustedBy, &h.DeliveredAt, &h.Note, &h.RuleID,
-		&h.DeliveredVia, &h.TakenAt, &h.TakenVia, &h.FinishedAt, &h.FinishedVia, &h.Outcome)
+		&h.DeliveredVia, &h.TakenAt, &h.TakenVia, &h.FinishedAt, &h.FinishedVia, &h.Outcome, &h.FarID, &h.ApprovedHow)
 	return h, err
 }
 
@@ -274,7 +281,7 @@ func DecideHandoverByRule(ctx context.Context, q Querier, id, at, ruleID int64) 
 // computer's dashboard — whose trust from -> to still holds at now, if any.
 func ActiveTrust(ctx context.Context, q Querier, from, to string, now int64) (Handover, bool, error) {
 	h, err := scanHandover(q.QueryRowContext(ctx, `SELECT `+handoverCols+` FROM handovers
-		WHERE from_session = ? AND to_session = ? AND trust_until > ? AND decided_by NOT IN ('trust', 'rule')
+		WHERE from_session = ? AND to_session = ? AND trust_until > ? AND decided_by NOT IN ('trust', 'rule', 'far')
 		  AND (signature <> '' OR decided_by = 'computer')
 		ORDER BY trust_until DESC LIMIT 1`, from, to, now))
 	if errors.Is(err, sql.ErrNoRows) {

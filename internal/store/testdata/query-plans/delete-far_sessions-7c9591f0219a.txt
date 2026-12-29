@@ -1,0 +1,7 @@
+-- callers: store.PruneFarSessions
+DELETE FROM far_sessions WHERE seen_at < ? AND id NOT IN (SELECT from_session FROM handovers) AND id NOT IN (SELECT to_session FROM handovers)
+    SCAN far_sessions
+    USING INDEX idx_handovers_pair FOR IN-OPERATOR
+    LIST SUBQUERY 2
+        SCAN handovers USING COVERING INDEX idx_handovers_pair
+        CREATE BLOOM FILTER

@@ -1,0 +1,3 @@
+-- callers: store.GetFarSession
+SELECT computer, computer_name, session_id, name, repository, checkout, agent, subscription, seen_at FROM far_sessions WHERE id = ?
+    SEARCH far_sessions USING INDEX sqlite_autoindex_far_sessions_1 (id=?)

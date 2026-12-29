@@ -83,9 +83,11 @@ type Handover struct {
 	ApprovedByOwner bool `json:"approved_by_owner"`
 	// ApprovedVia is "phone" (signed on the phone), "computer" (one click on
 	// the computer's dashboard), "trust" (under the hour's trust granted by
-	// hand-over TrustedBy) or "rule" (standing rule RuleID).
+	// hand-over TrustedBy), "rule" (standing rule RuleID) or
+	// "other_computer" (on the user's computer ApprovedOn, where the asking
+	// session runs; amended 2026-12-30).
 	ApprovedVia string `json:"approved_via,omitempty"`
-	// ApprovedOn names the phone that signed it.
+	// ApprovedOn names the phone that signed it, or that computer.
 	ApprovedOn  string `json:"approved_on,omitempty"`
 	TrustUntil  int64  `json:"trust_until,omitempty"`
 	TrustedBy   int64  `json:"trusted_by,omitempty"`

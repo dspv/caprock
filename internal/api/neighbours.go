@@ -42,6 +42,10 @@ type Neighbour struct {
 	// name and path. Empty for a neighbour in the session's own checkout.
 	Repository string `json:"repository,omitempty"`
 	Checkout   string `json:"checkout,omitempty"`
+	// Computer names the user's other computer it runs on (ADR-123, amended
+	// 2026-12-30), ComputerID that computer's id. Empty for one here.
+	Computer   string `json:"computer,omitempty"`
+	ComputerID string `json:"computer_id,omitempty"`
 }
 
 // Ways a neighbour receives a message (Neighbour.Receives).
@@ -70,6 +74,10 @@ type NeighbourMessage struct {
 	// #1267); both are absent on a message inside one.
 	FromRepository string `json:"from_repository,omitempty"`
 	ToRepository   string `json:"to_repository,omitempty"`
+	// FromComputer and ToComputer name the user's other computer a side
+	// runs on (amended 2026-12-30); from or to is then its session id there.
+	FromComputer string `json:"from_computer,omitempty"`
+	ToComputer   string `json:"to_computer,omitempty"`
 	// FromProcess and ToProcess mark a side that is a local process, not an
 	// agent session (ADR-123, amended 2026-12-13): its from or to is
 	// "process:<name, lower case>" and its name is the one it posted under.
@@ -118,6 +126,7 @@ func ProcessName(name string) (string, error) {
 const (
 	ScopeRepository = "repository" // the session's own checkout (the default)
 	ScopeComputer   = "computer"   // and the live sessions of every other checkout here
+	ScopeComputers  = "computers"  // and those of the user's other computers
 )
 
 // NeighboursView answers GET /v1/neighbours.
@@ -138,10 +147,24 @@ type NeighboursView struct {
 	// another checkout on this computer, each naming its repository, by
 	// repository then start; absent otherwise.
 	Elsewhere []Neighbour `json:"elsewhere,omitempty"`
+	// Computers is, with scope "computers" only, each of the user's other
+	// computers (My computers) and the live sessions on it, or why it did
+	// not say.
+	Computers []NeighbourComputer `json:"computers,omitempty"`
 	// Processes is every local process (not an agent session) that posted
 	// in the last day — to this checkout's sessions, or with scope
 	// "computer" to any — by name; absent when none did.
 	Processes []NeighbourProcess `json:"processes,omitempty"`
+}
+
+// NeighbourComputer is one of the user's other computers in a view.
+type NeighbourComputer struct {
+	ID       string      `json:"id"`
+	Name     string      `json:"name"`
+	Sessions []Neighbour `json:"sessions"`
+	// Error is why its sessions are not known: offline, an older Caprock,
+	// or the switch turned off there.
+	Error string `json:"error,omitempty"`
 }
 
 // TellOutcome is what became of a message to one neighbour.
@@ -152,6 +175,8 @@ type TellOutcome struct {
 	// Repository is the recipient's repository when it works in another
 	// checkout than the sender (issue #1267).
 	Repository string `json:"repository,omitempty"`
+	// Computer is the user's other computer it runs on (amended 2026-12-30).
+	Computer string `json:"computer,omitempty"`
 	// Status is "delivered" (typed into it now) or "waiting" (it gets it at
 	// its next step, or when it reads its inbox).
 	Status string `json:"status"`
@@ -181,7 +206,7 @@ var ErrNeighboursOff = errors.New("turned off: Settings → Sessions in one repo
 
 // ErrNotANeighbour is a tell to a session that is not live in the sender's
 // checkout, nor (by id, its start or its name) anywhere else on the computer.
-var ErrNotANeighbour = errors.New("no live session on this computer matches")
+var ErrNotANeighbour = errors.New("no live session matches")
 
 // ErrAmbiguousSession is a tell whose `to` fits several sessions; the
 // error names them, and nothing is sent.
@@ -210,9 +235,9 @@ func (s *Server) handleNeighbours(w http.ResponseWriter, r *http.Request) {
 	}
 	scope := strings.TrimSpace(q.Get("scope"))
 	switch scope {
-	case "", ScopeRepository, ScopeComputer:
+	case "", ScopeRepository, ScopeComputer, ScopeComputers:
 	default:
-		s.failCode(w, http.StatusBadRequest, fmt.Errorf("scope is %q or %q", ScopeRepository, ScopeComputer))
+		s.failCode(w, http.StatusBadRequest, fmt.Errorf("scope is %q, %q or %q", ScopeRepository, ScopeComputer, ScopeComputers))
 		return
 	}
 	v, err := s.d.Neighbours.View(r.Context(), session, dir, q.Get("q"), scope)

@@ -57,6 +57,8 @@ var computerMayAlso = map[string]bool{
 	"GET /v1/computers/links": true, "POST /v1/computers/introduce": true, "POST /v1/computers/meet": true, "POST /v1/computers/part": true,
 	// A phone the owner let into all of them, brought and taken back (ADR-067, 2026-12-30).
 	"POST /v1/computers/phone": true, "POST /v1/computers/phone/remove": true,
+	// Notes and approved tasks between sessions on them (ADR-123 and ADR-127, 2026-12-30).
+	"GET /v1/computers/sessions": true, "POST /v1/computers/tell": true, "POST /v1/computers/handovers": true, "GET /v1/computers/handovers/{id}": true,
 	// One Telegram bot for all the owner's computers (ADR-047, amended 2026-11-27).
 	"GET /v1/telegram/hub": true, "POST /v1/telegram/hub/messages": true, "GET /v1/telegram/hub/presses": true,
 	"POST /v1/telegram/hub/results": true, "POST /v1/telegram/hub/handover": true,

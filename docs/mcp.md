@@ -283,6 +283,15 @@ repository. A session is still told at its hooks only about the sessions in its
 own checkout. `to: "repo:<repository>"` reaches every live session in that
 repository (its checkout's folder name, as `neighbours` lists it).
 
+**And sessions on your other computers.** Once your computers are [linked with
+each other](machines.md#your-own-computers-all-linked-with-each-other),
+`tell_session` also finds a session on any of them, by its id or exact name,
+when nothing on this computer fits; `Name (Computer)` asks that computer only.
+`neighbours` with `scope: "computers"` lists who is live on each, or why one
+did not say. A message goes through your end-to-end encrypted link and says
+which computer it came from. Computers you did not tick as yours are never
+asked.
+
 **A local process can take part too.** A bot or runner on your computer that
 is not an agent session — a deploy bot, a local runner — can post a note
 through Caprock's loopback API under a name it gives, and read what sessions
@@ -336,6 +345,13 @@ and how: on your phone, on the computer, under the hour's trust or by a
 standing rule. The other session must be one Caprock started. A hand-over
 waits a day, then expires.
 
+The other session may be on another of your computers. You approve it where it
+was asked, on that computer or your phone, and nothing goes across before you
+do. The first line then names the computer you approved it on. If the other
+computer is off, the task waits for it for a day. A standing rule for a
+repository here does not cover the same repository there; *Always allow* on
+such a card makes one that does.
+
 **Hearing what became of it.** The agent that asked does not have to poll:
 Caprock tells it by itself, at its next step, beside its context, each step
 in one line that names the number — approved or declined (and where),
@@ -350,7 +366,8 @@ asked or the one it was for, with a line such as *Approved 12:27 · delivered
 12:28 · taken on 12:29 · finished 12:55*. The app itself shows a card only for
 one you approved that could not be delivered, with the reason. Codex is seen taking a hand-over on only by
 its `verify_assignment` call; OpenCode and Gemini sessions are never seen to
-finish one. All of it stays on this computer.
+finish one. All of it stays on this computer, or on the two of yours it went
+between.
 
 **Always allow.** *Always allow* on the card (⇧⌘↩, Ctrl+Alt+Shift+Enter on
 Windows and Linux) approves this one and sets a standing rule: from then on a hand-over between

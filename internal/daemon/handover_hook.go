@@ -139,6 +139,18 @@ func (d *Daemon) stillHeld(ctx context.Context, id int64) (store.Handover, bool)
 // assignmentTextOf is assignmentText for a stored hand-over, finding the
 // trust or the standing rule that approved it.
 func (d *Daemon) assignmentTextOf(ctx context.Context, h store.Handover) string {
+	trust, rule := d.approvedBy(ctx, h)
+	return d.assignmentText(ctx, h, trust, rule)
+}
+
+// approvedHow is approvalWords for a stored hand-over.
+func (d *Daemon) approvedHow(ctx context.Context, h store.Handover) string {
+	trust, rule := d.approvedBy(ctx, h)
+	return d.approvalWords(ctx, h, trust, rule)
+}
+
+// approvedBy is the trust or the standing rule that approved h, if either did.
+func (d *Daemon) approvedBy(ctx context.Context, h store.Handover) (*store.Handover, *store.HandoverRule) {
 	var trust *store.Handover
 	var rule *store.HandoverRule
 	switch {
@@ -156,7 +168,7 @@ func (d *Daemon) assignmentTextOf(ctx context.Context, h store.Handover) string 
 			}
 		}
 	}
-	return d.assignmentText(ctx, h, trust, rule)
+	return trust, rule
 }
 
 // handoverHookHead introduces an assignment given at a hook: Claude Code

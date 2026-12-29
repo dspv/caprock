@@ -681,6 +681,11 @@ func (s *Server) joinClone(ctx context.Context, id, addr string, rep *readiness.
 // farCall asks computer id through its channel and decodes a 2xx answer
 // into out. The answer is its status and, for a failure, its words.
 func (s *Server) farCall(ctx context.Context, id, method, path string, body, out any) (int, string) {
+	return FarCall(ctx, s.d.Machines, id, method, path, body, out)
+}
+
+// FarCall is farCall for a caller outside this package.
+func FarCall(ctx context.Context, machines Machines, id, method, path string, body, out any) (int, string) {
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -693,7 +698,7 @@ func (s *Server) farCall(ctx context.Context, id, method, path string, body, out
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	res, err := s.d.Machines.Do(id, req)
+	res, err := machines.Do(id, req)
 	if err != nil {
 		return machineErrStatus(err), err.Error()
 	}

@@ -228,6 +228,9 @@ type Deps struct {
 	// Machines are the other computers this machine reaches (ADR-067,
 	// machines.go); nil in a build or test without them.
 	Machines Machines
+	// Far reaches sessions here from the user's other computers (ADR-123,
+	// amended 2026-12-30). nil ⇒ its routes return 501.
+	Far FarController
 	// Join is join keys (ADR-108, join.go): making one here, and using one
 	// from another computer. Nil answers 501.
 	Join JoinControl
@@ -1066,6 +1069,10 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/computers/introduce", s.handleIntroduceComputer)
 	m.HandleFunc("POST /v1/computers/meet", s.handleMeetComputer)
 	m.HandleFunc("POST /v1/computers/part", s.handlePartComputer)
+	m.HandleFunc("GET /v1/computers/sessions", s.handleFarSessions)
+	m.HandleFunc("POST /v1/computers/tell", s.handleFarTell)
+	m.HandleFunc("POST /v1/computers/handovers", s.handleFarHandover)
+	m.HandleFunc("GET /v1/computers/handovers/{id}", s.handleFarHandoverState)
 	m.HandleFunc("GET /v1/computers/mine", s.handleComputersMine)
 	m.HandleFunc("POST /v1/computers/mine/{id}/phone", s.handleComputerForPhone)
 	m.HandleFunc("POST /v1/computers/phone", s.handlePhoneIntroduced)

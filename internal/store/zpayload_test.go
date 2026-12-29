@@ -563,6 +563,8 @@ func TestMigration0080IsTheFence(t *testing.T) {
 		`ALTER TABLE handovers DROP COLUMN finished_via`, `ALTER TABLE handovers DROP COLUMN outcome`,
 		// 0119
 		`DROP TABLE project_team`, `DROP TABLE project_team_sessions`,
+		// 0124
+		`DROP TABLE far_sessions`, `ALTER TABLE handovers DROP COLUMN far_id`, `ALTER TABLE handovers DROP COLUMN approved_how`,
 	} {
 		if _, err := st.DB().Exec(q); err != nil {
 			t.Fatal(err)

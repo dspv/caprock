@@ -1,0 +1,2 @@
+-- callers: store.AddFarHandover
+INSERT INTO handovers (ts, from_session, to_session, task, why, owner_prompt, status, decided_at, decided_by, far_id, approved_how) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

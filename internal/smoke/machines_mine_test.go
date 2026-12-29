@@ -4,6 +4,7 @@ package smoke
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -19,6 +20,7 @@ import (
 // box is one real daemon in its own home and data directory.
 type mineBox struct {
 	name, base string
+	data       string
 	env        []string
 	p          *proc
 }
@@ -90,7 +92,7 @@ func TestMyComputersReachEachOther(t *testing.T) {
 		}
 		port := freePort(t)
 		env := append(daemonEnv(bin, home, data), "CAPROCK_SECRET_STORE=file")
-		b := mineBox{name: name, base: "http://127.0.0.1:" + strconv.Itoa(port), env: env, p: startBinary(t, caprock, env, port, data, name)}
+		b := mineBox{name: name, data: data, base: "http://127.0.0.1:" + strconv.Itoa(port), env: env, p: startBinary(t, caprock, env, port, data, name)}
 		post(t, b.base+"/v1/pair/remote", `{"on":true,"relay":"`+relayURL+`"}`)
 		waitRemoteOnline(t, b.base, b.p)
 		return b
@@ -156,6 +158,7 @@ func TestMyComputersReachEachOther(t *testing.T) {
 		t.Fatalf("the PC reads the mini: %d\n%s", code, pc.p.log())
 	}
 	phoneReachesThemAll(t, laptop, pc, mini, pcID, miniID)
+	agentsReachEachOther(t, laptop, pc, stand, pcID, standID)
 	if v := stand.view(t); len(v.reaches) != 0 || v.allowed != 1 {
 		t.Fatalf("a computer nobody ticked reaches %v and lets %d in", v.reaches, v.allowed)
 	}
@@ -277,5 +280,68 @@ func phoneReachesThemAll(t *testing.T, laptop, pc, mini mineBox, pcID, miniID st
 	}
 	if n, _ := laptop.phones(t); n != 1 {
 		t.Fatal("the laptop lost its own phone")
+	}
+}
+
+// agentsReachEachOther has a session on the laptop message one on the PC and
+// be answered, through the relay, and checks what stays closed.
+func agentsReachEachOther(t *testing.T, laptop, pc, stand mineBox, pcID, standID string) {
+	t.Helper()
+	const asker, builder = "aaaa1111-asker", "bbbb2222-builder"
+	begin := func(b mineBox, id string) {
+		body, _ := json.Marshal(map[string]string{"session_id": id, "hook_event_name": "SessionStart", "source": "startup", "cwd": t.TempDir()})
+		postHook(t, b.base, b.data, string(body))
+	}
+	begin(laptop, asker)
+	begin(pc, builder)
+
+	type message struct {
+		From         string `json:"from"`
+		FromComputer string `json:"from_computer"`
+		Text         string `json:"text"`
+	}
+	tell := func(b mineBox, from, to, text string) (int, string) {
+		var out struct {
+			Error string `json:"error"`
+		}
+		code := callJSON(t, "POST", b.base+"/v1/neighbours/tell", `{"from":`+strconv.Quote(from)+`,"to":`+strconv.Quote(to)+`,"text":`+strconv.Quote(text)+`}`, &out)
+		return code, out.Error
+	}
+	inbox := func(b mineBox, id string) []message {
+		var out struct {
+			Messages []message `json:"messages"`
+		}
+		if code := callJSON(t, "POST", b.base+"/v1/neighbours/inbox", `{"session":"`+id+`"}`, &out); code != 200 {
+			t.Fatalf("%s inbox: %d\n%s", b.name, code, b.p.log())
+		}
+		return out.Messages
+	}
+	if code, why := tell(laptop, asker, builder, "the API moved to /v2"); code != 200 {
+		t.Fatalf("a message to the PC: %d %s\n%s\n%s", code, why, laptop.p.log(), pc.p.log())
+	}
+	got := inbox(pc, builder)
+	if len(got) != 1 || got[0].From != asker || got[0].FromComputer == "" || got[0].Text != "the API moved to /v2" {
+		t.Fatalf("the PC's session has %+v", got)
+	}
+	if code, why := tell(pc, builder, got[0].From, "seen"); code != 200 {
+		t.Fatalf("the answer: %d %s\n%s", code, why, pc.p.log())
+	}
+	if got := inbox(laptop, asker); len(got) != 1 || got[0].Text != "seen" {
+		t.Fatalf("the asker has %+v", got)
+	}
+
+	// Not started by Caprock there: refused at once, nothing for the user to approve.
+	if code := callJSON(t, "POST", laptop.base+"/v1/handovers", `{"from":"`+asker+`","to":"`+builder+`","task":"Run the tests."}`, nil); code != 409 {
+		t.Fatalf("a hand-over to a session Caprock did not start there: %d, want 409", code)
+	}
+	// A computer nobody ticked answers nothing, and no local client states
+	// an approval through the proxy.
+	if code := callJSON(t, "GET", laptop.base+"/v1/m/"+standID+"/v1/computers/sessions", "", nil); code != 403 {
+		t.Fatalf("%s said who is live on it: %d, want 403", stand.name, code)
+	}
+	for _, p := range []string{"handovers", "tell"} {
+		if code := callJSON(t, "POST", laptop.base+"/v1/m/"+pcID+"/v1/computers/"+p, `{}`, nil); code != 403 {
+			t.Fatalf("%s through the proxy: %d, want 403", p, code)
+		}
 	}
 }

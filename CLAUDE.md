@@ -98,6 +98,13 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    computer the user picked or back from it — never files git ignores,
    another session or anything outside that checkout
    ([ADR-137](.ai/08-decisions.md)).
+   And between the user's own computers only — those they ticked under *My
+   computers*, both ways — through that link as end-to-end ciphertext: which
+   sessions are live there, asked when an agent looks for one on them; a
+   message one session leaves another, with the sender's name, repository and
+   checkout path; and a task the user approved, with its reason, the prompt
+   that led to it, and how it went ([ADR-123](.ai/08-decisions.md),
+   [ADR-127](.ai/08-decisions.md), amended 2026-12-30).
    And to that same linked computer only, through that link as end-to-end
    ciphertext, only on the user's tick in a join key's plan or a click on
    that computer's page (off unless ticked; *Set it up like this computer*

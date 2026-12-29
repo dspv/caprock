@@ -12707,6 +12707,31 @@ token). Not done: authentication of the name — any local process can post
 under any free name, as any local process can already call the API; a
 process addressing another process.
 
+**Amended 2026-12-30: across the user's own computers.** The owner
+(translated): *"agents must reach each other between computers too:
+neighbours, tell_session and hand_over see only their own computer now."*
+When nothing on this computer fits, `tell_session` asks each of *My
+computers* (ADR-067) for a session with that id, start of an id or exact
+name, and that computer's own daemon keeps and delivers the note;
+`neighbours` with scope `computers` lists who is live on them. Decided:
+
+- **Only computers ticked as the user's own, and both ways.** Being allowed
+  on a computer is not enough: the asked one must have the asking one under
+  *My computers* too. A work server or a colleague's machine is asked
+  nothing and answers nothing. It opens no new access: an allowed computer
+  already lists the sessions here and types into them.
+- **This computer first.** A far session is looked for only when nothing
+  here fits; `all`, `repo:` and a part of a name never leave this computer,
+  so no broadcast crosses and a vague name cannot surprise.
+- **Rule 7 is kept where the session runs.** The note is typed only by the
+  Caprock that started the session, at its prompt; otherwise it waits for a
+  hook or `inbox` there.
+- **It says where it came from**, by computer, still quoted, still no
+  instruction of the user's.
+- **Awareness stays local.** The start block and the conflict warning name
+  only this checkout's sessions: hooks ask no network. Local processes stay
+  on their computer.
+
 ## ADR-124 — OpenRouter is a third provider for Claude Code, starting on Claude, other models by /model
 
 **Date:** 2026-12-04 · **Status:** accepted (the owner asked for it on
@@ -13240,10 +13265,35 @@ tell_session messages use … and a way to ask the status by its number."
   translated: "this bar is getting on my nerves"): the steps asked nothing
   of the user and covered the tabs at each hand-over.
 - **The team tier.** Hand-overs exist only between sessions on one
-  computer; the Caprock Teams server carries no tasks, prompts or replies
+  computer (since 2026-12-30 also the user's own computers); the Caprock Teams server carries no tasks, prompts or replies
   (rule 4, ADR-120) and Talks between people use no hand-overs (ADR-110).
   So the notices work the same on a computer enrolled in a team, and
   nothing about them leaves it.
+
+**Amended 2026-12-30: to a session on another of the user's computers.**
+`hand_over` finds its receiver as `tell_session` does (ADR-123, same date).
+Decided:
+
+- **Approved where it was asked, by the same means.** The card, the phone's
+  signature, the hour's trust and standing rules belong to the asking
+  computer. Nothing is sent before the approval, and the other computer asks
+  for no second one: it is the user's own, both ways, and a computer allowed
+  there can already type into its sessions as the user.
+- **A rule never crosses by accident.** The far repository is named with its
+  computer, so "anything in shop → anything in api" on this computer does not
+  cover api on the PC. *Always allow* on a far hand-over's card makes a rule
+  for that computer.
+- **Its own number there.** The receiving computer stores the hand-over as
+  its own, so `verify_assignment` answers there from its own record, saying
+  `other_computer` and which one. The asker's number is kept beside it, so a
+  repeat after a lost answer is not a second task.
+- **Progress is read, not pushed.** The asking computer reads the other's
+  record while the hand-over is open; the receiving one needs no way back.
+- **A computer that is off gets it later,** for a day, and the asker is told
+  it waits. Then it failed and says so.
+- **No local client can state an approval.** The two routes that carry a
+  sender and an approval are refused through the local proxy to another
+  computer; only the daemon asks them, after its own checks.
 
 ## ADR-128 — Omi memories come into 2nd Brain read-only, through Omi's own sign-in
 

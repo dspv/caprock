@@ -425,7 +425,7 @@ func (d *Daemon) verified(ctx context.Context, id int64, session string) {
 // when Caprock started it and it sits there. Nothing for an asker that
 // ended.
 func (d *Daemon) tellAsker(ctx context.Context, h store.Handover, text string, wake bool) {
-	if d.store == nil || h.From == "" || isProcessID(h.From) || text == "" {
+	if d.store == nil || h.From == "" || isProcessID(h.From) || isFarID(h.From) || text == "" {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
@@ -483,6 +483,8 @@ func (d *Daemon) noticeDecided(ctx context.Context, h store.Handover) string {
 		return line + ", and typed in at its prompt."
 	case h.DeliveredVia == store.HandoverViaQueued:
 		return line + "; it waits in its queue and is typed in when its turn ends."
+	case isFarID(h.To) && h.FarID == 0:
+		return line + "; its computer does not answer now, so it is given once it does (within a day)."
 	case h.DeliveredAt == 0:
 		return line + "; it was working, so it gets it at its next step."
 	}
