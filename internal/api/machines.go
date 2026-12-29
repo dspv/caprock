@@ -176,9 +176,11 @@ func (s *Server) handlePatchMachine(w http.ResponseWriter, r *http.Request) {
 		SetupDone *[]string `json:"setup_done"`
 		// Server: listed under Settings → Servers (true) or Computers.
 		Server *bool `json:"server"`
+		// BrainShare: 2nd Brain's memories go to it (ADR-118).
+		BrainShare *bool `json:"brain_share"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || (req.Name == nil && req.SetupDone == nil && req.Server == nil) {
-		s.failCode(w, http.StatusBadRequest, errors.New(`send {"name": "…"}, {"setup_done": [...]} or {"server": true}`))
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || (req.Name == nil && req.SetupDone == nil && req.Server == nil && req.BrainShare == nil) {
+		s.failCode(w, http.StatusBadRequest, errors.New(`send {"name": "…"}, {"setup_done": [...]}, {"server": true} or {"brain_share": true}`))
 		return
 	}
 	id := r.PathValue("id")
@@ -221,6 +223,20 @@ func (s *Server) handlePatchMachine(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, machineErrStatus(err), map[string]string{"error": err.Error()})
 			return
 		}
+	}
+	if req.BrainShare != nil {
+		sm, ok := s.d.Machines.(interface {
+			SetBrainShare(id string, on bool) error
+		})
+		if !ok {
+			s.failCode(w, http.StatusNotImplemented, errors.New("this daemon cannot share 2nd Brain with a computer"))
+			return
+		}
+		if err := sm.SetBrainShare(id, *req.BrainShare); err != nil {
+			writeJSON(w, machineErrStatus(err), map[string]string{"error": err.Error()})
+			return
+		}
+		s.d.Log.Info("2nd Brain sharing set for a computer", "component", "api", "machine", id, "on", *req.BrainShare)
 	}
 	st, err := s.d.Machines.Get(id)
 	if err != nil {

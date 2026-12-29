@@ -1,0 +1,6 @@
+-- callers: store.BrainVouchedFor
+SELECT EXISTS (SELECT 1 FROM brain_sync_peers p JOIN brain_sync_peers h ON h.peer = p.vouched WHERE p.machine = ? AND h.device = ?)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SCAN p
+        SEARCH h USING INDEX sqlite_autoindex_brain_sync_peers_1 (peer=?)

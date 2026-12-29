@@ -16,6 +16,10 @@
 // after the cursor the home last took (the queue is the log itself) and goes
 // on the next round; nothing is lost and nothing is taken twice.
 //
+// Being linked is not enough: a computer gets the brain only once the user
+// chose it (Home.Shares), so a stand or a colleague's computer linked for its
+// agents holds none of it.
+//
 // Computers that already hold one brain exchange with each other directly
 // too, whichever of them links which (ADR-118, amended 2026-12-29): with the
 // home switched off, the others stay level. A reader takes a round from its
@@ -70,6 +74,8 @@ const (
 type Peer struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Machine is its relay id, in Request.Family only.
+	Machine string `json:"machine,omitempty"`
 }
 
 // Request is POST /v1/brain/sync's body, from the home to a reader.
@@ -83,6 +89,10 @@ type Request struct {
 	// Family names the other brains the caller shares with, on a round's
 	// first request; null on the others and from an older Caprock.
 	Family []Peer `json:"family"`
+	// Chosen says the user turned sharing on for this computer there. A
+	// caller that does not say so is a Caprock from before the choice, taken
+	// only when the two brains already exchanged.
+	Chosen bool `json:"chosen,omitempty"`
 }
 
 // Response is the reader's answer.
@@ -151,6 +161,15 @@ func (r *Reader) Serve(ctx context.Context, caller Caller, req Request) (Respons
 			return out, nil
 		}
 	}
+	if !req.Chosen {
+		p, err := store.GetBrainSyncPeer(ctx, db, req.From.ID)
+		if err != nil {
+			return Response{}, err
+		}
+		if p.ReceivedAt == 0 {
+			return out, nil
+		}
+	}
 	out.Home = true
 	if req.From.ID == "" || req.From.ID == self {
 		return Response{}, errors.New("the request names no other brain")
@@ -160,10 +179,10 @@ func (r *Reader) Serve(ctx context.Context, caller Caller, req Request) (Respons
 		return Response{}, err
 	}
 	if isHome && req.Family != nil {
-		family := map[string]string{}
+		family := []store.BrainSyncPeer{}
 		for _, p := range req.Family {
 			if p.ID != "" && p.ID != self && p.ID != req.From.ID && len(family) < maxFamily {
-				family[p.ID] = p.Name
+				family = append(family, store.BrainSyncPeer{Peer: p.ID, Name: p.Name, Machine: p.Machine})
 			}
 		}
 		if err := r.Store.SetBrainSyncVouched(ctx, req.From.ID, family); err != nil {
@@ -248,7 +267,8 @@ type MachineState struct {
 	Peer string `json:"peer,omitempty"`
 	// State: "sharing", "off" (its switch is off), "other_home" (it takes
 	// another computer as its home; HomeName says which), "old" (its
-	// Caprock predates this), "offline", "error".
+	// Caprock predates this), "offline", "error", "not_shared" (the user did
+	// not choose it: nothing goes there).
 	State    string `json:"state"`
 	HomeName string `json:"home_name,omitempty"`
 	Error    string `json:"error,omitempty"`
@@ -265,8 +285,11 @@ type Home struct {
 	Store *store.Store
 	Link  Link
 	On    func() bool
-	Scope func() store.BrainSyncScope
-	Name  func() string
+	// Shares reports whether the user chose machine to hold this brain
+	// (ADR-118, amended 2026-12-29). Only then is it asked or sent anything.
+	Shares func(ctx context.Context, m peers.Status) bool
+	Scope  func() store.BrainSyncScope
+	Name   func() string
 	// Changed is told when a round changed the brain here.
 	Changed func()
 	Now     func() time.Time
@@ -320,6 +343,10 @@ func (h *Home) RoundAll(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+		if !h.Shares(ctx, m) {
+			h.drop(m.ID)
+			continue
+		}
 		if m.Kind == "" {
 			// Not known since this daemon started: ask. Waiting for a screen
 			// to ask left a computer nobody sat at sharing nothing for days
@@ -353,7 +380,7 @@ func (h *Home) ask(ctx context.Context, m peers.Status) peers.Status {
 func (h *Home) family(ctx context.Context, except string) ([]Peer, error) {
 	linked := map[string]bool{}
 	for _, m := range h.Link.List() {
-		linked[m.ID] = Eligible(m)
+		linked[m.ID] = Eligible(m) && h.Shares(ctx, m)
 	}
 	ps, err := store.ListBrainSyncPeers(ctx, h.Store.DB())
 	if err != nil {
@@ -362,7 +389,7 @@ func (h *Home) family(ctx context.Context, except string) ([]Peer, error) {
 	out := []Peer{}
 	for _, p := range ps {
 		if p.Peer != except && p.ReceivedAt > 0 && linked[p.Machine] {
-			out = append(out, Peer{ID: p.Peer, Name: p.Name})
+			out = append(out, Peer{ID: p.Peer, Name: p.Name, Machine: p.Machine})
 		}
 	}
 	return out, nil
@@ -372,9 +399,15 @@ func (h *Home) family(ctx context.Context, except string) ([]Peer, error) {
 func (h *Home) States() []MachineState {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	linked := map[string]bool{}
+	for _, m := range h.Link.List() {
+		linked[m.ID] = true
+	}
 	out := []MachineState{}
-	for _, s := range h.state {
-		out = append(out, *s)
+	for id, s := range h.state {
+		if linked[id] { // one forgotten since is no reader
+			out = append(out, *s)
+		}
 	}
 	slices.SortFunc(out, func(a, b MachineState) int {
 		if a.Name != b.Name {
@@ -389,6 +422,13 @@ func (h *Home) States() []MachineState {
 		return 1
 	})
 	return out
+}
+
+// drop forgets how sharing with a computer stood: nothing is shared with it.
+func (h *Home) drop(id string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.state, id)
 }
 
 func (h *Home) note(m peers.Status, f func(s *MachineState)) {
@@ -434,7 +474,7 @@ func (h *Home) Round(ctx context.Context, m peers.Status) error {
 	if err != nil {
 		return err
 	}
-	req := Request{From: from, After: after, Family: family}
+	req := Request{From: from, After: after, Family: family, Chosen: true}
 	sent, taken := 0, 0
 	for page := 0; page < 2*MaxPages+1; page++ {
 		res, err := h.call(ctx, m.ID, req)

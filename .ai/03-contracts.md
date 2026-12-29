@@ -507,7 +507,7 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   Check; the watch below does it before it says `online`.
 - **`GET /v1/machines`** answers `{machines: [{id, name, relay, added_at,
   status, error?, version?, role?, kind?, last_seen?, streams,
-  traffic, setup_done?, server?}]}`, in the order added, never a token. `?check=1` first asks each computer `GET
+  traffic, setup_done?, server?, brain_share?}]}`, in the order added, never a token. `?check=1` first asks each computer `GET
   /v1/pair/me` through its channel, at once, for 12 s at most. **`POST
   /v1/machines`** `{link}` pairs (60 s at most) and answers that computer's
   entry: `400` for a link that does not parse, carries no code, names this
@@ -516,7 +516,7 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   (another key) or anything else; `504` out of time. The name it gives the
   target is what this machine is called (its own name, below, else its host
   name without `.local`). **`PATCH
-  /v1/machines/{id}`** `{name?, setup_done?, server?}` renames it here (`400` empty,
+  /v1/machines/{id}`** `{name?, setup_done?, server?, brain_share?}` renames it here (`400` empty,
   or a body with none, `404` unknown) and answers the entry; a `name` is also
   written through the link to that computer itself (`PUT /v1/computer/name`
   there, 10 s at most, best effort: a Caprock from before answers `404` and
@@ -9326,7 +9326,7 @@ POST /v1/brain/sync            SyncRequest → SyncResponse            a compute
 
 BrainSyncStatus {on, self: {id, name}, home?: {device, name, last_heard?, stale, memories, picked},
                  homes: [{device, name}], readers: [{machine, name, peer?, state, home_name?, error?, last_ok?, sent, taken}]}
-SyncRequest  {from: {id, name}, after, batch?: BrainSyncBatch, family: [{id, name}] | null}
+SyncRequest  {from: {id, name}, after, batch?: BrainSyncBatch, family: [{id, name, machine?}] | null, chosen?}
 SyncResponse {self: {id, name}, on, home, home_name?, received, batch?: BrainSyncBatch}
 BrainSyncBatch {nodes: [BrainSyncNode], refs?: [BrainSyncNode], edges?: [{from, to, kind, weight}], deleted?: [uid], through, more?}
 BrainSyncNode {uid, origin?, kind, title, summary?, keywords?, entity_type?, project?, session_id?, source_ts?, manual?, pinned?,
@@ -9340,18 +9340,31 @@ BrainSyncNode {uid, origin?, kind, title, summary?, keywords?, entity_type?, pro
   first by `paired_at` — or `settings.brain_home` (`PUT
   /v1/brain/sync/home`, `400` for a device that is not such a computer)
   while it still is.
+- **Which computers hold it** (`brainShare.shares`, 2026-12-29). A link
+  alone shares nothing: the home neither asks nor sends a linked computer
+  anything until the user chose it. `machines.json` keeps `brain_share` per
+  computer: `on` and `off` are the user's choice (`PATCH /v1/machines/{id}
+  {brain_share: bool}`), `new` is set at linking and shares only when this
+  computer's own home named that computer in `family`; none is a link from
+  before the choice, which shares when the two had exchanged already
+  (`received_at` of its row) or the home named it. Linked again without
+  being forgotten first, a computer keeps its value; forgotten and linked
+  again, it is `new`. A round says `chosen: true`; a reader answers a caller
+  that does not (a Caprock from before) `home: false` unless the two
+  exchanged before.
 - **Who else is taken** (`Reader.sameBrain`). Besides its home, a reader
   takes a round from a computer allowed here whose brain it already holds:
   one it links itself with full control, so it is that computer's home
   (`machine` of its row), or one its home named in `family` (`vouched`). The
   home sends `family`, the other brains it shares with over links it still
-  has, on a round's first request, and `null` after; each list replaces the
+  has (`machine` their relay id), on a round's first request, and `null` after; each list replaces the
   one before, and only the home's is taken. Anyone else gets `home: false`:
   a second person's computer on a shared server.
 - **States.** `readers[].state`: `sharing`; `off` (its switch is
   off); `other_home` (`home_name` says which); `old` (`404`/`405` there:
   a Caprock from before); `offline` (the link failed); `error` (refused,
-  `error` says why).
+  `error` says why); `not_shared` (linked, not chosen: nothing goes there).
+  A forgotten computer is not listed.
 - **A round** (`brainsync.Home.Round`, every 3 minutes, the first 30 s
   after start; `POST /v1/brain/sync/now` at once): the home posts `after`
   (its cursor of the reader's changes, `brain_sync_peers.received` for

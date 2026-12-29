@@ -84,7 +84,19 @@ type Machine struct {
 	// (Status.Kind), kept so a restart does not forget it: unknown, 2nd
 	// Brain shared nothing with it until a screen asked (2026-12-29).
 	Kind string `json:"kind,omitempty"`
+	// BrainShare is whether 2nd Brain's memories go to this computer:
+	// BrainShareOn or BrainShareOff once the user chose, BrainShareNew for
+	// one linked and not chosen yet, which gets nothing (ADR-118, amended
+	// 2026-12-29). Empty is a link from before the choice.
+	BrainShare string `json:"brain_share,omitempty"`
 }
+
+// Machine.BrainShare's values.
+const (
+	BrainShareOn  = "on"
+	BrainShareOff = "off"
+	BrainShareNew = "new"
+)
 
 // The setup steps only the computer's own screen can do, which the laptop
 // keeps as marked done (Machine.SetupDone).

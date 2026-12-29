@@ -8,6 +8,8 @@ import (
 	"github.com/dspv/caprock/internal/bus"
 	"github.com/dspv/caprock/internal/config"
 	"github.com/dspv/caprock/internal/pairing"
+	"github.com/dspv/caprock/internal/peers"
+	"github.com/dspv/caprock/internal/store"
 )
 
 // This computer's home is the first computer allowed to reach it with full
@@ -47,5 +49,40 @@ func TestBrainHomeIsTheFirstAllowedComputerOrThePick(t *testing.T) {
 	res, err := b.Serve(context.Background(), brainsync.Caller{Device: "mini"}, brainsync.Request{From: brainsync.Peer{ID: "x"}})
 	if err != nil || res.On || res.Batch != nil {
 		t.Fatalf("off: %+v %v", res, err)
+	}
+}
+
+// Which linked computers hold the brain: those the user chose, those from
+// before the choice that already exchanged, and those this computer's home
+// shares with too. One just linked is none of them.
+func TestALinkSharesTheBrainOnlyWhenChosen(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	d := &Daemon{log: quietLog(), store: memStore(t), bus: bus.New(), opt: Options{DataDir: dir}}
+	if err := config.WriteDevices(dir, []pairing.Device{{ID: "mini", Name: "Mac mini", Kind: pairing.KindMachine, Role: pairing.RoleController, PairedAt: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	b := d.newBrainShare()
+	db := d.store.DB()
+	if _, err := db.Exec(`INSERT INTO brain_sync_peers (peer, name, machine, received_at) VALUES ('p-before', 'PC1', 'before', 5)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.NoteBrainSyncCaller(ctx, db, "p-mini", "Mac mini", "mini"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.store.SetBrainSyncVouched(ctx, "p-mini", []store.BrainSyncPeer{{Peer: "p-family", Name: "laptop", Machine: "family"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		id, choice string
+		want       bool
+	}{
+		{"before", "", true}, {"never", "", false}, {"family", "", true},
+		{"before", peers.BrainShareNew, false}, {"family", peers.BrainShareNew, true},
+		{"never", peers.BrainShareOn, true}, {"before", peers.BrainShareOff, false}, {"family", peers.BrainShareOff, false},
+	} {
+		if got := b.shares(ctx, peers.Status{ID: c.id, BrainShare: c.choice}); got != c.want {
+			t.Errorf("computer %q with the choice %q shares: %v, want %v", c.id, c.choice, got, c.want)
+		}
 	}
 }

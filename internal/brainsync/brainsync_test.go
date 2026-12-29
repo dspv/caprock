@@ -110,7 +110,7 @@ func newPair(t *testing.T) *pair {
 		Home:  func() (string, string) { p.mu.Lock(); defer p.mu.Unlock(); return p.rHome, "MacBook" },
 		Scope: func() store.BrainSyncScope { return store.BrainSyncScope{} }}
 	p.link = &fakeLink{reader: p.reader, id: "machine-pc1"}
-	p.home = &Home{Store: p.hs, Link: p.link, On: func() bool { return true }, Name: func() string { return "MacBook" }, Now: clock,
+	p.home = &Home{Store: p.hs, Link: p.link, On: func() bool { return true }, Shares: func(context.Context, peers.Status) bool { return true }, Name: func() string { return "MacBook" }, Now: clock,
 		Scope: func() store.BrainSyncScope { return store.BrainSyncScope{} }}
 	return p
 }

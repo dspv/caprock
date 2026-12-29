@@ -242,12 +242,13 @@ steps below are the same thing by hand, with a link.
 
 ### One 2nd Brain across your computers
 
-With Settings → Devices → Computers → *One 2nd Brain across my computers* on (the
-default, on both computers), your agents on every linked computer know what
-your laptop's 2nd Brain knows, and your laptop learns from them:
+Your agents on another computer of yours can know what your laptop's 2nd Brain
+knows, and your laptop learns from them. You choose each computer: linking one
+shares nothing with it. In Settings → Devices → Computers, under *One 2nd Brain
+across my computers*, tick it at *Share it with*:
 
 - The computer that linked the others is the brain's **home**. Every few
-  minutes it sends each computer it links a copy of its memories — title,
+  minutes it sends each computer you ticked a copy of its memories — title,
   summary, keywords, project, the names they mention and their links — and
   takes back the memories that computer's own sessions produced. Through your
   end-to-end encrypted link and nowhere else.
@@ -269,7 +270,8 @@ your laptop's 2nd Brain knows, and your laptop learns from them:
   learning from: <computers>* on the home. A computer that several others
   link picks its home in Settings → Devices → Computers. To make an always-on server
   the home, link your laptop *from* the server.
-- Turn it off on either computer and nothing moves between them. When nothing
+- Untick a computer and nothing more goes there; the copy it has stays on it.
+  Turn the switch off on either computer and nothing moves between them. When nothing
   moves with a linked computer for another reason, a line under the switch says
   which one and why.
 - A server two people reach keeps one brain: its home's. The other person's

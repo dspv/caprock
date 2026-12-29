@@ -10,6 +10,7 @@
  *   why, and the home's pick when more than one computer reaches this one.
  */
 import { useState } from 'react'
+import { machinesApi } from '@/lib/machines'
 import { api, errText, isPairedDevice, type BrainSyncStatus } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { useNow } from '@/lib/useNow'
@@ -79,6 +80,17 @@ export function BrainShareToggle() {
     }
   }
   const homes = st.data?.homes ?? []
+  const linked = [...(st.data?.readers ?? [])].sort((a, b) => a.name.localeCompare(b.name))
+  const choose = async (machine: string, v: boolean) => {
+    setError('')
+    try {
+      await machinesApi.setBrainShare(machine, v)
+      st.refresh()
+      if (v) void api.brainSyncNow().then(() => st.refresh(), () => {}) // its line says how it went
+    } catch (e) {
+      setError(errText(e))
+    }
+  }
   const problems = on ? brainShareProblems(st.data, now) : []
   const pickHome = async (device: string) => {
     setError('')
@@ -96,8 +108,19 @@ export function BrainShareToggle() {
         checked={on}
         onChange={(v) => void set(v)}
         label="One 2nd Brain across my computers"
-        hint={<>The computer that linked the others keeps the brain; each linked computer gets a copy of its memories (title, summary, keywords, project, the names they mention and their links) and sends back the memories its own sessions produce. Computers that hold this brain also exchange with each other, so they stay level while that one is off. All of it goes through your end-to-end encrypted link and nowhere else. Never moved: notes from Obsidian, and memories from folders excluded from 2nd Brain or labelled Personal. Off on either computer, nothing moves between them.</>}
+        hint={<>The computer that linked the others keeps the brain; each computer you tick below gets a copy of its memories (title, summary, keywords, project, the names they mention and their links) and sends back the memories its own sessions produce. Computers that hold this brain also exchange with each other, so they stay level while that one is off. All of it goes through your end-to-end encrypted link and nowhere else. Never moved: notes from Obsidian, and memories from folders excluded from 2nd Brain or labelled Personal. A computer you link gets nothing until you tick it; unticked later, it keeps the copy it has. Off on either computer, nothing moves between them.</>}
       />
+      {on && linked.length > 0 && (
+        <fieldset className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-fg" data-brain-share-with>
+          <legend className="float-left mr-3 text-[12.5px] text-fg-muted">Share it with</legend>
+          {linked.map((r) => (
+            <label key={r.machine} className="flex items-center gap-1.5">
+              <input type="checkbox" checked={r.state !== 'not_shared'} onChange={(e) => void choose(r.machine, e.target.checked)} />
+              {r.name}
+            </label>
+          ))}
+        </fieldset>
+      )}
       {on && homes.length > 1 && (
         <label className="flex min-w-0 flex-wrap items-center gap-2 text-[12.5px] text-fg-muted" data-brain-home-pick>
           This computer&apos;s brain lives on

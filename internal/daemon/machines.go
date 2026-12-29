@@ -79,6 +79,12 @@ func (a *machinesAdapter) SetSetupDone(id string, done []string) error {
 	return a.mgr().SetSetupDone(id, done)
 }
 
+// SetBrainShare keeps whether 2nd Brain goes to a computer (PATCH
+// /v1/machines/{id} {brain_share}).
+func (a *machinesAdapter) SetBrainShare(id string, on bool) error {
+	return a.mgr().SetBrainShare(id, on)
+}
+
 // SetServer lists a computer under Settings → Servers or Computers
 // (PATCH /v1/machines/{id} {server}).
 func (a *machinesAdapter) SetServer(id string, on bool) error {

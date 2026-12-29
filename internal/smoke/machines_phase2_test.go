@@ -160,6 +160,14 @@ func TestLaptopDrivesTheHomeMachine(t *testing.T) {
 			Taken   int    `json:"taken"`
 		} `json:"readers"`
 	}
+	// Linked is not chosen: nothing goes to home until the user ticks it.
+	if code := callJSON(t, "POST", lBase+"/v1/brain/sync/now", `{}`, &round); code != 200 || len(round.Readers) != 1 ||
+		round.Readers[0].State != "not_shared" {
+		t.Fatalf("2nd Brain before it was chosen: %d %+v\n%s", code, round, logs())
+	}
+	if code := callJSON(t, "PATCH", lBase+"/v1/machines/"+round.Readers[0].Machine, `{"brain_share":true}`, nil); code != 200 {
+		t.Fatalf("choosing home for 2nd Brain: %d", code)
+	}
 	if code := callJSON(t, "POST", lBase+"/v1/brain/sync/now", `{}`, &round); code != 200 || len(round.Readers) != 1 ||
 		round.Readers[0].State != "sharing" || round.Readers[0].Sent < 1 || round.Readers[0].Taken < 1 {
 		t.Fatalf("2nd Brain round: %d %+v\n%s", code, round, logs())

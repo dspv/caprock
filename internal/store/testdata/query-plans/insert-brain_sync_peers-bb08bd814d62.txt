@@ -1,0 +1,2 @@
+-- callers: store.(*Store).SetBrainSyncVouched.func1
+INSERT INTO brain_sync_peers (peer, name, machine, vouched) VALUES (?, ?, ?, ?) ON CONFLICT (peer) DO UPDATE SET vouched = excluded.vouched, machine = CASE WHEN machine = '' THEN excluded.machine ELSE machine END

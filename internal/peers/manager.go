@@ -111,6 +111,8 @@ type Status struct {
 	Server bool `json:"server,omitempty"`
 	// ByHand is Machine.ByHand: nothing is set up there by itself.
 	ByHand bool `json:"by_hand,omitempty"`
+	// BrainShare is Machine.BrainShare: whether 2nd Brain goes there.
+	BrainShare string `json:"brain_share,omitempty"`
 	// Traffic is what this machine's channel to it has cost the relay since
 	// this daemon started or paired it (OQ-14): the relay messages and their
 	// bytes each way, the relay's own pings included.
@@ -233,7 +235,7 @@ func (m *Manager) findLocked(id string) (Machine, bool) {
 }
 
 func (m *Manager) statusLocked(mach Machine) Status {
-	s := Status{ID: mach.ID, Name: mach.Name, Relay: mach.Relay, AddedAt: mach.AddedAt, SetupDone: mach.SetupDone, LetStart: mach.LetStart, Server: mach.Server, ByHand: mach.ByHand}
+	s := Status{ID: mach.ID, Name: mach.Name, Relay: mach.Relay, AddedAt: mach.AddedAt, SetupDone: mach.SetupDone, LetStart: mach.LetStart, Server: mach.Server, ByHand: mach.ByHand, BrainShare: mach.BrainShare}
 	p := m.peers[mach.ID]
 	if p == nil {
 		s.Status = "offline"
@@ -270,7 +272,7 @@ func (m *Manager) Pair(ctx context.Context, link string) (Status, error) {
 	if m.opt.Self != "" && info.HostID == m.opt.Self {
 		return Status{}, ErrSelf
 	}
-	mach := Machine{ID: info.HostID, Key: info.Key, Relay: info.Relay, Name: cleanName(info.Name)}
+	mach := Machine{ID: info.HostID, Key: info.Key, Relay: info.Relay, Name: cleanName(info.Name), BrainShare: BrainShareNew}
 	p, err := m.newPeer(mach)
 	if err != nil {
 		return Status{}, err
@@ -322,6 +324,7 @@ func (m *Manager) Pair(ctx context.Context, link string) (Status, error) {
 		} else {
 			mach.Server = old.Server // paired again, still where the user put it
 			mach.ByHand = old.ByHand
+			mach.BrainShare = old.BrainShare
 		}
 	}
 	list = append(list, mach)
@@ -458,6 +461,30 @@ func (m *Manager) SetByHand(id string, on bool) error {
 	for i := range list {
 		if list[i].ID == id {
 			list[i].ByHand, found = on, true
+		}
+	}
+	if !found {
+		return ErrUnknown
+	}
+	if err := WriteFile(m.opt.Dir, m.file(), list); err != nil {
+		return err
+	}
+	m.list = list
+	return nil
+}
+
+// SetBrainShare keeps the user's choice whether 2nd Brain goes to computer id.
+func (m *Manager) SetBrainShare(id string, on bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	list := append([]Machine(nil), m.list...)
+	found := false
+	for i := range list {
+		if list[i].ID == id {
+			list[i].BrainShare, found = BrainShareOff, true
+			if on {
+				list[i].BrainShare = BrainShareOn
+			}
 		}
 	}
 	if !found {

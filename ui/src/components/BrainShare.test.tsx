@@ -1,10 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-const m = vi.hoisted(() => ({ brainSync: vi.fn(), settings: vi.fn(), saveSettings: vi.fn(), setBrainHome: vi.fn() }))
+const m = vi.hoisted(() => ({ brainSync: vi.fn(), settings: vi.fn(), saveSettings: vi.fn(), setBrainHome: vi.fn(), brainSyncNow: vi.fn() }))
 vi.mock('@/lib/api', async (orig) => {
   const actual = await orig<typeof import('@/lib/api')>()
   return { ...actual, api: { ...actual.api, ...m } }
+})
+
+const mm = vi.hoisted(() => ({ setBrainShare: vi.fn() }))
+vi.mock('@/lib/machines', async (orig) => {
+  const actual = await orig<typeof import('@/lib/machines')>()
+  return { ...actual, machinesApi: { ...actual.machinesApi, ...mm } }
 })
 
 import type { BrainSyncStatus } from '@/lib/api'
@@ -49,6 +55,27 @@ describe('One 2nd Brain across computers', () => {
     expect(got[0]).toContain('Mac · Chrome')
     expect(got[3]).toBe('gone is offline. Last synced 5d ago.')
     expect(brainShareProblems({ ...base, on: false, readers: [r('box', 'old')] }, now)).toEqual([])
+  })
+
+  it('shares with a linked computer only once it is ticked', async () => {
+    const readers: BrainSyncStatus['readers'] = [
+      { machine: 'm1', name: 'PC1', state: 'sharing', sent: 1, taken: 2 },
+      { machine: 'm2', name: 'stand', state: 'not_shared', sent: 0, taken: 0 },
+    ]
+    m.settings.mockResolvedValue({ brain_share: true })
+    m.brainSync.mockResolvedValue({ ...base, readers })
+    m.brainSyncNow.mockResolvedValue(base)
+    mm.setBrainShare.mockResolvedValue({})
+    render(<BrainShareToggle />)
+    const stand = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'stand' })
+    expect(stand.checked).toBe(false)
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'PC1' }).checked).toBe(true)
+    expect(brainShareProblems({ ...base, readers }, now)).toEqual([])
+    fireEvent.click(stand)
+    await waitFor(() => expect(mm.setBrainShare).toHaveBeenCalledWith('m2', true))
+    await waitFor(() => expect(m.brainSyncNow).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('checkbox', { name: 'PC1' }))
+    await waitFor(() => expect(mm.setBrainShare).toHaveBeenCalledWith('m1', false))
   })
 
   it('draws the line on the 2nd Brain screen', async () => {

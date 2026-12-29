@@ -1,0 +1,5 @@
+-- callers: store.BrainSharedWith
+SELECT EXISTS (SELECT 1 FROM brain_sync_peers WHERE machine = ? AND received_at > 0)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SCAN brain_sync_peers

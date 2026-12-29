@@ -12,6 +12,7 @@ import (
 	"github.com/dspv/caprock/internal/bus"
 	"github.com/dspv/caprock/internal/config"
 	"github.com/dspv/caprock/internal/pairing"
+	"github.com/dspv/caprock/internal/peers"
 	"github.com/dspv/caprock/internal/store"
 )
 
@@ -35,7 +36,7 @@ func (d *Daemon) newBrainShare() *brainShare {
 	}
 	b := &brainShare{d: d}
 	b.home = &brainsync.Home{
-		Store: d.store, Link: d.machines, On: d.brainShareOn, Scope: d.brainSyncScope, Name: machineName,
+		Store: d.store, Link: d.machines, On: d.brainShareOn, Shares: b.shares, Scope: d.brainSyncScope, Name: machineName,
 		Changed: changed, Now: time.Now, Log: d.log,
 	}
 	b.reader = &brainsync.Reader{
@@ -52,7 +53,26 @@ func (b *brainShare) links(machine string) bool {
 		return false
 	}
 	m, err := b.d.machines.Get(machine)
-	return err == nil && brainsync.Eligible(m)
+	return err == nil && brainsync.Eligible(m) && b.shares(context.Background(), m)
+}
+
+// shares reports whether 2nd Brain goes to linked computer m: the user chose
+// it here, or this computer's home shares with it as well. A link from
+// before the choice keeps what it had.
+func (b *brainShare) shares(ctx context.Context, m peers.Status) bool {
+	switch m.BrainShare {
+	case peers.BrainShareOn:
+		return true
+	case peers.BrainShareOff:
+		return false
+	case "":
+		if yes, err := store.BrainSharedWith(ctx, b.d.store.DB(), m.ID); err == nil && yes {
+			return true
+		}
+	}
+	home, _ := b.homeDevice()
+	yes, err := store.BrainVouchedFor(ctx, b.d.store.DB(), m.ID, home)
+	return err == nil && yes
 }
 
 func (d *Daemon) brainShareOn() bool { return d.config().BrainShareOn() }
@@ -138,7 +158,10 @@ func (b *brainShare) Status(ctx context.Context) (brainsync.Status, error) {
 			return st, err
 		}
 	}
-	st.Readers = b.home.States()
+	st.Readers = []brainsync.MachineState{}
+	if b.d.machines != nil {
+		st.Readers = b.home.States()
+	}
 	// Before this daemon's first round, what the last ones left.
 	known := map[string]bool{}
 	for _, r := range st.Readers {
@@ -147,7 +170,15 @@ func (b *brainShare) Status(ctx context.Context) (brainsync.Status, error) {
 	if b.d.machines != nil {
 		peersList, _ := store.ListBrainSyncPeers(ctx, db)
 		for _, m := range b.d.machines.List() {
-			if known[m.ID] || m.Kind != "machine" {
+			if m.Kind != "machine" {
+				continue
+			}
+			if !b.shares(ctx, m) {
+				st.Readers = slices.DeleteFunc(st.Readers, func(r brainsync.MachineState) bool { return r.Machine == m.ID })
+				st.Readers = append(st.Readers, brainsync.MachineState{Machine: m.ID, Name: m.Name, State: "not_shared"})
+				continue
+			}
+			if known[m.ID] {
 				continue
 			}
 			for _, p := range peersList {
