@@ -1,0 +1,5 @@
+-- callers: store.(*Store).importBrainBatch.func1
+SELECT COALESCE((SELECT received FROM brain_sync_peers WHERE peer = ?), 0)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH brain_sync_peers USING INDEX sqlite_autoindex_brain_sync_peers_1 (peer=?)

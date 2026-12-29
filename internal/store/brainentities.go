@@ -166,6 +166,49 @@ func (ix *BrainEntityIndex) Keep(ctx context.Context, q Querier, e BrainNamedEnt
 	return n.ID, created, nil
 }
 
+// Mirror stores an entity as the home of this brain has it, for one of its
+// readers: found by its own name alone, never by an alias, so a memory is
+// linked here to what it is linked to there. A topic here that is a project
+// there becomes one; a project here answers for a topic of its name.
+func (ix *BrainEntityIndex) Mirror(ctx context.Context, q Querier, n BrainSyncNode, now int64) (int64, bool, error) {
+	name := NormTitle(n.Title)
+	order := []string{n.Kind}
+	switch n.Kind {
+	case BrainTopic:
+		order = append(order, BrainProject)
+	case BrainProject:
+		order = append(order, BrainTopic)
+	}
+	for _, k := range order {
+		for _, id := range ix.byName[name] {
+			r := ix.rows[id]
+			if r.kind != k || NormTitle(r.title) != name {
+				continue
+			}
+			if n.Kind == BrainProject && r.kind == BrainTopic {
+				if _, err := q.ExecContext(ctx, `UPDATE brain_nodes SET kind = 'project' WHERE id = ?`, r.id); err != nil {
+					return 0, false, err
+				}
+				r.kind = BrainProject
+			}
+			if !IsBrainEntityType(n.EntityType) {
+				return r.id, false, nil
+			}
+			return r.id, false, ix.merge(ctx, q, r, BrainNamedEntity{Name: n.Title, Type: n.EntityType, Aliases: n.Keywords, What: n.Summary}, now)
+		}
+	}
+	v := BrainNode{Kind: n.Kind, Title: n.Title, Summary: n.Summary, Source: BrainSource{Project: n.Project}, Manual: n.Manual}
+	if IsBrainEntityType(n.EntityType) {
+		v.EntityType, v.Keywords = n.EntityType, entityAliases(n.Title, nil, n.Keywords)
+	}
+	nn, created, err := InsertBrainNode(ctx, q, v, now)
+	if err != nil {
+		return 0, false, err
+	}
+	ix.put(&brainEntityRow{id: nn.ID, kind: nn.Kind, title: nn.Title, summary: nn.Summary, entityType: nn.EntityType, keywords: nn.Keywords, project: nn.Source.Project})
+	return nn.ID, created, nil
+}
+
 // entityAliases is the aliases an entity keeps: what it had, then the new
 // ones, never its own title, cleaned as keywords are.
 func entityAliases(title string, had BrainKeywords, more []string) BrainKeywords {

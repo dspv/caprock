@@ -1,0 +1,6 @@
+-- callers: store.brainTwin
+SELECT COALESCE((SELECT t.id FROM brain_nodes p JOIN brain_nodes t ON t.kind = 'topic' AND t.kind IN ('topic','person','project') AND t.norm = p.norm WHERE p.id = ? AND p.kind = 'project' LIMIT 1), 0)
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH p USING INTEGER PRIMARY KEY (rowid=?)
+        SEARCH t USING COVERING INDEX idx_brain_nodes_entity (kind=? AND norm=?)

@@ -1,0 +1,5 @@
+-- callers: store.(*Store).importBrainBatch.func1
+SELECT COALESCE((SELECT v FROM meta WHERE k = ?), '')
+    SCAN CONSTANT ROW
+    SCALAR SUBQUERY 1
+        SEARCH meta USING INDEX sqlite_autoindex_meta_1 (k=?)

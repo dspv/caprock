@@ -444,6 +444,23 @@ type BrainSyncImported struct {
 // keep the larger weight, and a memory deleted anywhere is never brought
 // back.
 func (s *Store) ImportBrainBatch(ctx context.Context, from string, b BrainSyncBatch, now int64) (BrainSyncImported, error) {
+	return s.importBrainBatch(ctx, from, b, now, false)
+}
+
+// ImportHomeBatch is ImportBrainBatch for a reader taking in its home's
+// batch: entities are kept as the home has them (BrainEntityIndex.Mirror),
+// so both draw one picture. The first time it asks that home for everything
+// again, once: what earlier versions took in was linked to whatever name
+// here an alias led to. Taking a memory in twice adds nothing.
+func (s *Store) ImportHomeBatch(ctx context.Context, home string, b BrainSyncBatch, now int64) (BrainSyncImported, error) {
+	return s.importBrainBatch(ctx, home, b, now, true)
+}
+
+// MetaBrainMirrored is the home whose names this brain has kept since its
+// first batch.
+const MetaBrainMirrored = "brain_mirrored_home"
+
+func (s *Store) importBrainBatch(ctx context.Context, from string, b BrainSyncBatch, now int64, mirror bool) (BrainSyncImported, error) {
 	var out BrainSyncImported
 	if from == "" {
 		return out, brainInvalid("a batch needs the computer it came from")
@@ -468,7 +485,24 @@ func (s *Store) ImportBrainBatch(ctx context.Context, from string, b BrainSyncBa
 				return nil
 			}
 			var id int64
-			if n.EntityType != "" && IsBrainEntityType(n.EntityType) {
+			if mirror {
+				if ix == nil {
+					if ix, err = LoadBrainEntityIndex(ctx, q); err != nil {
+						return err
+					}
+				}
+				h0, _ := BrainChangesHead(ctx, q)
+				id, _, err = ix.Mirror(ctx, q, n, now)
+				if err != nil {
+					if errors.Is(err, ErrBrainInvalid) {
+						return nil
+					}
+					return err
+				}
+				if h1, _ := BrainChangesHead(ctx, q); h1 > h0 {
+					applied[id] = 0
+				}
+			} else if n.EntityType != "" && IsBrainEntityType(n.EntityType) {
 				if ix == nil {
 					if ix, err = LoadBrainEntityIndex(ctx, q); err != nil {
 						return err
@@ -634,13 +668,32 @@ func (s *Store) ImportBrainBatch(ctx context.Context, from string, b BrainSyncBa
 		if _, err := q.ExecContext(ctx, `UPDATE brain_changes SET src = ? WHERE deleted = 1 AND seq > ?`, from, before); err != nil {
 			return err
 		}
+		var had int64
+		if err := q.QueryRowContext(ctx, `SELECT COALESCE((SELECT received FROM brain_sync_peers WHERE peer = ?), 0)`, from).Scan(&had); err != nil {
+			return err
+		}
 		if _, err := q.ExecContext(ctx, `INSERT INTO brain_sync_peers (peer, received, received_at, memories) VALUES (?, ?, ?, ?)
 			ON CONFLICT (peer) DO UPDATE SET received = excluded.received, received_at = excluded.received_at,
 			  memories = memories + excluded.memories`, from, b.Through, now, out.Added); err != nil {
 			return err
 		}
 		out.Received = b.Through
-		return nil
+		if !mirror {
+			return nil
+		}
+		var home string
+		if err := q.QueryRowContext(ctx, `SELECT COALESCE((SELECT v FROM meta WHERE k = ?), '')`, MetaBrainMirrored).Scan(&home); err != nil || home == from {
+			return err
+		}
+		if _, err := q.ExecContext(ctx, `INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v`, MetaBrainMirrored, from); err != nil {
+			return err
+		}
+		if had == 0 {
+			return nil // nothing was taken in before
+		}
+		_, err = q.ExecContext(ctx, `UPDATE brain_sync_peers SET received = 0 WHERE peer = ?`, from)
+		out.Received = 0
+		return err
 	})
 	return out, err
 }

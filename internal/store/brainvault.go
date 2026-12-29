@@ -503,7 +503,7 @@ func EnsureBrainVaultEntity(ctx context.Context, q Querier, vaultID int64, kind,
 // normalised title, 0 when there is none.
 func BrainEntityByNorm(ctx context.Context, q Querier, kind, norm string) (int64, error) {
 	var id int64
-	err := q.QueryRowContext(ctx, `SELECT id FROM brain_nodes WHERE kind = ? AND norm = ?`, kind, norm).Scan(&id)
+	err := q.QueryRowContext(ctx, `SELECT id FROM brain_nodes WHERE kind = ? AND norm = ? AND kind IN ('topic','person','project')`, kind, norm).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}

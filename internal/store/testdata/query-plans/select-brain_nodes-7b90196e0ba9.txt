@@ -1,0 +1,3 @@
+-- callers: store.BrainEntityByNorm, store.InsertBrainNode
+SELECT id FROM brain_nodes WHERE kind = ? AND norm = ? AND kind IN ('topic','person','project')
+    SEARCH brain_nodes USING COVERING INDEX idx_brain_nodes_entity (kind=? AND norm=?)
