@@ -1,0 +1,4 @@
+-- callers: store.ListBrainSyncPeers
+SELECT peer, name, machine, received, received_at, memories, device, vouched FROM brain_sync_peers ORDER BY received_at DESC, peer
+    SCAN brain_sync_peers
+    USE TEMP B-TREE FOR ORDER BY
