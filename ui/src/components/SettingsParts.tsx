@@ -6,7 +6,7 @@
  * happens when it is on — not how it works, not why it exists. The how and
  * why live in the code comments and .ai/04-ui.md; the screen is for deciding.
  */
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 import { SectionIcon, hasSectionIcon } from './SettingsIcons'
 import { useFilteredOut } from './SettingsSearch'
 import { REVEAL_EVENT, revealSection } from '@/lib/settingsOpen'
@@ -69,8 +69,11 @@ export function Section({ id, title, aside, children, explained }: { id?: string
   // hidden, not unmounted, so its text stays readable to the index.
   const filteredOut = useFilteredOut(sid)
   // A link that lands here (#/settings/phone) opens a folded section: being
-  // sent somewhere and finding a closed lid was the complaint.
-  useEffect(() => {
+  // sent somewhere and finding a closed lid was the complaint. A layout
+  // effect: revealWhenDrawn looks for the section on a timer, which on a slow
+  // computer ran between the section's drawing and a plain effect, and the
+  // event found nobody listening.
+  useLayoutEffect(() => {
     const on = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== sid) return
       setFolded(false)
