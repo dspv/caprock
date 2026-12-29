@@ -66,6 +66,8 @@ func (l *fakeLink) List() []peers.Status {
 	return []peers.Status{{ID: l.id, Name: "PC1", Kind: "machine", Status: "online"}}
 }
 
+func (l *fakeLink) Check(context.Context, string) (peers.Status, error) { return l.List()[0], nil }
+
 func (l *fakeLink) Do(id string, r *http.Request) (*http.Response, error) {
 	l.calls.Add(1)
 	if id != l.id || l.offline.Load() {

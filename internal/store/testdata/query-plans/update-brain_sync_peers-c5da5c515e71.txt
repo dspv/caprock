@@ -1,0 +1,3 @@
+-- callers: store.(*Store).SetBrainSyncVouched.func1
+UPDATE brain_sync_peers SET vouched = '' WHERE vouched = ?
+    SCAN brain_sync_peers

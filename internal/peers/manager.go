@@ -189,7 +189,7 @@ func (m *Manager) newPeer(mach Machine) (*peer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &peer{client: c}, nil
+	return &peer{client: c, kind: mach.Kind}, nil
 }
 
 // Close hangs up every channel.
@@ -678,12 +678,33 @@ func (m *Manager) Check(ctx context.Context, id string) (Status, error) {
 		}
 		_ = json.Unmarshal(b, &me)
 		p.revoked, p.role, p.kind, p.pending = false, me.Role, me.Kind, me.Pending
+		m.keepKindLocked(id, me.Kind)
 		m.mu.Unlock()
 		m.followName(ctx, id, tok, p, cleanName(me.Computer))
 		return m.Get(id)
 	}
 	m.mu.Unlock()
 	return m.Get(id)
+}
+
+// keepKindLocked saves what computer id paired this one as, when that
+// changed.
+func (m *Manager) keepKindLocked(id, kind string) {
+	list := append([]Machine(nil), m.list...)
+	changed := false
+	for i := range list {
+		if list[i].ID == id && list[i].Kind != kind {
+			list[i].Kind, changed = kind, true
+		}
+	}
+	if !changed {
+		return
+	}
+	if err := WriteFile(m.opt.Dir, m.file(), list); err != nil {
+		m.log.Info("could not keep what a computer paired this one as", "component", "peers", "id", id, "error", err.Error())
+		return
+	}
+	m.list = list
 }
 
 // unnamed is the label of a computer whose link gave no name: never handed

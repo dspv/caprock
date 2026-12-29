@@ -251,6 +251,9 @@ your laptop's 2nd Brain knows, and your laptop learns from them:
   summary, keywords, project, the names they mention and their links — and
   takes back the memories that computer's own sessions produced. Through your
   end-to-end encrypted link and nowhere else.
+- Computers that hold the same brain and are linked with each other exchange
+  directly too, whichever links which. With the home off, they stay level, and
+  it catches up when it is back.
 - On the other computer, a new session's handoff, the memories a prompt that
   names something brings, and the MCP tools (`search_memories` and the rest)
   answer from that copy, as fast as on the laptop.
@@ -266,7 +269,11 @@ your laptop's 2nd Brain knows, and your laptop learns from them:
   learning from: <computers>* on the home. A computer that several others
   link picks its home in Settings → Devices → Computers. To make an always-on server
   the home, link your laptop *from* the server.
-- Turn it off on either computer and nothing moves between them.
+- Turn it off on either computer and nothing moves between them. When nothing
+  moves with a linked computer for another reason, a line under the switch says
+  which one and why.
+- A server two people reach keeps one brain: its home's. The other person's
+  computer is refused, so your memories and theirs never meet there.
 
 ## A ready server, from Caprock
 

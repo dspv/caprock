@@ -412,7 +412,8 @@ func TestComputersSurviveARestartAndCanBeRenamedAndForgotten(t *testing.T) {
 
 	m2 := open(t, dir)
 	list := m2.List()
-	if len(list) != 1 || list[0].ID != st.ID || list[0].Status != "idle" {
+	// What it paired this one as is known before anything asks it again.
+	if len(list) != 1 || list[0].ID != st.ID || list[0].Status != "idle" || list[0].Kind != "machine" {
 		t.Fatalf("after a restart: %+v", list)
 	}
 	req, _ := http.NewRequestWithContext(ctx5(t), "GET", "http://machine/v1/echo", nil)

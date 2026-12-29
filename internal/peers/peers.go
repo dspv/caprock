@@ -80,6 +80,10 @@ type Machine struct {
 	// renamed there, or from another computer linked with it — Name follows,
 	// so every computer and phone says the one name the computer keeps.
 	FarName string `json:"far_name,omitempty"`
+	// Kind is what the computer paired this one as, from the last check
+	// (Status.Kind), kept so a restart does not forget it: unknown, 2nd
+	// Brain shared nothing with it until a screen asked (2026-12-29).
+	Kind string `json:"kind,omitempty"`
 }
 
 // The setup steps only the computer's own screen can do, which the laptop

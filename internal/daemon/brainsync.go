@@ -39,10 +39,20 @@ func (d *Daemon) newBrainShare() *brainShare {
 		Changed: changed, Now: time.Now, Log: d.log,
 	}
 	b.reader = &brainsync.Reader{
-		Store: d.store, On: d.brainShareOn, Home: b.homeDevice, Scope: d.brainSyncScope, Name: machineName,
+		Store: d.store, On: d.brainShareOn, Home: b.homeDevice, Links: b.links, Scope: d.brainSyncScope, Name: machineName,
 		Changed: changed, Now: time.Now,
 	}
 	return b
+}
+
+// links reports whether this computer reaches machine with full control, so
+// its rounds as a home go there.
+func (b *brainShare) links(machine string) bool {
+	if b.d.machines == nil {
+		return false
+	}
+	m, err := b.d.machines.Get(machine)
+	return err == nil && brainsync.Eligible(m)
 }
 
 func (d *Daemon) brainShareOn() bool { return d.config().BrainShareOn() }
@@ -148,6 +158,13 @@ func (b *brainShare) Status(ctx context.Context) (brainsync.Status, error) {
 			}
 		}
 	}
+	// A first-allowed computer that never sent a round is no home to speak of
+	// while this one is itself a home that shares: an entry left by an old
+	// pairing said "not reached yet" over a brain that was level.
+	if st.Home != nil && !st.Home.Picked && st.Home.LastHeard == 0 &&
+		slices.ContainsFunc(st.Readers, func(r brainsync.MachineState) bool { return r.LastOK > 0 }) {
+		st.Home = nil
+	}
 	return st, nil
 }
 
@@ -168,8 +185,8 @@ func (b *brainShare) SetHome(device string) error {
 
 // SyncNow runs a round with every computer this one links, bounded.
 func (b *brainShare) SyncNow(ctx context.Context) (brainsync.Status, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	round, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	b.home.RoundAll(ctx)
+	b.home.RoundAll(round) // cut short, what moved stays and the timer goes on
 	return b.Status(ctx)
 }

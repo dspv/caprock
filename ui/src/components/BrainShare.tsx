@@ -6,8 +6,8 @@
  * - `BrainShareLine`: one line under 2nd Brain's tagline — *Home: MacBook*
  *   on a reader, *Also learning from: PC1, server* on the home.
  * - `BrainShareToggle`: Settings → Devices → Computers, the switch that names what
- *   moves (rule 4), and the home's pick when more than one computer reaches
- *   this one.
+ *   moves (rule 4), a line for each linked computer nothing moves with and
+ *   why, and the home's pick when more than one computer reaches this one.
  */
 import { useState } from 'react'
 import { api, errText, isPairedDevice, type BrainSyncStatus } from '@/lib/api'
@@ -30,6 +30,25 @@ export function brainShareLine(st: BrainSyncStatus | undefined, now: number): st
   return `Also learning from: ${names.join(', ')}`
 }
 
+/** How long a computer may go without a round before its line says so. */
+const LATE_MS = 24 * 3600_000
+
+/** One line for each linked computer that is not sharing, with what to do; one merely asleep for less than a day is no problem. */
+export function brainShareProblems(st: BrainSyncStatus | undefined, now: number): string[] {
+  if (!st?.on) return []
+  const out: string[] = []
+  for (const r of st.readers) {
+    const since = r.last_ok ? ` Last synced ${fmtAgo(r.last_ok, now)}.` : ''
+    if (r.state === 'other_home') {
+      out.push(`${r.name} shares its brain with ${r.home_name || 'another computer'}, not with this one. Update Caprock on both, or on ${r.name} pick this computer under This computer's brain lives on.`)
+    } else if (r.state === 'old') out.push(`${r.name} runs an older Caprock that cannot share its brain. Update it there.`)
+    else if (r.state === 'off') out.push(`${r.name} has this switch off, so nothing moves.`)
+    else if (r.state === 'error') out.push(`${r.name} did not take the last sync: ${r.error || 'no reason given'}.${since}`)
+    else if (r.state === 'offline' && r.last_ok && now - r.last_ok > LATE_MS) out.push(`${r.name} is offline.${since}`)
+  }
+  return out
+}
+
 export function BrainShareLine() {
   const owner = !isPairedDevice()
   const st = useApi(() => api.brainSync(), [], { active: owner, intervalMs: 60_000 })
@@ -42,6 +61,7 @@ export function BrainShareLine() {
 export function BrainShareToggle() {
   const cfg = useApi(() => api.settings(), [], { live: false })
   const st = useApi(() => api.brainSync(), [], { live: false })
+  const now = useNow(30_000)
   const [picked, setPicked] = useState<boolean | null>(null)
   const [error, setError] = useState('')
   if (!cfg.data) return null
@@ -59,6 +79,7 @@ export function BrainShareToggle() {
     }
   }
   const homes = st.data?.homes ?? []
+  const problems = on ? brainShareProblems(st.data, now) : []
   const pickHome = async (device: string) => {
     setError('')
     try {
@@ -75,7 +96,7 @@ export function BrainShareToggle() {
         checked={on}
         onChange={(v) => void set(v)}
         label="One 2nd Brain across my computers"
-        hint={<>The computer that linked the others keeps the brain; each linked computer gets a copy of its memories (title, summary, keywords, project, the names they mention and their links) and sends back the memories its own sessions produce, through your end-to-end encrypted link and nowhere else. Never moved: notes from Obsidian, and memories from folders excluded from 2nd Brain or labelled Personal. Off on either computer, nothing moves between them.</>}
+        hint={<>The computer that linked the others keeps the brain; each linked computer gets a copy of its memories (title, summary, keywords, project, the names they mention and their links) and sends back the memories its own sessions produce. Computers that hold this brain also exchange with each other, so they stay level while that one is off. All of it goes through your end-to-end encrypted link and nowhere else. Never moved: notes from Obsidian, and memories from folders excluded from 2nd Brain or labelled Personal. Off on either computer, nothing moves between them.</>}
       />
       {on && homes.length > 1 && (
         <label className="flex min-w-0 flex-wrap items-center gap-2 text-[12.5px] text-fg-muted" data-brain-home-pick>
@@ -90,6 +111,7 @@ export function BrainShareToggle() {
           </select>
         </label>
       )}
+      {problems.map((p) => <p key={p} className="text-[12.5px] text-warn" data-brain-share-problem>{p}</p>)}
       {error && <span role="alert" className="text-[12.5px] text-danger">{error}</span>}
     </div>
   )
