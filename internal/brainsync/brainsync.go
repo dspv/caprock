@@ -268,7 +268,8 @@ type MachineState struct {
 	// State: "sharing", "off" (its switch is off), "other_home" (it takes
 	// another computer as its home; HomeName says which), "old" (its
 	// Caprock predates this), "offline", "error", "not_shared" (the user did
-	// not choose it: nothing goes there).
+	// not choose it: nothing goes there), "paused" (it exchanged before there
+	// was a choice, and the user has not made it yet).
 	State    string `json:"state"`
 	HomeName string `json:"home_name,omitempty"`
 	Error    string `json:"error,omitempty"`

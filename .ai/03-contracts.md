@@ -9346,8 +9346,7 @@ BrainSyncNode {uid, origin?, kind, title, summary?, keywords?, entity_type?, pro
   computer: `on` and `off` are the user's choice (`PATCH /v1/machines/{id}
   {brain_share: bool}`), `new` is set at linking and shares only when this
   computer's own home named that computer in `family`; none is a link from
-  before the choice, which shares when the two had exchanged already
-  (`received_at` of its row) or the home named it. Linked again without
+  before the choice, treated as `new`. Linked again without
   being forgotten first, a computer keeps its value; forgotten and linked
   again, it is `new`. A round says `chosen: true`; a reader answers a caller
   that does not (a Caprock from before) `home: false` unless the two
@@ -9363,7 +9362,8 @@ BrainSyncNode {uid, origin?, kind, title, summary?, keywords?, entity_type?, pro
 - **States.** `readers[].state`: `sharing`; `off` (its switch is
   off); `other_home` (`home_name` says which); `old` (`404`/`405` there:
   a Caprock from before); `offline` (the link failed); `error` (refused,
-  `error` says why); `not_shared` (linked, not chosen: nothing goes there).
+  `error` says why); `not_shared` (linked, not chosen: nothing goes there); `paused` (the same,
+  for one that exchanged before there was a choice).
   A forgotten computer is not listed.
 - **A round** (`brainsync.Home.Round`, every 3 minutes, the first 30 s
   after start; `POST /v1/brain/sync/now` at once): the home posts `after`

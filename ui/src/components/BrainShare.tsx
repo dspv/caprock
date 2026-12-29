@@ -10,6 +10,7 @@
  *   why, and the home's pick when more than one computer reaches this one.
  */
 import { useState } from 'react'
+import { settingsLink } from '@/lib/settingsOpen'
 import { machinesApi } from '@/lib/machines'
 import { api, errText, isPairedDevice, type BrainSyncStatus } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
@@ -29,6 +30,13 @@ export function brainShareLine(st: BrainSyncStatus | undefined, now: number): st
   const names = st.readers.filter((r) => r.state === 'sharing').map((r) => r.name)
   if (names.length === 0) return ''
   return `Also learning from: ${names.join(', ')}`
+}
+
+/** Computers that shared before the user could choose, waiting for the choice; '' for none. */
+export function brainSharePaused(st: BrainSyncStatus | undefined): string {
+  const names = st?.on ? st.readers.filter((r) => r.state === 'paused').map((r) => r.name) : []
+  if (!names.length) return ''
+  return `Sharing 2nd Brain with ${names.join(', ')} is paused: linked computers used to get it without asking. Tick the ones that are yours.`
 }
 
 /** How long a computer may go without a round before its line says so. */
@@ -55,6 +63,8 @@ export function BrainShareLine() {
   const st = useApi(() => api.brainSync(), [], { active: owner, intervalMs: 60_000 })
   const now = useNow(30_000)
   const line = owner ? brainShareLine(st.data, now) : ''
+  const paused = owner ? brainSharePaused(st.data) : ''
+  if (paused) return <p className="text-[12.5px] text-warn" data-brain-share-paused>{paused} <a className="underline" {...settingsLink('settings-computers')}>Choose</a></p>
   if (!line) return null
   return <p className="text-[12.5px] text-fg-muted" data-brain-share-line>{line}</p>
 }
@@ -91,6 +101,7 @@ export function BrainShareToggle() {
       setError(errText(e))
     }
   }
+  const paused = on ? brainSharePaused(st.data) : ''
   const problems = on ? brainShareProblems(st.data, now) : []
   const pickHome = async (device: string) => {
     setError('')
@@ -115,7 +126,7 @@ export function BrainShareToggle() {
           <legend className="float-left mr-3 text-[12.5px] text-fg-muted">Share it with</legend>
           {linked.map((r) => (
             <label key={r.machine} className="flex items-center gap-1.5">
-              <input type="checkbox" checked={r.state !== 'not_shared'} onChange={(e) => void choose(r.machine, e.target.checked)} />
+              <input type="checkbox" checked={r.state !== 'not_shared' && r.state !== 'paused'} onChange={(e) => void choose(r.machine, e.target.checked)} />
               {r.name}
             </label>
           ))}
@@ -134,6 +145,7 @@ export function BrainShareToggle() {
           </select>
         </label>
       )}
+      {paused && <p className="text-[12.5px] text-warn" data-brain-share-paused>{paused}</p>}
       {problems.map((p) => <p key={p} className="text-[12.5px] text-warn" data-brain-share-problem>{p}</p>)}
       {error && <span role="alert" className="text-[12.5px] text-danger">{error}</span>}
     </div>

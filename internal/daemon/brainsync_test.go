@@ -52,9 +52,9 @@ func TestBrainHomeIsTheFirstAllowedComputerOrThePick(t *testing.T) {
 	}
 }
 
-// Which linked computers hold the brain: those the user chose, those from
-// before the choice that already exchanged, and those this computer's home
-// shares with too. One just linked is none of them.
+// Which linked computers hold the brain: those the user chose, and those this
+// computer's home shares with too. Neither one just linked nor one that
+// exchanged before there was a choice is among them.
 func TestALinkSharesTheBrainOnlyWhenChosen(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -77,7 +77,7 @@ func TestALinkSharesTheBrainOnlyWhenChosen(t *testing.T) {
 		id, choice string
 		want       bool
 	}{
-		{"before", "", true}, {"never", "", false}, {"family", "", true},
+		{"before", "", false}, {"never", "", false}, {"family", "", true},
 		{"before", peers.BrainShareNew, false}, {"family", peers.BrainShareNew, true},
 		{"never", peers.BrainShareOn, true}, {"before", peers.BrainShareOff, false}, {"family", peers.BrainShareOff, false},
 	} {

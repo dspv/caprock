@@ -78,6 +78,16 @@ describe('One 2nd Brain across computers', () => {
     await waitFor(() => expect(mm.setBrainShare).toHaveBeenCalledWith('m1', false))
   })
 
+  it('says that sharing from before the choice waits for it', async () => {
+    m.brainSync.mockResolvedValue({ ...base, readers: [{ machine: 'm1', name: 'PC1', state: 'paused', sent: 0, taken: 0 }] })
+    render(<BrainShareLine />)
+    await waitFor(() => expect(document.querySelector('[data-brain-share-paused]')?.textContent).toMatch(/with PC1 is paused.*Tick the ones that are yours/))
+    cleanup()
+    m.settings.mockResolvedValue({ brain_share: true })
+    render(<BrainShareToggle />)
+    expect((await screen.findByRole<HTMLInputElement>('checkbox', { name: 'PC1' })).checked).toBe(false)
+  })
+
   it('draws the line on the 2nd Brain screen', async () => {
     m.brainSync.mockResolvedValue({ ...base, home: { device: 'd', name: 'MacBook', last_heard: Date.now(), stale: false, memories: 1, picked: false } })
     render(<BrainShareLine />)

@@ -87,7 +87,8 @@ type Machine struct {
 	// BrainShare is whether 2nd Brain's memories go to this computer:
 	// BrainShareOn or BrainShareOff once the user chose, BrainShareNew for
 	// one linked and not chosen yet, which gets nothing (ADR-118, amended
-	// 2026-12-29). Empty is a link from before the choice.
+	// 2026-12-29). Empty is a link from before the
+	// choice, which gets nothing either until it is made.
 	BrainShare string `json:"brain_share,omitempty"`
 }
 

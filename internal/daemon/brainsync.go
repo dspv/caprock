@@ -58,17 +58,14 @@ func (b *brainShare) links(machine string) bool {
 
 // shares reports whether 2nd Brain goes to linked computer m: the user chose
 // it here, or this computer's home shares with it as well. A link from
-// before the choice keeps what it had.
+// before the choice waits for it too: that the two exchanged was never the
+// user's word for it.
 func (b *brainShare) shares(ctx context.Context, m peers.Status) bool {
 	switch m.BrainShare {
 	case peers.BrainShareOn:
 		return true
 	case peers.BrainShareOff:
 		return false
-	case "":
-		if yes, err := store.BrainSharedWith(ctx, b.d.store.DB(), m.ID); err == nil && yes {
-			return true
-		}
 	}
 	home, _ := b.homeDevice()
 	yes, err := store.BrainVouchedFor(ctx, b.d.store.DB(), m.ID, home)
@@ -175,7 +172,11 @@ func (b *brainShare) Status(ctx context.Context) (brainsync.Status, error) {
 			}
 			if !b.shares(ctx, m) {
 				st.Readers = slices.DeleteFunc(st.Readers, func(r brainsync.MachineState) bool { return r.Machine == m.ID })
-				st.Readers = append(st.Readers, brainsync.MachineState{Machine: m.ID, Name: m.Name, State: "not_shared"})
+				state := "not_shared"
+				if shared, err := store.BrainSharedWith(ctx, db, m.ID); m.BrainShare == "" && err == nil && shared {
+					state = "paused"
+				}
+				st.Readers = append(st.Readers, brainsync.MachineState{Machine: m.ID, Name: m.Name, State: state})
 				continue
 			}
 			if known[m.ID] {

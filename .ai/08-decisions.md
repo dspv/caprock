@@ -11873,9 +11873,11 @@ was on for every link, so a work stand linked for its agents received the
 owner's whole memory, and agents there answered from it. Now each linked
 computer has its own tick, off at linking. The tick on the home is enough:
 the home already has full control there, and a second tick on a headless
-server would be a step nobody could see was missing. Links that already
-exchanged keep doing so and show as ticked, so an update stops nobody's
-sharing. Unticking stops the exchange and deletes nothing: a deletion travels
+server would be a step nobody could see was missing. Links from before the choice wait for it too: that two computers
+exchanged was never the user's word for it, and the stand would have kept
+receiving. Both screens say sharing is paused and ask. Nothing is lost
+meanwhile: each side's cursor stays, and the first round after the tick
+carries what was missed. Unticking stops the exchange and deletes nothing: a deletion travels
 between brains that share, and one made on the far copy must never come back.
 
 **Amended 2026-12-29 — computers with one brain exchange directly, and a
