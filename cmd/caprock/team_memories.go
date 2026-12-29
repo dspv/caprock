@@ -27,7 +27,7 @@ func teamDaemon() (config.Runtime, error) {
 	}
 	rt, err := config.ReadRuntime(dir)
 	if err != nil || !daemonAlive(rt) {
-		return config.Runtime{}, errors.New("Caprock is not running; start it with: caprock up")
+		return config.Runtime{}, errors.New("the daemon is not running; start it with: caprock up")
 	}
 	return rt, nil
 }
