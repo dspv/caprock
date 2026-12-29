@@ -2804,6 +2804,7 @@ GET  /v1/sessions/{id}/ci/jobs/{job}/log → CILog — the lines around a failed
 GET  /v1/sessions/{id}/ci/release      → SessionRepoCI — the repository's newest release build, with an estimate
 GET  /v1/sessions/{id}/ci/main         → SessionRepoCI — the newest run of each workflow on the default branch
 POST /v1/sessions/{id}/ci/main/rerun {sha} → {ok, mode, runs, jobs} — re-run the default branch's failed jobs on that commit on GitHub (the machine, a computer)
+POST /v1/sessions/{id}/ci/release/rerun {tag} → {ok, mode, runs, jobs} — re-run the failed jobs of that tag's release build on GitHub (the machine, a computer)
 GET  /v1/sessions/{id}/ci/stats        → SessionCIStats — the Pipeline: the repository's PRs and its figures over 14 days
 GET  /v1/sessions/{id}/branches        → SessionBranches — the repository's branches with PRs and Caprock spend (§ Session branches)
 GET  /v1/repos/activity                → ReposActivity — Now's Repos section: each listed repository with a live session, from git and kept GitHub answers
@@ -6217,6 +6218,14 @@ computer's (`computerRoutes`), never a phone's: the Release section that
 offers it reads `…/ci/main`, a computer's too. The *Fix* beside it adds no
 route: it starts an agent with `POST /v1/agents` (`worktree`,
 `worktree_base` = the default branch, `worktree_pull`), as New agent does.
+
+**`POST /v1/sessions/{id}/ci/release/rerun`** `{tag}` → `{ok, mode, runs,
+jobs}` (2026-12-30): the Release section's *Re-run* beside a stopped build.
+`github.RerunRelease` asks `rerun-failed-jobs` for each finished run the
+newest tag started that did not pass; the tag, the release and its files are
+not touched. A missing `tag` is 400 `kind: "invalid"`; another tag than the
+newest build's, or no failed run, is 409 `kind: "state"` in words. The rest is
+as `…/ci/main/rerun` above, never a phone's.
 
 **`GET /v1/sessions/{id}/ci`** (`?pr=N` optional) → `SessionCI` `{connected,
 pr?, ci?, error?, fetched_at, refreshing?}`: the session deck's CI cell. `pr` `{number, url, title?,

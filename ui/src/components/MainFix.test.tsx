@@ -316,3 +316,45 @@ describe('lib/mainfix', () => {
     expect(mainFixPlan(front(), false).mode).toBe('spawn')
   })
 })
+
+describe('the action beside a stopped release build', () => {
+  const build = (jobs: Job[], attempt = 1) => {
+    seed('pass', [])
+    writeDeck(workRepoKey(ROOT), { root: ROOT, name: 'app', remote: 'acme/app', via_session: 's1', live: 1, tags: { last: { name: 'v0.191.0', at: now - 60_000 }, gaps: 0 } })
+    writeDeck(`release:${ROOT}`, { connected: true, repo: 'acme/app', release: { repo: 'acme/app', tag: 'v0.191.0', state: 'fail', at: now,
+      run: { id: 7, name: 'release', status: 'completed', conclusion: 'failure', attempt, head_branch: 'v0.191.0', head_sha: HEAD, jobs } } })
+  }
+  const confirm = () => document.querySelector<HTMLButtonElement>('[data-release-main-confirm-yes]')!
+
+  it('Re-run when GitHub gave a job no machine: says so, asks for that tag once', async () => {
+    build(NORUNNER)
+    vi.mocked(fetch).mockImplementation(((url: string, init?: RequestInit) => {
+      asked.push({ url, body: typeof init?.body === 'string' ? init.body : undefined })
+      if (url.includes('/ci/release/rerun')) return Promise.resolve(new Response(JSON.stringify({ ok: true, mode: 'failed', runs: 1, jobs: 1 }), { status: 200, headers: { 'content-type': 'application/json' } }))
+      return new Promise<Response>(() => {})
+    }) as typeof fetch)
+    draw({}, front())
+    expect(words()).toHaveTextContent('no machine from GitHub')
+    expect(words()).not.toHaveTextContent('Release stopped')
+    expect(action()).toHaveTextContent('Re-run')
+    fireEvent.click(action()!)
+    await act(async () => { fireEvent.click(confirm()) })
+    await waitFor(() => expect(document.querySelector('[data-release-main-progress="rerun"]')).toHaveTextContent('re-running…'))
+    expect(asked.filter((a) => a.url.includes('/rerun'))).toEqual([expect.objectContaining({ url: expect.stringContaining('/ci/release/rerun'), body: JSON.stringify({ tag: 'v0.191.0' }) })])
+  })
+
+  it('Fix when a job failed: asks the session in front about that build', () => {
+    build(FAILED)
+    draw({}, front())
+    expect(words()).toHaveTextContent('build failed')
+    expect(action()).toHaveTextContent('Fix')
+    fireEvent.click(action()!)
+    expect(document.querySelector('[data-release-main-confirm-text]')).toHaveTextContent('Ask caprock to fix v0.191.0’s build?')
+  })
+
+  it('its message names the tag and leaves the tag and the release alone', () => {
+    const text = mainFixMessage({ branch: 'master', head: HEAD, repo: 'acme/app', runs: mainCI('fail', FAILED).runs as never, here: true, tag: 'v0.191.0' })
+    expect(text).toContain('Failed on tag v0.191.0')
+    expect(text).toContain('Do not move or delete the tag v0.191.0')
+  })
+})

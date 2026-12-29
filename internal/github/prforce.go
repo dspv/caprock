@@ -173,6 +173,49 @@ func (s *Service) RerunMain(ctx context.Context, repo Repo, branch, sha string) 
 	return out, nil
 }
 
+// RerunRelease runs a release build's failed jobs again: those of every
+// finished run tag started that did not pass, jobs GitHub gave no machine
+// among them. Only the newest release's: an older tag is refused in words.
+// The tag, the published release and its files are not touched.
+func (s *Service) RerunRelease(ctx context.Context, repo Repo, defaultBranch, tag string) (Rerun, *Error) {
+	s.init()
+	doing := "Re-running the release build"
+	if tag == "" || !namePart.MatchString(repo.Owner) || !namePart.MatchString(repo.Name) {
+		return Rerun{}, errorf(KindInvalid, doing, "No repository or tag to re-run the release build of.")
+	}
+	if _, _, e := s.token(ctx, doing); e != nil {
+		return Rerun{}, e
+	}
+	rel, e := s.ReleaseByRepo(ctx, repo, defaultBranch)
+	if e != nil {
+		return Rerun{}, e
+	}
+	if rel.Tag != tag {
+		return Rerun{}, errorf(KindState, doing, "The newest release build is not of %s: nothing was re-run.", tag)
+	}
+	out := Rerun{Mode: "failed"}
+	for _, r := range rel.runs {
+		if !failedRun(r) {
+			continue
+		}
+		ce := s.rerunFailedJobs(ctx, repo, r.ID)
+		s.forgetRepoCI(repo, r.ID)
+		if ce != nil {
+			return out, ce
+		}
+		out.Runs++
+		for _, j := range r.Jobs {
+			if failedJob(j) {
+				out.Jobs++
+			}
+		}
+	}
+	if out.Runs == 0 {
+		return Rerun{}, errorf(KindState, doing, "No finished run of %s failed: nothing to re-run.", tag)
+	}
+	return out, nil
+}
+
 // UpdateBranch brings a pull request's branch up to date with its base, the
 // way GitHub's own "Update branch" button does (PUT …/pulls/{n}/update-branch,
 // a merge commit of the base into the head). expectedHead guards against a

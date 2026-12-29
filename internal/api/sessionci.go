@@ -336,6 +336,43 @@ func (s *Server) handleSessionCIMainRerun(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "mode": res.Mode, "runs": res.Runs, "jobs": res.Jobs})
 }
 
+// handleSessionCIReleaseRerun is POST /v1/sessions/{id}/ci/release/rerun
+// {tag}: the Release section's Re-run beside a build that stopped because
+// GitHub gave a job no machine (owner, 2026-12-30) — the failed jobs of that
+// tag's runs (github.RerunRelease), on a confirmed click.
+func (s *Server) handleSessionCIReleaseRerun(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	var body struct {
+		Tag string `json:"tag"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<12)).Decode(&body); err != nil || body.Tag == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Re-running the release build: say which tag (tag).", "kind": github.KindInvalid})
+		return
+	}
+	var out SessionRepoCI
+	repo, local, ok, err := s.sessionRepo(ctx, r.PathValue("id"), &out)
+	if err != nil {
+		s.notFoundOrFail(w, err)
+		return
+	}
+	if !ok {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "Re-running the release build: this session's folder is not a GitHub repository.", "kind": github.KindState, "reason": out.Reason})
+		return
+	}
+	branch, e := s.defaultBranch(ctx, repo, local)
+	if e != nil {
+		githubFail(w, e)
+		return
+	}
+	res, e := s.d.GitHub.RerunRelease(ctx, repo, branch, body.Tag)
+	if e != nil {
+		githubFail(w, e)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "mode": res.Mode, "runs": res.Runs, "jobs": res.Jobs})
+}
+
 // ciRunsOf is the runs the CI cell shows for this session in one view (pr,
 // release or main), and the repository they are of; nil runs and a message
 // when the view has none.

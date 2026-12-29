@@ -737,8 +737,10 @@ var computerRoutes = map[string]bool{
 	// The Release section's Re-run beside *master failed* (2026-11-30):
 	// that commit's failed jobs on GitHub, as a pull request's Re-run.
 	"POST /v1/sessions/{id}/ci/main/rerun": true,
-	"GET /v1/sessions/{id}/ci/stats":       true,
-	"GET /v1/sessions/{id}/ci/costliest":   true,
+	// …and beside a release build that stopped.
+	"POST /v1/sessions/{id}/ci/release/rerun": true,
+	"GET /v1/sessions/{id}/ci/stats":          true,
+	"GET /v1/sessions/{id}/ci/costliest":      true,
 
 	// Codex as Claude's helper in a session's project (#1351): `claude mcp
 	// add|remove -s local codex` run here in that session's folder, on the

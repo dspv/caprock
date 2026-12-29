@@ -12,7 +12,8 @@
  * current turn*), a toast saying the same with Show (components/SentToast),
  * or the button's place says *fixing…* (a new agent) /
  * *re-running…*, until the line says the checks moved on. Disabled with the
- * reason on hover where it may not act; a refusal is said on the line.
+ * reason on hover where it may not act; a refusal is said on the line. The
+ * same button stands beside a release build that stopped (owner, 2026-12-30).
  */
 import { keys } from '@/lib/appkeys'
 import type { useMainFix } from '@/lib/mainfix'
@@ -31,7 +32,7 @@ export function MainFixAction({ f, now, place = 'inline' }: { f: Fix; now: numbe
         // Where it went, plain to read: accent while it waits for the
         // session's turn, green once typed in (owner, 2026-12-02).
         <span role="status" data-release-main-progress={g.kind} data-release-main-sent={g.pending !== undefined ? 'queued' : 'sent'}
-          title={`${g.text}. Said until ${f.branch} has new checks or that session ends.`}
+          title={`${g.text}. Said until ${f.name} has new checks or that session ends.`}
           className={`block min-w-0 text-[11.5px] font-medium ${g.pending !== undefined ? 'text-accent' : 'text-ok'} [overflow-wrap:anywhere]`}>{g.text}</span>
       )
     }
@@ -53,7 +54,7 @@ export function MainFixAction({ f, now, place = 'inline' }: { f: Fix; now: numbe
     if (g.text) return null
     const text = g.kind === 'fix' ? 'fixing…' : 're-running…'
     const title = g.kind === 'fix'
-      ? `An agent Caprock started is fixing ${f.branch}’s checks on a new branch; it opens a pull request. Said until ${f.branch} has new checks or its session ends.`
+      ? `An agent Caprock started is fixing ${f.what} on a new branch; it opens a pull request. Said until ${f.name} has new checks or its session ends.`
       : `Asked GitHub to re-run ${g.jobs ? `${g.jobs} ${g.jobs === 1 ? 'job' : 'jobs'}` : 'the jobs'}; said until the checks run.`
     return <span data-release-main-progress={g.kind} title={title} className="ml-auto shrink-0 whitespace-nowrap text-[11px] text-accent">{text}</span>
   }
@@ -61,8 +62,8 @@ export function MainFixAction({ f, now, place = 'inline' }: { f: Fix; now: numbe
   const no = f.why(kind)
   const tone = kind === 'fix' ? 'border-accent/50 text-accent hover:bg-accent/10' : 'border-norunner/60 text-norunner hover:bg-norunner/10'
   const label = kind === 'fix'
-    ? f.plan.mode === 'queue' ? `Fix ${f.branch}’s failed checks: ask this session` : `Fix ${f.branch}’s failed checks with a new agent`
-    : `Re-run ${f.branch}’s jobs GitHub gave no machine`
+    ? f.plan.mode === 'queue' ? `Fix ${f.what}: ask this session` : `Fix ${f.what} with a new agent`
+    : `Re-run ${f.name}’s jobs GitHub gave no machine`
   return (
     <button type="button" data-release-main-action={kind} disabled={!!no || f.busy} onClick={() => f.setConfirm(kind)}
       onKeyDown={(e) => { if (e.key === 'Escape') f.setConfirm(undefined) }}
