@@ -51,6 +51,13 @@ describe('proposing a memory to the team', () => {
     }))
   })
 
+  it('proposed again, it stands to replace the one of its name', async () => {
+    m.draft.mockResolvedValue({ ...draft, title: 'Errors are 400' })
+    render(<ProposeToTeam memory={4} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Propose to Platform…' }))
+    expect((await screen.findByLabelText('The team memory it replaces') as HTMLSelectElement).value).toBe('old')
+  })
+
   it('says why a memory cannot go, and offers no form', async () => {
     m.draft.mockRejectedValue(new Error('It comes from a folder labelled Personal, and nothing from there goes to a team.'))
     render(<ProposeToTeam memory={4} />)

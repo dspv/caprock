@@ -384,7 +384,7 @@ func teamJoinCmd() *cobra.Command {
 				fmt.Fprintln(out, "Joining also sends a random person code made here (no name or email in it); your other computers join with it.")
 			}
 			if st.Receive {
-				fmt.Fprintln(out, "\nThis team's rules will be given to agents here at session start, in the repositories\neach names (list them: caprock team rules; turn off: caprock team set receive off).")
+				fmt.Fprintln(out, "\nThis team's rules will be given to agents here at session start, in the repositories\neach names (list them: caprock team rules), and they find its approved memories when\nthey search 2nd Brain (caprock team memories). Turn both off: caprock team set receive off.")
 			}
 			if !yes {
 				fmt.Fprint(out, "\nJoin and start reporting? [y/N] ")
@@ -422,7 +422,7 @@ func teamJoinCmd() *cobra.Command {
 	f.StringVar(&sameAs, "same-as", "", "the person code another of your computers shows in `caprock team status`, so the server counts both as you")
 	f.StringVar(&caFile, "ca-file", "", "a PEM file with your company's CA, for a server on an internal certificate")
 	f.BoolVar(&noReport, "no-report", false, "join without sending usage reports")
-	f.BoolVar(&noReceive, "no-receive", false, "join without taking team rules")
+	f.BoolVar(&noReceive, "no-receive", false, "join without taking team rules and memories")
 	f.BoolVar(&hideEmail, "hide-email", false, "leave the Git email out")
 	f.BoolVar(&hideBranch, "hide-branch", false, "send branch names hashed")
 	f.BoolVar(&hideDir, "hide-dir", false, "send folder names hashed")

@@ -33,7 +33,7 @@ function Joined({ memory }: { memory: number }) {
   }
   const open = () => run(async () => {
     const d = await api.teamDraft(memory)
-    setForm({ ...d, everywhere: !d.repo, supersedes: '' })
+    setForm({ ...d, everywhere: !d.repo, supersedes: d.current.find((m) => m.title === d.title)?.id ?? '' })
   })
   const send = () => run(async () => {
     if (!form) return

@@ -593,6 +593,9 @@ func (t *tools) searchMemories(ctx context.Context, args json.RawMessage) (any, 
 	if len(out) == 0 && len(shared.Memories) == 0 {
 		res["hint"] = "No memory matched. Retry once with another spelling or in the user's language, then try search_prose."
 	} else if h := weakTermHint(g.TermHits); h != "" {
+		if len(shared.Memories) > 0 {
+			h = "In memories: " + h + " team_memories matched on their own."
+		}
 		res["hint"] = h
 	}
 	return res, nil
