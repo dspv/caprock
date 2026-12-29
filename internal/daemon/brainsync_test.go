@@ -73,6 +73,12 @@ func TestALinkSharesTheBrainOnlyWhenChosen(t *testing.T) {
 	if err := d.store.SetBrainSyncVouched(ctx, "p-mini", []store.BrainSyncPeer{{Peer: "p-family", Name: "laptop", Machine: "family"}}); err != nil {
 		t.Fatal(err)
 	}
+	// Unticking keeps the copy there, and Disconnect says so (has_copy).
+	for id, want := range map[string]bool{"before": true, "never": false, "family": false} {
+		if got, err := store.BrainSharedWith(ctx, db, id); err != nil || got != want {
+			t.Errorf("computer %q has a copy: %v (%v), want %v", id, got, err, want)
+		}
+	}
 	for _, c := range []struct {
 		id, choice string
 		want       bool
