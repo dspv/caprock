@@ -90,7 +90,19 @@ func cleanMemories(in []teamapi.Memory) []teamapi.Memory {
 		if len(m.Repos) > teamapi.MaxMemoryRepoCount {
 			m.Repos = m.Repos[:teamapi.MaxMemoryRepoCount]
 		}
+		m.Conflicts = cleanConflicts(m.Conflicts)
 		out = append(out, m)
+	}
+	return out
+}
+
+func cleanConflicts(in []teamapi.Conflict) []teamapi.Conflict {
+	var out []teamapi.Conflict
+	for _, c := range in {
+		c.Reason = clip(strings.Join(strings.Fields(c.Reason), " "), teamapi.MaxConflictReason)
+		if c.Memory != "" && c.Reason != "" && len(out) < teamapi.MaxConflicts {
+			out = append(out, c)
+		}
 	}
 	return out
 }
@@ -299,28 +311,18 @@ func (c *Controller) draft(ctx context.Context, st State, id int64) (Draft, erro
 		if err != nil {
 			return Draft{}, err
 		}
-		labels, err := folderLabels(ctx, q)
-		if err != nil {
-			return Draft{}, err
-		}
 		dir := cwd.String
 		if dir == "" {
 			dir = root.String
 		}
-		if root.String != "" { // as a report names it (Build)
-			g := c.Git
-			if g == nil {
-				g = RealGit()
-			}
-			if d.Repo = g.Remote(ctx, root.String); d.Repo == "" {
-				d.Repo = remote.String
-			}
+		if d.Repo, err = c.mayShare(ctx, st, dir, root.String); err != nil {
+			return Draft{}, err
 		}
-		switch {
-		case labelOf(labels, dir) == "personal":
-			return Draft{}, ErrPropose{"It comes from a folder labelled Personal, and nothing from there goes to a team."}
-		case st.excluded(d.Repo, dir):
-			return Draft{}, ErrPropose{"It comes from a repository or folder you excluded from the team."}
+		if d.Repo == "" && root.String != "" {
+			d.Repo = remote.String
+			if st.excluded(d.Repo, dir) {
+				return Draft{}, errExcluded
+			}
 		}
 	}
 	d.Current = []teamapi.Memory{}
@@ -332,6 +334,31 @@ func (c *Controller) draft(ctx context.Context, st State, id int64) (Draft, erro
 		}
 	}
 	return d, nil
+}
+
+var errExcluded = ErrPropose{"It comes from a repository or folder you excluded from the team."}
+
+// mayShare is the web address of the repository at root, as a report names
+// it, or why nothing from dir goes to a team.
+func (c *Controller) mayShare(ctx context.Context, st State, dir, root string) (repo string, err error) {
+	labels, err := folderLabels(ctx, c.Store.DB())
+	if err != nil {
+		return "", err
+	}
+	if root != "" {
+		g := c.Git
+		if g == nil {
+			g = RealGit()
+		}
+		repo = g.Remote(ctx, root)
+	}
+	switch {
+	case labelOf(labels, dir) == "personal":
+		return "", ErrPropose{"It comes from a folder labelled Personal, and nothing from there goes to a team."}
+	case st.excluded(repo, dir):
+		return "", errExcluded
+	}
+	return repo, nil
 }
 
 // Draft is what a proposal of memory id would send, to show and edit first.
@@ -363,6 +390,8 @@ type Proposing struct {
 	Everywhere bool   `json:"everywhere"`           // about every repository, not its own
 	Supersedes string `json:"supersedes,omitempty"` // a team memory's id
 	Base       int    `json:"base,omitempty"`       // the revision of it the form showed
+	// Conflicts are the ones the form showed (Conflicts), sent as shown.
+	Conflicts []teamapi.Conflict `json:"conflicts,omitempty"`
 }
 
 // Propose sends one memory to the team's server, exactly as in. The
@@ -383,6 +412,11 @@ func (c *Controller) Propose(ctx context.Context, in Proposing) (Proposed, error
 	if p.Supersedes != "" {
 		p.Base = in.Base
 	}
+	for _, x := range cleanConflicts(in.Conflicts) {
+		if x.Memory != p.Supersedes { // replaced: no conflict is left
+			p.Conflicts = append(p.Conflicts, x)
+		}
+	}
 	switch {
 	case !slices.Contains(teamapi.MemoryKinds, p.Kind):
 		return Proposed{}, ErrPropose{"It is a decision, a convention or a finding."}
@@ -395,8 +429,12 @@ func (c *Controller) Propose(ctx context.Context, in Proposing) (Proposed, error
 	}
 	// What was typed into the form is checked too, and refused rather than
 	// changed: what goes is what the user saw.
-	if _, found := redact.Text(p.Title + "\n" + p.Text); found.Total() > 0 {
-		return Proposed{}, ErrPropose{"It holds what looks like a password, key or card number (" + found.String() + "). Take it out first."}
+	words := p.Title + "\n" + p.Text
+	for _, x := range p.Conflicts {
+		words += "\n" + x.Reason
+	}
+	if err := noSecrets(words); err != nil {
+		return Proposed{}, err
 	}
 	proposalsMu.Lock()
 	ps, err := loadProposals(c.DataDir)
@@ -407,6 +445,18 @@ func (c *Controller) Propose(ctx context.Context, in Proposing) (Proposed, error
 	if slices.ContainsFunc(ps, func(x Proposed) bool { return x.Memory == in.Memory && x.State == teamapi.ProposalPending }) {
 		return Proposed{}, ErrPropose{"It is already proposed and waits for an answer."}
 	}
+	return c.send(ctx, cl, p, in.Memory)
+}
+
+func noSecrets(s string) error {
+	if _, found := redact.Text(s); found.Total() > 0 {
+		return ErrPropose{"It holds what looks like a password, key or card number (" + found.String() + "). Take it out first."}
+	}
+	return nil
+}
+
+// send posts one proposal and remembers it. memory is 0 for a rule.
+func (c *Controller) send(ctx context.Context, cl *Client, p teamapi.Proposal, memory int64) (Proposed, error) {
 	id := make([]byte, 16)
 	if _, err := rand.Read(id); err != nil {
 		return Proposed{}, err
@@ -416,10 +466,11 @@ func (c *Controller) Propose(ctx context.Context, in Proposing) (Proposed, error
 	if err := cl.do(ctx, "POST", teamapi.PathProposals, p, &got); err != nil {
 		return Proposed{}, err
 	}
-	out := Proposed{Proposal: p, Memory: in.Memory, SentAt: time.Now().UnixMilli(), State: teamapi.ProposalPending}
+	out := Proposed{Proposal: p, Memory: memory, SentAt: time.Now().UnixMilli(), State: teamapi.ProposalPending}
 	proposalsMu.Lock()
 	defer proposalsMu.Unlock()
-	if ps, err = loadProposals(c.DataDir); err != nil {
+	ps, err := loadProposals(c.DataDir)
+	if err != nil {
 		return out, err
 	}
 	ps = append(ps, out)

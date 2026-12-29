@@ -15237,7 +15237,7 @@ POST /team/v1/leave   {reason} → 204                                          
 GET  /team/v1/rules   If-None-Match: "<version>" → RulesResponse {version, rules[]} or 304          Bearer machine_secret; 404 = not offered
 POST /team/v1/pass    PassRequest {link} → {pass}                                                  Bearer machine_secret; 409 unnamed
 GET  /team/v1/memories   If-None-Match: "<version>" → MemoriesResponse {version, memories[]} or 304  Bearer machine_secret; 404 = not offered
-POST /team/v1/proposals  Proposal {id, kind, title, text, repo?, supersedes?, base?} → ProposalState   Bearer machine_secret
+POST /team/v1/proposals  Proposal {id, kind, title, text, repo?, supersedes?, base?, conflicts?} → ProposalState   Bearer machine_secret
 GET  /team/v1/proposals  → ProposalsResponse {proposals[]}: this machine's own                        Bearer machine_secret; 404 = not offered
 ```
 
@@ -15245,7 +15245,9 @@ GET  /team/v1/proposals  → ProposalsResponse {proposals[]}: this machine's own
 [ADR-120](08-decisions.md); `teamapi/memories.go`). A team memory is `id`,
 `kind` (`decision`, `convention`, `finding`), `title`, `text`, `repos` (web
 URLs; empty: every repository), `revision`, `updated_at` and `superseded_by`,
-the id of the memory that replaced it. The laptop asks for them each round
+the id of the memory that replaced it, and `conflicts`: at most 5 `{memory,
+reason}`, the current memories it contradicts that nobody on the server has
+settled yet, given on both of the two. The laptop asks for them each round
 while Receive is on and keeps at most 500, titles to 120 and texts to 2,000
 runes, whatever the server sends. They are never merged into 2nd Brain.
 
@@ -15254,7 +15256,12 @@ test. It is sent on the user's click alone, holds what the form showed, and
 names no session, path or person. `id` is random and made on the laptop: the
 same id sent again changes nothing. `supersedes` names the team memory it
 would replace and `base` the revision of it the proposer saw; a server checks
-both again when a maintainer approves. The laptop refuses to propose
+both again when a maintainer approves. `conflicts` (at most 5, reasons to 200
+runes) are the team memories the proposer's own agent found it to contradict,
+as the form showed them; the one it replaces is not among them. Kind `rule`
+(`teamapi.RuleKind`) proposes a rule, held to a rule's limits, with neither
+`supersedes` nor `conflicts`; approved, it is one of `rules[]`. A server that
+does not know the kind refuses it. The laptop refuses to propose
 (`team.ErrPropose`, 409 on its own route): an entity; a memory imported from
 Obsidian, Omi, Pocket or an export; one from a folder labelled Personal or a
 repository or folder excluded from the team; one whose session is not on this
@@ -15380,7 +15387,21 @@ Only from this computer itself, never a paired phone or a linked one: `GET
 /v1/team/proposal?memory=<id>` → `team.Draft {team, server, kind, title,
 text, repo?, current}`, what proposing it would send, and `POST
 /v1/team/proposals {memory, kind, title, text, everywhere, supersedes?,
-base?}` → the proposal; the repository is always the memory's own.
+base?, conflicts?}` → the proposal; the repository is always the memory's own.
+`POST /v1/team/proposal/compare {memory, title, text, everywhere}` → `{found:
+[{memory, title, text, class, reason?}], why?}`: which team memories the
+words repeat (`same`), update (`updates`) or contradict (`contradicts`), asked
+of the user's own agent within 2nd Brain's daily limit; `why` says nothing was
+compared (`off`, `limit`, `no_reader`, `failed`). `GET
+/v1/team/rule-drafts?dir=<folder>` → `{team, server, repo?, drafts: [{id,
+file, title, text, skip?}]}`, the rules in that repository's instructions
+files, `skip` saying why one cannot go; `POST /v1/team/rule-drafts {dir, ids,
+everywhere}` → `{proposed}`, by those ids, which are hashes of the words: a
+file edited in between sends nothing. Neither of the first two sends the
+server anything. `GET /v1/team/given?session=<id>` → `{team, at, left, rules:
+[{title, text?, state}]}`, the team rules a session was given at its start,
+`state` `same`, `changed` or `gone` since, `text` only for `same`; `left` is
+how many did not fit.
 `POST /v1/team/reload`, Bearer with
 `runtime.json`'s token (the CLI's), → `{running}`. `GET /v1/status` carries
 `teams` (the same `team.View`) only on a computer that joined.
@@ -15391,8 +15412,8 @@ base?}` → the proposal; the repository is always the memory's own.
 secret: keychain item `dev.caprock.teams`, else `team-machine-secret`
 (0600). `team-last-sent.json`: the pages last accepted. `team-rules.json`
 (0600): `version`, `fetched_at`, `rules`. `team-rules-given.json` (0600):
-per session, `session_id`, `at`, `repo`, `rules` as `id@revision`, newest
-500. `team-memories.json` (0600): `version`, `fetched_at`, `memories`.
+per session, `session_id`, `at`, `repo`, `rules` as `id@revision`, their
+`titles`, `left`, newest 500. `team-memories.json` (0600): `version`, `fetched_at`, `memories`.
 `team-proposals.json` (0600): each proposal with `memory` (the 2nd Brain
 memory it was made from), `sent_at`, `state`, `reason`, newest 500.
 `caprock team leave` calls `/leave` and deletes them all.

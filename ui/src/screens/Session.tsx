@@ -14,6 +14,7 @@ import { GapDash } from '@/components/GapMark'
 import { costGap, costLine, sessionCost } from '@/lib/sessionCost'
 import { Badge, Empty, Panel, Skeleton, Sparkline, StaleNote, Stat } from '@/components/ui'
 import { CursorOverheadPanel } from '@/components/CursorOverhead'
+import { TeamRulesGiven } from '@/components/TeamRulesGiven'
 import { href, navigate } from '@/lib/router'
 import { useNowFor } from '@/lib/useNow'
 import { SessionNotes } from '@/components/Notes'
@@ -356,6 +357,7 @@ export function SessionScreen({ id, tab, at }: { id: string; tab?: string; at?: 
       {/* The same card as on Now and in the cockpit — "Open session" lands
         * here, so this is where "Tell the agent" has to be too. */}
       {!detail.stale && s.loop && s.status !== 'ended' && <SessionLoop s={s} now={now} />}
+      <TeamRulesGiven sessionId={s.session_id} />
     </>
   )
   return (

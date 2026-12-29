@@ -43,11 +43,32 @@ type Memory struct {
 	// SupersededBy is the id of the memory that replaced this one: it is no
 	// longer what the team holds.
 	SupersededBy string `json:"superseded_by,omitempty"`
+	// Conflicts are the current memories this one contradicts, until a
+	// maintainer settles it. Each side names the other.
+	Conflicts []Conflict `json:"conflicts,omitempty"`
 }
 
+// Conflict is another team memory that says otherwise, and why it does.
+type Conflict struct {
+	Memory string `json:"memory"`
+	Reason string `json:"reason"`
+}
+
+// RuleKind is the kind of a proposal that would be a team rule (Rule), not a
+// memory: a section of a repository's own instructions file, which its owner
+// chose to send. It is held to a rule's limits, not a memory's.
+const RuleKind = "rule"
+
+// Limits on what a proposal says it contradicts.
+const (
+	MaxConflicts      = 5
+	MaxConflictReason = 200
+)
+
 // Proposal is POST /team/v1/proposals, Bearer machine_secret: one memory its
-// owner chose to propose, after the screen showed exactly this text. It is
-// the only upward type that carries words, and it holds no session, path,
+// owner chose to propose, or one section of a repository's instructions file
+// (Kind "rule"), after the screen showed exactly this text. It is the only
+// upward type that carries words, and it holds no session, path,
 // link or person. Sending the same ID again changes nothing.
 type Proposal struct {
 	ID    string `json:"id"` // random, made on the laptop
@@ -60,6 +81,9 @@ type Proposal struct {
 	// of one memory cannot silently undo each other.
 	Supersedes string `json:"supersedes,omitempty"`
 	Base       int    `json:"base,omitempty"`
+	// Conflicts are the team memories the proposer's own Caprock found this
+	// one to contradict, as the form showed them. Never for a rule.
+	Conflicts []Conflict `json:"conflicts,omitempty"`
 }
 
 // Proposal states.

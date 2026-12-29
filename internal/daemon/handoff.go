@@ -13,11 +13,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/dspv/caprock/internal/api"
+	"github.com/dspv/caprock/internal/brain"
 	"github.com/dspv/caprock/internal/bus"
 	"github.com/dspv/caprock/internal/hookd"
 	"github.com/dspv/caprock/internal/relay"
 	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/internal/team"
+	"github.com/dspv/caprock/teamapi"
 )
 
 // The handoff: what the last session in this repository left behind, given to
@@ -372,6 +374,25 @@ func (d *Daemon) teamRules(ctx context.Context, sessionID, cwd string) string {
 		return ""
 	}
 	return team.ForSession(ctx, d.opt.DataDir, sessionID, cwd, store.RepoFromCwd(cwd).Root, team.RealGit())
+}
+
+// compareWithTeam asks the user's own reader whether a memory they are about
+// to propose repeats, updates or contradicts the team's (brain.CompareTeam).
+func (d *Daemon) compareWithTeam(ctx context.Context, memory int64, mine teamapi.Memory, theirs []teamapi.Memory) ([]team.CompareHit, string) {
+	if d.brain == nil {
+		return nil, brain.RuleOff
+	}
+	said := func(m teamapi.Memory) brain.Said { return brain.Said{Title: m.Title, Text: m.Text} }
+	others := make([]brain.Said, 0, len(theirs))
+	for _, m := range theirs {
+		others = append(others, said(m))
+	}
+	found, why := d.brain.CompareTeam(ctx, memory, said(mine), others)
+	var out []team.CompareHit
+	for _, f := range found {
+		out = append(out, team.CompareHit{At: f.At, Class: f.Class, Reason: f.Reason})
+	}
+	return out, why
 }
 
 // joinContext puts two parts of a session's start context together.

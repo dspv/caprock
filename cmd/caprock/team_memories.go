@@ -112,13 +112,28 @@ func teamProposeCmd() *cobra.Command {
 				about = "every repository"
 			}
 			out := cmd.OutOrStdout()
+			in := team.Proposing{Memory: id, Kind: d.Kind, Title: d.Title, Text: d.Text, Everywhere: everywhere}
+			// The user's own agent reads it beside the team's; without one, or
+			// past the daily limit, it goes without this.
+			var v team.Rivals
+			if err := daemonJSONWait(rt, http.MethodPost, "/v1/team/proposal/compare", in, &v, 3*time.Minute); err != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(), "Not compared with the team's memories: %v\n", err)
+			}
 			fmt.Fprintf(out, "This goes to %s at %s, and nothing else:\n\n  Kind:   %s\n  About:  %s\n  Title:  %s\n  Text:   %s\n\n",
 				d.Team, d.Server, d.Kind, about, d.Title, strings.ReplaceAll(d.Text, "\n", "\n          "))
+			for _, f := range v.Found {
+				switch f.Class {
+				case team.Contradicts:
+					in.Conflicts = append(in.Conflicts, teamapi.Conflict{Memory: f.Memory, Reason: f.Reason})
+					fmt.Fprintf(out, "  Contradicts the team's “%s”: %s\n  (this line goes with it)\n\n", f.Title, f.Reason)
+				default:
+					fmt.Fprintf(out, "  The team has “%s” on the same matter. To replace it, propose this one in Caprock.\n\n", f.Title)
+				}
+			}
 			if !yes && !askNo(cmd, "Propose it? [y/N] ") {
 				fmt.Fprintln(out, "Not sent.")
 				return nil
 			}
-			in := team.Proposing{Memory: id, Kind: d.Kind, Title: d.Title, Text: d.Text, Everywhere: everywhere}
 			if err := daemonJSONWait(rt, http.MethodPost, "/v1/team/proposals", in, nil, 40*time.Second); err != nil {
 				return err
 			}

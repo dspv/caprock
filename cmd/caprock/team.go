@@ -736,7 +736,7 @@ func reloadDaemon() bool {
 }
 
 func teamRulesCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "rules",
 		Short: "Teams: the rules your team's admin set, as agents on this computer are given them",
 		Args:  cobra.NoArgs,
@@ -777,4 +777,6 @@ func teamRulesCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.AddCommand(teamRulesImportCmd())
+	return cmd
 }

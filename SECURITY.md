@@ -214,11 +214,14 @@ listed below.
   computers or backed up, Receive off removes them, and leave deletes them.
   The team's approved memories come down the same way (`team-memories.json`,
   0600) and agents find them when they search 2nd Brain, marked as the
-  team's; `caprock team memories` lists them. One thing with words in it can
-  go up, and only when you send it: a memory you propose, with *Propose to
+  team's; `caprock team memories` lists them. Two things with words in them can
+  go up, and only when you send them. One is a memory you propose, with *Propose to
   <team>…* on its card or `caprock team propose`. The form shows all of it
   first: kind, title, text, the repository's web address and, when you pick
-  one, the team memory it would replace. Memories from folders labelled
+  one, the team memory it would replace; and, when your own agent found that it
+  contradicts one of the team's, which and why. The other is a rule: `caprock
+  team rules import` shows each rule in your repository's CLAUDE.md, AGENTS.md
+  and the like in full, and sends the ones you pick. Memories from folders labelled
   Personal, from what you excluded, and from Omi, Pocket or Obsidian cannot be
   proposed, and text that looks like a password or key is refused.
 

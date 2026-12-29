@@ -143,9 +143,11 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    hashed, the email left out, or a repository excluded, when the user
    chooses — sent directly to that server, never to caprock.dev; and, only
    on the user's click for each one, a memory they chose to propose to the
-   team, after the screen shows its text. Never prompts, replies, tool input
-   or output, commands, files or commit messages. From the server come the
-   team's rules and approved memories, given to agents here while that
+   team, after the screen shows its text, with the team memories it
+   contradicts and why, and the rules they picked from a repository's
+   instructions files (CLAUDE.md, AGENTS.md and the like), after their text is
+   shown. Never prompts, replies, tool input or output, commands, other files
+   or commit messages. From the server come the team's rules and approved memories, given to agents here while that
    switch is on; `caprock team leave` stops both and removes them from this
    computer ([ADR-120](.ai/08-decisions.md)).
    And Omi, once the user connects it in Settings → Omi, signing in on Omi's

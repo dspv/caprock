@@ -2010,6 +2010,30 @@ export interface TeamProposing {
   everywhere: boolean
   supersedes?: string
   base?: number
+  /** What the form said it contradicts, sent as shown. */
+  conflicts?: { memory: string; reason: string }[]
+}
+
+/** A team memory the form's words repeat, update or contradict (issue #1194). */
+export interface TeamRival {
+  memory: string
+  title: string
+  text: string
+  class: 'same' | 'updates' | 'contradicts'
+  reason?: string
+}
+
+/** `why`: nothing was compared (2nd Brain off, its daily limit, no agent, failed). */
+export interface TeamRivals { found: TeamRival[]; why?: string }
+
+/** The team rules a session was given at its start. */
+export interface TeamGiven {
+  team: string
+  at: number
+  /** Rules that did not fit. */
+  left: number
+  /** `text` only while the rule still says what the session was told. */
+  rules: { title: string; text?: string; state: 'same' | 'changed' | 'gone' }[]
 }
 
 export type TeamPatch = Partial<Pick<TeamView, 'report' | 'receive' | 'hide_email' | 'hide_branch' | 'hide_dir' | 'exclude'>>
@@ -3800,6 +3824,8 @@ export const api = {
   teamShared: () => get<TeamShared>('/v1/team/memories'),
   /** What proposing memory id would send; nothing is sent by asking. */
   teamDraft: (memory: number) => get<TeamDraft>(`/v1/team/proposal?memory=${memory}`),
+  teamCompare: (p: Pick<TeamProposing, 'memory' | 'title' | 'text' | 'everywhere'>) => post<TeamRivals>('/v1/team/proposal/compare', p),
+  teamGiven: (session: string) => get<TeamGiven>(`/v1/team/given?session=${encodeURIComponent(session)}`),
   proposeToTeam: (p: TeamProposing) => post<TeamProposed>('/v1/team/proposals', p),
   leaveTeam: (keepServerData = false) =>
     post<{ left: boolean; server_deleted: boolean; server_error?: string }>('/v1/team/leave', { keep_server_data: keepServerData }),
