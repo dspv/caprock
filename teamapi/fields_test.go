@@ -26,7 +26,7 @@ var upAllowlist = map[string][]string{
 		"repo", "branch", "dir", "email", "commits", "loops",
 	},
 	"Loop":         {"tool", "calls", "cost_usd"},
-	"Merge":        {"repo", "number", "sha", "at", "commits"},
+	"Merge":        {"repo", "number", "sha", "at", "commits", "cloud_agent"},
 	"Tag":          {"repo", "name", "sha", "at"},
 	"LeaveRequest": {"reason"},
 	"PassRequest":  {"link"},

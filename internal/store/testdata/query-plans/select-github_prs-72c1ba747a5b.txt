@@ -1,0 +1,3 @@
+-- callers: store.CloudPRs
+SELECT lower(repo), number, cloud_agent FROM github_prs WHERE cloud_agent <> ''
+    SCAN github_prs

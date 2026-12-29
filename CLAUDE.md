@@ -136,7 +136,7 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    And a Caprock Teams server, once the user enrols this computer in it with
    the address and token their team gave them: per session and hour, the
    agent, model, tokens, cost, re-reads and loop alerts by tool name, with
-   the repository remote, branch, folder name, commit hashes (and, per repository, the numbers and times of the pull requests merged into its default branch that hold them, and its tags, a tag's name hashed with the branch), a random id
+   the repository remote, branch, folder name, commit hashes (and, per repository, the numbers and times of the pull requests merged into its default branch that hold them, which cloud agent opened one, and its tags, a tag's name hashed with the branch), a random id
    made for this team, a random person code made on the user's first
    computer and shared by their other computers (no name or email in it),
    and the Git email — the branch and folder name sent

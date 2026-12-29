@@ -235,3 +235,29 @@ func prNumber(url, prefix string) (int, bool) {
 	n, err := strconv.Atoi(rest)
 	return n, err == nil && n > 0
 }
+
+// PRKey names a pull request: owner/name in lower case, and its number.
+type PRKey struct {
+	Repo   string
+	Number int
+}
+
+// CloudPRs is every stored pull request a cloud agent opened, and which one
+// (GitHubPR.CloudAgent).
+func CloudPRs(ctx context.Context, q Querier) (map[PRKey]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT lower(repo), number, cloud_agent FROM github_prs WHERE cloud_agent <> ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[PRKey]string{}
+	for rows.Next() {
+		var k PRKey
+		var agent string
+		if err := rows.Scan(&k.Repo, &k.Number, &agent); err != nil {
+			return nil, err
+		}
+		out[k] = agent
+	}
+	return out, rows.Err()
+}

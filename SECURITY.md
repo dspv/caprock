@@ -186,7 +186,9 @@ listed below.
   that hour by your Git email, and loops by tool name with call count and
   re-read cost (never the command); and, per repository, the numbers and
   times of the pull requests merged into its default branch that hold those
-  commits, which of the hashes went into each, and the default branch's tags
+  commits, which of the hashes went into each, which cloud agent (Claude,
+  Codex, Copilot, Cursor, Devin or Jules) opened one when your GitHub
+  connection shows it, and the default branch's tags
   with their commit hashes (a tag's name hashed when branch names are) — with the session id and times,
   the repository's web URL, the branch, the folder's name (never its path),
   the Git `user.email`, and a random id made at joining for this team only.
