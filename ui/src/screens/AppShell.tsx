@@ -807,10 +807,11 @@ export function AppShell() {
   // turn finished names one that may not be in the inbox, and it used to
   // land on the Dashboard's page of it (owner, 2026-12-30).
   useShellTray(model.inbox, model.done, focused?.sessionId)
+  const openFromShellRef = useRef<(id: string) => void>(() => {})
   useEffect(() => {
     const onOpen = (e: Event) => {
       const id = (e as CustomEvent<unknown>).detail
-      if (typeof id === 'string' && id) openSessionRef.current(id)
+      if (typeof id === 'string' && id) openFromShellRef.current(id)
     }
     window.addEventListener(OPEN_SESSION_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_SESSION_EVENT, onOpen)
@@ -2592,17 +2593,23 @@ export function AppShell() {
   }, [pipelineOnScreen, pipelineShown, pipelineBack, openPipeline, workShown, workBack, openWork, jarvisShown, jarvisBack, openJarvis, closePipeline])
   const onPipelineButton = useCallback(() => run({ kind: 'pipeline' }), [run])
   // A session row on Work or Home's Work strip: its tab, brought forward
-  // (opened when it has none). A session not in the list (just started, or
-  // long ended) is asked of the daemon; one it does not know, its page.
+  // (opened when it has none); a session not in the list, its page.
   const openSessionById = useCallback((id: string) => {
     const s = sessionsById.get(id)
-    if (s) { openSession(s, placeOf(id)?.node.project.id ?? activeProjectId); return }
+    if (!s) { goHash(`#/session/${encodeURIComponent(id)}`); return }
+    openSession(s, placeOf(id)?.node.project.id ?? activeProjectId)
+  }, [sessionsById, openSession, placeOf, activeProjectId, goHash])
+  openSessionRef.current = openSessionById
+  // The shell's click (a notification, the tray) wants the tab even of a
+  // session this window does not list yet: the daemon is asked for it. A
+  // Codex worker's run, unlisted for good, keeps its page from Now's tree.
+  openFromShellRef.current = (id: string) => {
+    if (sessionsById.has(id)) { openSessionById(id); return }
     api.session(id, { light: true }).then(
       (d) => { openSession(d, placeOf(id)?.node.project.id ?? activeProjectId); refresh() },
-      () => goHash(`#/session/${encodeURIComponent(id)}`),
+      () => openSessionById(id),
     )
-  }, [sessionsById, openSession, placeOf, activeProjectId, goHash, refresh])
-  openSessionRef.current = openSessionById
+  }
   // A session started with open_tab (POST /v1/agents, `caprock new --open`;
   // lib/pendingTabs.ts) gets a tab at the end of the strip, in the
   // background: the tab in front, the project in front and the route stay.
