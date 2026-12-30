@@ -146,8 +146,11 @@ func TestMyComputersReachEachOther(t *testing.T) {
 			t.Fatalf("my computers: %d %+v\n%s", code, got, laptop.p.log())
 		}
 		for _, l := range got.Links {
-			byHand := l.From == pcID && l.ToName == "this computer"
-			if l.State != want && !(byHand && l.State == "already") {
+			wantHere := want
+			if l.From == pcID && l.ToName == "this computer" {
+				wantHere = "already" // linked by hand above
+			}
+			if l.State != wantHere {
 				t.Fatalf("a pair is %q (%s), want %q\nlaptop:\n%s\npc:\n%s\nmini:\n%s", l.State, l.Error, want, laptop.p.log(), pc.p.log(), mini.p.log())
 			}
 		}
