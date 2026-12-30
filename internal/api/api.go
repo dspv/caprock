@@ -1068,6 +1068,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/computers/links", s.handleComputerLinks)
 	m.HandleFunc("POST /v1/computers/introduce", s.handleIntroduceComputer)
 	m.HandleFunc("POST /v1/computers/meet", s.handleMeetComputer)
+	m.HandleFunc("POST /v1/computers/own", s.handleOwnComputer)
 	m.HandleFunc("POST /v1/computers/part", s.handlePartComputer)
 	m.HandleFunc("GET /v1/computers/sessions", s.handleFarSessions)
 	m.HandleFunc("POST /v1/computers/tell", s.handleFarTell)

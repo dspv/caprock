@@ -789,6 +789,7 @@ var computerRoutes = map[string]bool{
 	"GET /v1/computers/links":      true,
 	"POST /v1/computers/introduce": true,
 	"POST /v1/computers/meet":      true,
+	"POST /v1/computers/own":       true,
 	"POST /v1/computers/part":      true,
 	// A phone the user let into all of them, brought and taken back by the
 	// computer they ticked it on (phonecomputers.go).
