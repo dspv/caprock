@@ -319,12 +319,12 @@ describe('PhoneHome folds, limits and rows', () => {
   it('names the Needs you session as its Continue row does: the name it was given, then the project', async () => {
     stubs()
     vi.mocked(api.sessionsWithTotal).mockResolvedValue({ items: [
-      session('s1', 'zen-onboard', 'waiting-on-you', { name: 'stage-prod-db', description: 'stage-prod-db', activity: { health: 'waiting-on-you', phrase: '', at: '', need: { reason: 'question', text: 'Which one, 1 or 2?' } } } as Partial<SessionSummary>),
+      session('s1', 'app-onboard', 'waiting-on-you', { name: 'stage-prod-db', description: 'stage-prod-db', activity: { health: 'waiting-on-you', phrase: '', at: '', need: { reason: 'question', text: 'Which one, 1 or 2?' } } } as Partial<SessionSummary>),
     ], total: 1 })
     render(<PhoneHome />)
     const card = await screen.findByRole('region', { name: 'Needs you' })
     expect(card.querySelector('[data-needs-title]')?.textContent).toBe('stage-prod-db')
-    expect(card.querySelector('[data-needs-project]')?.textContent).toBe('zen-onboard')
+    expect(card.querySelector('[data-needs-project]')?.textContent).toBe('app-onboard')
   })
 
   it('keeps the folds on this device and falls back to the defaults on a broken entry', async () => {

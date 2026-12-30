@@ -130,7 +130,7 @@ func (p *pair) state(t *testing.T) MachineState {
 func TestOneRoundMakesOneBrain(t *testing.T) {
 	ctx := context.Background()
 	p := newPair(t)
-	memory(t, p.hs, store.BrainDecision, "VoxDei ships on Fridays", "voxdei")
+	memory(t, p.hs, store.BrainDecision, "LuxRea ships on Fridays", "luxrea")
 	memory(t, p.rs, store.BrainFinding, "The PC build needs CGO off", "app")
 	p.home.RoundAll(ctx)
 	if st := p.state(t); st.State != "sharing" || st.Sent != 1 || st.Taken != 1 {
@@ -138,7 +138,7 @@ func TestOneRoundMakesOneBrain(t *testing.T) {
 	}
 	hid, _ := store.BrainSyncID(ctx, p.hs.DB())
 	rid, _ := store.BrainSyncID(ctx, p.rs.DB())
-	if ok, origin := has(t, p.rs, "VoxDei ships on Fridays"); !ok || origin != hid {
+	if ok, origin := has(t, p.rs, "LuxRea ships on Fridays"); !ok || origin != hid {
 		t.Fatalf("the reader lacks the home's memory (%v, %q)", ok, origin)
 	}
 	if ok, origin := has(t, p.hs, "The PC build needs CGO off"); !ok || origin != rid {
@@ -253,7 +253,7 @@ func TestRecallKeepsItsBudgetDuringARound(t *testing.T) {
 	tx(p.hs, 1200, "home")
 	tx(p.rs, 30, "reader")
 	ix, _ := store.LoadBrainEntityIndex(ctx, p.hs.DB())
-	if _, _, err := ix.Keep(ctx, p.hs.DB(), store.BrainNamedEntity{Name: "VoxDei", Type: store.EntityProduct, What: "the voice app"}, 0, 1); err != nil {
+	if _, _, err := ix.Keep(ctx, p.hs.DB(), store.BrainNamedEntity{Name: "LuxRea", Type: store.EntityProduct, What: "the voice app"}, 0, 1); err != nil {
 		t.Fatal(err)
 	}
 	// The daemon rebuilds the vocabulary in the background (recall.go);
@@ -263,7 +263,7 @@ func TestRecallKeepsItsBudgetDuringARound(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = store.BrainRecall(ctx, p.rs.DB(), v.Match(store.BrainRecallAsk{Prompt: "what about Kw7 and VoxDei?"}), "other")
+		_, err = store.BrainRecall(ctx, p.rs.DB(), v.Match(store.BrainRecallAsk{Prompt: "what about Kw7 and LuxRea?"}), "other")
 		return err
 	}
 	// The budget is kept by an ordering, not a stopwatch (a loaded machine

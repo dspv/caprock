@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // session's vocabulary and applies the corrections learned.
 const native = vi.hoisted(() => ({
   start: vi.fn(),
-  gather: vi.fn(async (_id?: string) => ['Caprock', 'VoxDei']),
+  gather: vi.fn(async (_id?: string) => ['Caprock', 'LuxRea']),
 }))
 vi.mock('@/native/platform', () => ({ isNativeApp: () => true }))
 vi.mock('@/native/speech', () => ({ startNativeDictation: native.start }))
@@ -32,7 +32,7 @@ describe('dictation in the iOS app, from the chat field', () => {
     expect(native.start).toHaveBeenCalledTimes(1)
     const opts = native.start.mock.calls[0]![0] as { lang: string; vocabulary: () => Promise<string[]> }
     expect(opts.lang).toBe('en-US')
-    await expect(opts.vocabulary()).resolves.toEqual(['Caprock', 'VoxDei'])
+    await expect(opts.vocabulary()).resolves.toEqual(['Caprock', 'LuxRea'])
     expect(native.gather).toHaveBeenCalledWith('s1')
   })
 

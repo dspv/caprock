@@ -35,15 +35,15 @@ func TestBrainDictationNames(t *testing.T) {
 		}
 	}
 	hetzner := entity("Hetzner", store.EntityCompany)
-	voxdei := entity("VoxDei", store.EntityProduct)
+	luxrea := entity("LuxRea", store.EntityProduct)
 	mention("ops", "Servers move to Hetzner", hetzner)
 	mention("ops", "Hetzner bills monthly", hetzner)
-	mention("caprock", "VoxDei asks for a voice sample", voxdei)
+	mention("caprock", "LuxRea asks for a voice sample", luxrea)
 
 	var v struct {
 		Names []store.BrainDictationName `json:"names"`
 	}
-	if code := e.get(t, "/v1/brain/dictation?project=caprock", &v); code != 200 || len(v.Names) != 2 || v.Names[0].Name != "VoxDei" || !v.Names[0].Here {
+	if code := e.get(t, "/v1/brain/dictation?project=caprock", &v); code != 200 || len(v.Names) != 2 || v.Names[0].Name != "LuxRea" || !v.Names[0].Here {
 		t.Fatalf("caprock first: %d %+v", code, v.Names)
 	}
 	if code := e.get(t, "/v1/brain/dictation?limit=1", &v); code != 200 || len(v.Names) != 1 || v.Names[0].Name != "Hetzner" || v.Names[0].Uses != 2 {

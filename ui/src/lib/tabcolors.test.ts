@@ -24,8 +24,8 @@ describe('tab colours', () => {
       expect(new Set(got.values()).size).toBe(n)
     }
     // Ids that used to hash to one blue.
-    const got = new TabColorAllocator(memory()).assign(['caprock-teams', 'zen-onboard', 'caprock'])
-    expect(names(got)).toEqual({ 'caprock-teams': 'amber', 'zen-onboard': 'sky', caprock: 'green' })
+    const got = new TabColorAllocator(memory()).assign(['caprock-teams', 'app-onboard', 'caprock'])
+    expect(names(got)).toEqual({ 'caprock-teams': 'amber', 'app-onboard': 'sky', caprock: 'green' })
   })
 
   it('counts a project once however many of its tabs are open', () => {

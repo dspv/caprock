@@ -10849,7 +10849,7 @@ unknown. It is a rule the model may not follow: a session told about a hook
 can still ignore it, as the context-tax nudge showed: its text reached the
 model and was not acted on. The
 case that started it — a caprock session that had "never heard of" a
-product zen-onboard-1's sessions had written about — needs the memories in
+product app-onboard-1's sessions had written about — needs the memories in
 front of the model at the moment the name is typed, not a reminder that a
 tool exists.
 
@@ -10932,14 +10932,14 @@ blocks it injects (`<system-reminder>`, `<cross-session-message>`,
 - **Names, not words.** An entity's name or alias (person, project,
   product, company, service; ADR-112) triggers as written. A keyword or a
   topic triggers only when the prompt writes a word of it like a name — a
-  digit with letters ("PC1"), mixed case ("VoxDei"), a 2–6-letter acronym,
+  digit with letters ("PC1"), mixed case ("LuxRea"), a 2–6-letter acronym,
   a capital outside a sentence's start, in any script — and that word is
   not on a built-in list of about 1,700 common English and software words.
   A phrase of common words never triggers, capitalised or not.
 - **No padding.** A memory scoring under half the best is left out, so one
   good hit goes alone.
 
-Recall now misses a rare keyword typed in lower case ("voxdei") unless an
+Recall now misses a rare keyword typed in lower case ("luxrea") unless an
 entity carries it; precision over reach, since an irrelevant memory in front
 of the model is worse than none.
 

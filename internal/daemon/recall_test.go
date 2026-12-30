@@ -14,17 +14,17 @@ import (
 )
 
 // recallDaemon is a daemon whose Second Brain holds three findings from
-// zen-onboard-1 about a product called VoxDei, and thirty caprock findings
+// app-onboard-1 about a product called LuxRea, and thirty caprock findings
 // about "work". The rebuild and the record run inline, so a test sees them.
 func recallDaemon(t *testing.T) *Daemon {
 	t.Helper()
 	d := handoffDaemon(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	d.recall.inline = true
 	ctx := context.Background()
-	for i, title := range []string{"VoxDei asks for a voice sample first", "VoxDei is priced per seat", "VoxDei runs its model on the phone"} {
+	for i, title := range []string{"LuxRea asks for a voice sample first", "LuxRea is priced per seat", "LuxRea runs its model on the phone"} {
 		if _, _, err := store.InsertBrainNode(ctx, d.store.DB(), store.BrainNode{Kind: "finding", Title: title, Summary: "Found in onboarding.",
-			Keywords: store.BrainKeywords{"VoxDei"},
-			Source:   store.BrainSource{SessionID: fmt.Sprintf("zen-%d", i), Project: "zen-onboard-1", Ts: time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC).UnixMilli()}}, 1); err != nil {
+			Keywords: store.BrainKeywords{"LuxRea"},
+			Source:   store.BrainSource{SessionID: fmt.Sprintf("zen-%d", i), Project: "app-onboard-1", Ts: time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC).UnixMilli()}}, 1); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -63,16 +63,16 @@ func recallOf(t *testing.T, reply []byte) string {
 }
 
 // The case this exists for: a caprock session asks about a product only
-// zen-onboard-1's sessions knew, and the prompt goes with what they found.
+// app-onboard-1's sessions knew, and the prompt goes with what they found.
 func TestAPromptNamingAnotherProjectsProductBringsItsMemories(t *testing.T) {
 	d := recallDaemon(t)
 	ctx := context.Background()
-	got := recallOf(t, d.promptRecall(ctx, prompt("s-1", "have we looked at VoxDei before?")))
+	got := recallOf(t, d.promptRecall(ctx, prompt("s-1", "have we looked at LuxRea before?")))
 	if !strings.HasPrefix(got, store.BrainRecallHeader) {
 		t.Fatalf("no recall, or no header: %q", got)
 	}
-	if n := strings.Count(got, "(zen-onboard-1, 2026-11-24)"); n != 3 {
-		t.Errorf("zen-onboard-1 memories = %d, want 3: %q", n, got)
+	if n := strings.Count(got, "(app-onboard-1, 2026-11-24)"); n != 3 {
+		t.Errorf("app-onboard-1 memories = %d, want 3: %q", n, got)
 	}
 	ins, err := store.BrainInjectionsOf(ctx, d.store.DB(), "s-1")
 	if err != nil || len(ins) != 1 || len(ins[0].NodeIDs) != 3 || ins[0].Kind != store.BrainInjectionPrompt || ins[0].Runes == 0 {
@@ -88,7 +88,7 @@ func TestAPromptNamingAnotherProjectsProductBringsItsMemories(t *testing.T) {
 func TestANearOrCommonWordBringsNothing(t *testing.T) {
 	d := recallDaemon(t)
 	ctx := context.Background()
-	for _, text := range []string{"Werk on the voice sample", "let's get back to work", "/review VoxDei", "  "} {
+	for _, text := range []string{"Werk on the voice sample", "let's get back to work", "/review LuxRea", "  "} {
 		if reply := d.promptRecall(ctx, prompt("s-2", text)); reply != nil {
 			t.Errorf("%q brought %s", text, reply)
 		}
@@ -103,17 +103,17 @@ func TestANearOrCommonWordBringsNothing(t *testing.T) {
 func TestRecallIsOncePerSession(t *testing.T) {
 	d := recallDaemon(t)
 	ctx := context.Background()
-	if recallOf(t, d.promptRecall(ctx, prompt("s-3", "VoxDei"))) == "" {
+	if recallOf(t, d.promptRecall(ctx, prompt("s-3", "LuxRea"))) == "" {
 		t.Fatal("first prompt brought nothing")
 	}
-	if reply := d.promptRecall(ctx, prompt("s-3", "VoxDei again")); reply != nil {
+	if reply := d.promptRecall(ctx, prompt("s-3", "LuxRea again")); reply != nil {
 		t.Errorf("a name came twice in a session: %s", reply)
 	}
 	d.recall = recallState{inline: true} // a restart forgets the memory, not the table
-	if reply := d.promptRecall(ctx, prompt("s-3", "VoxDei once more")); reply != nil {
+	if reply := d.promptRecall(ctx, prompt("s-3", "LuxRea once more")); reply != nil {
 		t.Errorf("after a restart the name came again: %s", reply)
 	}
-	if recallOf(t, d.promptRecall(ctx, prompt("s-4", "VoxDei"))) == "" {
+	if recallOf(t, d.promptRecall(ctx, prompt("s-4", "LuxRea"))) == "" {
 		t.Error("another session got nothing")
 	}
 }
@@ -138,7 +138,7 @@ func TestACompactionGivesBackWhatTheSessionWasBrought(t *testing.T) {
 		Source: store.BrainSource{SessionID: "old", Project: "caprock"}}, 1); err != nil {
 		t.Fatal(err)
 	}
-	if recallOf(t, d.promptRecall(ctx, prompt("s-c", "have we looked at VoxDei before?"))) == "" {
+	if recallOf(t, d.promptRecall(ctx, prompt("s-c", "have we looked at LuxRea before?"))) == "" {
 		t.Fatal("the prompt brought nothing")
 	}
 	for round := range 2 {
@@ -146,14 +146,14 @@ func TestACompactionGivesBackWhatTheSessionWasBrought(t *testing.T) {
 		if !strings.HasPrefix(got, store.BrainPreamble) || !strings.Contains(got, "Keep SQLite in WAL mode") {
 			t.Fatalf("round %d: no preamble or no current decision: %q", round, got)
 		}
-		if n := strings.Count(got, "(zen-onboard-1, 2026-11-24)"); n != 3 || !strings.Contains(got, store.BrainRestoreHeader) {
+		if n := strings.Count(got, "(app-onboard-1, 2026-11-24)"); n != 3 || !strings.Contains(got, store.BrainRestoreHeader) {
 			t.Errorf("round %d: %d of the prompt's memories came back, want 3: %q", round, n, got)
 		}
-		if reply := d.promptRecall(ctx, prompt("s-c", "VoxDei again")); reply != nil {
+		if reply := d.promptRecall(ctx, prompt("s-c", "LuxRea again")); reply != nil {
 			t.Errorf("round %d: what was just given back came again: %s", round, reply)
 		}
 		d.recall = recallState{inline: true} // a daemon restart
-		if reply := d.promptRecall(ctx, prompt("s-c", "and VoxDei once more")); reply != nil {
+		if reply := d.promptRecall(ctx, prompt("s-c", "and LuxRea once more")); reply != nil {
 			t.Errorf("round %d: came again after a restart: %s", round, reply)
 		}
 	}
@@ -200,7 +200,7 @@ func TestWhatACompactionDoesNotGiveBack(t *testing.T) {
 	ctx := context.Background()
 	brought := func(t *testing.T) *Daemon {
 		d := recallDaemon(t)
-		if d.promptRecall(ctx, prompt("s-n", "VoxDei?")) == nil {
+		if d.promptRecall(ctx, prompt("s-n", "LuxRea?")) == nil {
 			t.Fatal("the prompt brought nothing")
 		}
 		return d
@@ -235,7 +235,7 @@ func TestWhatACompactionDoesNotGiveBack(t *testing.T) {
 	t.Run("replaced since", func(t *testing.T) {
 		d := brought(t)
 		if _, err := d.store.DB().ExecContext(ctx, `INSERT INTO brain_edges (src, dst, kind, weight, created_at)
-			SELECT (SELECT MAX(id) FROM brain_nodes), id, 'supersedes', 1, 1 FROM brain_nodes WHERE title = 'VoxDei is priced per seat'`); err != nil {
+			SELECT (SELECT MAX(id) FROM brain_nodes), id, 'supersedes', 1, 1 FROM brain_nodes WHERE title = 'LuxRea is priced per seat'`); err != nil {
 			t.Fatal(err)
 		}
 		if got := compacted(t, d, "s-n"); strings.Contains(got, "priced per seat") || !strings.Contains(got, "voice sample") {
@@ -275,13 +275,13 @@ func TestRecallStaysOutWhereItMust(t *testing.T) {
 	ctx := context.Background()
 	off := false
 	cases := map[string]func(d *Daemon) hookd.Payload{
-		"memory off": func(d *Daemon) hookd.Payload { d.opt.Config.Memory = &off; return prompt("a", "VoxDei") },
-		"recall off": func(d *Daemon) hookd.Payload { d.opt.Config.MemoryRecall = &off; return prompt("a", "VoxDei") },
+		"memory off": func(d *Daemon) hookd.Payload { d.opt.Config.Memory = &off; return prompt("a", "LuxRea") },
+		"recall off": func(d *Daemon) hookd.Payload { d.opt.Config.MemoryRecall = &off; return prompt("a", "LuxRea") },
 		"automation": func(d *Daemon) hookd.Payload {
 			if err := store.MarkBrainAutomation(ctx, d.store.DB(), "job", 1); err != nil {
 				t.Fatal(err)
 			}
-			return prompt("job", "VoxDei")
+			return prompt("job", "LuxRea")
 		},
 		"held back": func(d *Daemon) hookd.Payload {
 			if err := store.UpsertSession(ctx, d.store.DB(), "held", store.SessionPatch{Project: "caprock"}); err != nil {
@@ -290,13 +290,13 @@ func TestRecallStaysOutWhereItMust(t *testing.T) {
 			if err := store.SetHandoff(ctx, d.store.DB(), "held", store.HandoffWithheld); err != nil {
 				t.Fatal(err)
 			}
-			return prompt("held", "VoxDei")
+			return prompt("held", "LuxRea")
 		},
 		"excluded": func(d *Daemon) hookd.Payload {
 			d.opt.Config.Brain.Exclude = []string{"/home/u/caprock"}
-			return prompt("a", "VoxDei")
+			return prompt("a", "LuxRea")
 		},
-		"no project": func(*Daemon) hookd.Payload { p := prompt("a", "VoxDei"); p.Cwd = "/"; return p },
+		"no project": func(*Daemon) hookd.Payload { p := prompt("a", "LuxRea"); p.Cwd = "/"; return p },
 	}
 	for name, setup := range cases {
 		d := recallDaemon(t)
@@ -312,7 +312,7 @@ func TestRecallStaysOutWhereItMust(t *testing.T) {
 	if err := store.SetHandoff(ctx, d.store.DB(), "served", store.HandoffServed); err != nil {
 		t.Fatal(err)
 	}
-	if d.promptRecall(ctx, prompt("served", "VoxDei")) == nil {
+	if d.promptRecall(ctx, prompt("served", "LuxRea")) == nil {
 		t.Error("a served session got nothing")
 	}
 }
@@ -362,13 +362,13 @@ func TestALateRecallIsSilentAndUnrecorded(t *testing.T) {
 	d.ensureVocab(context.Background(), time.Now(), true)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if reply := d.promptRecall(ctx, prompt("s-late", "VoxDei")); reply != nil {
+	if reply := d.promptRecall(ctx, prompt("s-late", "LuxRea")); reply != nil {
 		t.Fatalf("answered past the deadline: %s", reply)
 	}
 	if ins, _ := store.BrainInjectionsOf(context.Background(), d.store.DB(), "s-late"); len(ins) != 0 {
 		t.Errorf("recorded %+v", ins)
 	}
-	if recallOf(t, d.promptRecall(context.Background(), prompt("s-late", "VoxDei"))) == "" {
+	if recallOf(t, d.promptRecall(context.Background(), prompt("s-late", "LuxRea"))) == "" {
 		t.Error("the next prompt in time got nothing")
 	}
 }
@@ -379,18 +379,18 @@ func TestALateRecallIsSilentAndUnrecorded(t *testing.T) {
 func TestOnlyWhatTheUserTypedIsRead(t *testing.T) {
 	d := recallDaemon(t)
 	ctx := context.Background()
-	// "what do you know about VoxDei?", in Russian.
-	asked := "\u0447\u0442\u043e \u0442\u044b \u0437\u043d\u0430\u0435\u0448\u044c \u043f\u0440\u043e VoxDei?"
-	for i, text := range []string{asked, "VoxDei"} {
+	// "what do you know about LuxRea?", in Russian.
+	asked := "\u0447\u0442\u043e \u0442\u044b \u0437\u043d\u0430\u0435\u0448\u044c \u043f\u0440\u043e LuxRea?"
+	for i, text := range []string{asked, "LuxRea"} {
 		got := recallOf(t, d.promptRecall(ctx, prompt(fmt.Sprintf("typed-%d", i), text)))
-		if n := strings.Count(got, "(zen-onboard-1, 2026-11-24)"); n != 3 {
-			t.Errorf("%q brought %d VoxDei memories: %q", text, n, got)
+		if n := strings.Count(got, "(app-onboard-1, 2026-11-24)"); n != 3 {
+			t.Errorf("%q brought %d LuxRea memories: %q", text, n, got)
 		}
 	}
 	for i, text := range []string{
-		"<cross-session-message from=\"caprock-7\">Is VoxDei priced per seat?</cross-session-message>",
-		"<system-reminder>VoxDei</system-reminder>",
-		"<task-notification>\n<summary>VoxDei research done</summary>\n</task-notification>",
+		"<cross-session-message from=\"caprock-7\">Is LuxRea priced per seat?</cross-session-message>",
+		"<system-reminder>LuxRea</system-reminder>",
+		"<task-notification>\n<summary>LuxRea research done</summary>\n</task-notification>",
 	} {
 		if reply := d.promptRecall(ctx, prompt(fmt.Sprintf("injected-%d", i), text)); reply != nil {
 			t.Errorf("%q brought %s", text, reply)

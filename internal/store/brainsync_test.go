@@ -57,14 +57,14 @@ func TestBrainSyncCarriesMemoriesOnceAndNeverBack(t *testing.T) {
 	if aid == bid {
 		t.Fatal("two brains share an id")
 	}
-	m := mustBrain(t, a, BrainNode{Kind: BrainDecision, Title: "Ship VoxDei on Fridays", Summary: "Releases go out on Friday.",
-		Keywords: BrainKeywords{"VoxDei", "release"}, Source: BrainSource{Project: "voxdei", SessionID: "s-a"}})
+	m := mustBrain(t, a, BrainNode{Kind: BrainDecision, Title: "Ship LuxRea on Fridays", Summary: "Releases go out on Friday.",
+		Keywords: BrainKeywords{"LuxRea", "release"}, Source: BrainSource{Project: "luxrea", SessionID: "s-a"}})
 	topic := mustBrain(t, a, BrainNode{Kind: BrainTopic, Title: "releases"})
 	ix, err := LoadBrainEntityIndex(ctx, a.db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ent, _, err := ix.Keep(ctx, a.db, BrainNamedEntity{Name: "VoxDei", Type: EntityProduct, What: "the voice app", Aliases: []string{"Βοξντέι"}}, 0, 1)
+	ent, _, err := ix.Keep(ctx, a.db, BrainNamedEntity{Name: "LuxRea", Type: EntityProduct, What: "the voice app", Aliases: []string{"Βοξντέι"}}, 0, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestBrainSyncCarriesMemoriesOnceAndNeverBack(t *testing.T) {
 	}
 	uid := uidOf(t, a, m.ID)
 	n, origin := nodeByUID(t, b, uid)
-	if n.Title != m.Title || n.Kind != BrainDecision || origin != aid || n.Source.Project != "voxdei" || n.Source.SessionID != "s-a" {
+	if n.Title != m.Title || n.Kind != BrainDecision || origin != aid || n.Source.Project != "luxrea" || n.Source.SessionID != "s-a" {
 		t.Fatalf("copied as %+v from %q", n, origin)
 	}
 	links, err := BrainNeighbours(ctx, b.db, n.ID, 10)
@@ -104,7 +104,7 @@ func TestBrainSyncCarriesMemoriesOnceAndNeverBack(t *testing.T) {
 			prod = l.Node
 		}
 	}
-	if prod.Title != "VoxDei" || prod.EntityType != EntityProduct || len(prod.Keywords) == 0 {
+	if prod.Title != "LuxRea" || prod.EntityType != EntityProduct || len(prod.Keywords) == 0 {
 		t.Fatalf("the named entity there: %+v", prod)
 	}
 	p, err := GetBrainSyncPeer(ctx, b.db, aid)

@@ -25,11 +25,11 @@ func newUseFixture(t *testing.T) *useFixture {
 	t.Helper()
 	f := &useFixture{s: openTest(t), t: t}
 	for _, m := range []BrainNode{
-		{Kind: BrainDecision, Title: "Keep the VoxDei onboarding voice sample under thirty seconds",
-			Summary: "Longer samples time out on the phone.", Keywords: BrainKeywords{"VoxDei", "voice sample", "onboarding timeout"},
-			Source: BrainSource{Project: "zen-onboard-1"}},
-		{Kind: BrainFinding, Title: "VoxDei pricing is per seat", Summary: "Seats are billed monthly through Paddle.",
-			Keywords: BrainKeywords{"VoxDei", "pricing", "paddle billing"}, Source: BrainSource{Project: "zen-onboard-1"}},
+		{Kind: BrainDecision, Title: "Keep the LuxRea onboarding voice sample under thirty seconds",
+			Summary: "Longer samples time out on the phone.", Keywords: BrainKeywords{"LuxRea", "voice sample", "onboarding timeout"},
+			Source: BrainSource{Project: "app-onboard-1"}},
+		{Kind: BrainFinding, Title: "LuxRea pricing is per seat", Summary: "Seats are billed monthly through Paddle.",
+			Keywords: BrainKeywords{"LuxRea", "pricing", "paddle billing"}, Source: BrainSource{Project: "app-onboard-1"}},
 	} {
 		f.mem = append(f.mem, mustBrain(t, f.s, m))
 	}
@@ -105,8 +105,8 @@ func TestAGetMemoryCallForAnInjectedIDIsUse(t *testing.T) {
 	f := newUseFixture(t)
 	f.session("s1", "claude")
 	at := useT0 + 60_000
-	f.event("s1", event.SourceHook, event.KindTurnUser, at, "", `{"prompt":"what do we know about VoxDei?"}`)
-	f.inject(BrainInjectionPrompt, at+50, []int64{f.mem[0].ID, f.mem[1].ID}, "voxdei")
+	f.event("s1", event.SourceHook, event.KindTurnUser, at, "", `{"prompt":"what do we know about LuxRea?"}`)
+	f.inject(BrainInjectionPrompt, at+50, []int64{f.mem[0].ID, f.mem[1].ID}, "luxrea")
 	f.event("s1", event.SourceHook, event.KindToolPre, at+5_000, "mcp__caprock__get_memory", fmt.Sprintf(`{"tool_input":{"id":%d}}`, f.mem[1].ID))
 	f.event("s1", event.SourceTranscript, event.KindTurnAssistant, at+20_000, "", `{"text":"Here is what I found."}`)
 	f.event("s1", event.SourceHook, event.KindAgentStop, at+30_000, "", `{}`)
@@ -125,8 +125,8 @@ func TestAnAnswerRepeatingOnlyTheTypedNameIsNotUse(t *testing.T) {
 	f := newUseFixture(t)
 	f.session("s1", "claude")
 	at := useT0 + 60_000
-	f.inject(BrainInjectionPrompt, at+50, []int64{f.mem[0].ID, f.mem[1].ID}, "voxdei")
-	end := f.turn("s1", at, "tell me about VoxDei pricing", "VoxDei pricing: I have not looked at it yet.")
+	f.inject(BrainInjectionPrompt, at+50, []int64{f.mem[0].ID, f.mem[1].ID}, "luxrea")
+	end := f.turn("s1", at, "tell me about LuxRea pricing", "LuxRea pricing: I have not looked at it yet.")
 	if _, err := JudgeBrainInjections(context.Background(), f.s.db, end+brainUseSettle+1, 10); err != nil {
 		t.Fatal(err)
 	}
@@ -139,8 +139,8 @@ func TestAnAnswerQuotingAMemoryIsUse(t *testing.T) {
 	f := newUseFixture(t)
 	f.session("s1", "claude")
 	at := useT0 + 60_000
-	f.inject(BrainInjectionPrompt, at+50, []int64{f.mem[0].ID, f.mem[1].ID}, "voxdei")
-	end := f.turn("s1", at, "how long can the VoxDei sample be?", "2nd Brain says to keep the onboarding voice sample under thirty seconds.")
+	f.inject(BrainInjectionPrompt, at+50, []int64{f.mem[0].ID, f.mem[1].ID}, "luxrea")
+	end := f.turn("s1", at, "how long can the LuxRea sample be?", "2nd Brain says to keep the onboarding voice sample under thirty seconds.")
 	if _, err := JudgeBrainInjections(context.Background(), f.s.db, end+brainUseSettle+1, 10); err != nil {
 		t.Fatal(err)
 	}
@@ -153,8 +153,8 @@ func TestATurnStillRunningIsNotJudged(t *testing.T) {
 	f := newUseFixture(t)
 	f.session("s1", "claude")
 	at := useT0 + 60_000
-	f.event("s1", event.SourceHook, event.KindTurnUser, at, "", `{"prompt":"VoxDei?"}`)
-	f.inject(BrainInjectionPrompt, at+50, []int64{f.mem[0].ID}, "voxdei")
+	f.event("s1", event.SourceHook, event.KindTurnUser, at, "", `{"prompt":"LuxRea?"}`)
+	f.inject(BrainInjectionPrompt, at+50, []int64{f.mem[0].ID}, "luxrea")
 	ctx := context.Background()
 	if n, err := JudgeBrainInjections(ctx, f.s.db, at+10*60_000, 10); err != nil || n != 0 {
 		t.Fatalf("judged %d, %v", n, err)

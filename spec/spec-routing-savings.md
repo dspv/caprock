@@ -91,7 +91,7 @@ Caprock's first incarnation was a context-compression proxy for Bedrock. Honest 
 Caprock users fall into two groups with different pain:
 
 - **Subscription users (Pro/Max, the majority of individual users).** They pay a flat monthly fee. Their pain is hitting usage limits. Dollars saved is a meaningless number for them; "share of limit spent on bulk I/O" is the meaningful one, and "buy back N% of your limit for $X/month of worker tokens" is the offer.
-- **API / Bedrock users (teams, enterprises, Vova's team, Wematch).** They pay per token. Dollars saved is exactly the number they want, per person and aggregated, because the aggregate is what a manager shows to finance.
+- **API / Bedrock users (teams, enterprises).** They pay per token. Dollars saved is exactly the number they want, per person and aggregated, because the aggregate is what a manager shows to finance.
 
 Neither group can currently tell how much of their spend is bulk I/O, and nobody in the market shows them.
 

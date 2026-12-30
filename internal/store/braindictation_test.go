@@ -34,12 +34,12 @@ func TestBrainDictationNames(t *testing.T) {
 		}
 	}
 	contabo := entity(BrainTopic, "Contabo", EntityCompany, "")
-	voxdei := entity(BrainTopic, "VoxDei", EntityProduct, "")
+	luxrea := entity(BrainTopic, "LuxRea", EntityProduct, "")
 	mikita := entity(BrainPerson, "Mikita Ostrova", "", "")
 	entity(BrainTopic, "onboarding", "", "") // a plain topic: never a name
 	secret := entity(BrainTopic, "Hushed", EntityProduct, "private")
 	mention("ops", contabo, 3)
-	mention("caprock", voxdei, 1)
+	mention("caprock", luxrea, 1)
 	mention("ops", mikita, 2)
 	mention("private", secret, 5)
 
@@ -51,7 +51,7 @@ func TestBrainDictationNames(t *testing.T) {
 	for _, n := range names {
 		got = append(got, n.Name)
 	}
-	want := []string{"VoxDei", "Contabo", "Mikita Ostrova"}
+	want := []string{"LuxRea", "Contabo", "Mikita Ostrova"}
 	if len(got) != len(want) {
 		t.Fatalf("names = %q, want %q", got, want)
 	}

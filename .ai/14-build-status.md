@@ -893,7 +893,7 @@ injection is a `brain_injections` row (migration 0098), counted in the 2nd
 Brain status's `handoff`; the handoff holdout's held-back group gets none;
 Settings → Memory between sessions → *Bring matching memories into my
 prompts* (on by default). Tested with fixtures in go test (a caprock prompt
-naming VoxDei gets zen-onboard-1's findings; "Werk" and "work" get nothing;
+naming LuxRea gets app-onboard-1's findings; "Werk" and "work" get nothing;
 once per session across a restart; a slow daemon is silence inside the
 budget). **Open: the reply's shape is not yet checked against a real
 `claude`** — one `UserPromptSubmit` in a live session naming a known

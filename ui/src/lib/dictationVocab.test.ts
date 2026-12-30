@@ -67,10 +67,10 @@ describe('the dictation vocabulary', () => {
     const c = contextPhrases({
       current: { project: 'caprock', git_branch: 'feat/ios-dictation', name: 'Phone voice', title: '', model_display: 'Opus 5.5' },
       sessions: [{ session_id: 'b', project: 'caprock-web', name: '', title: 'Landing copy', model_display: 'Sonnet 5' }],
-      projects: ['zen-onboard'],
+      projects: ['app-onboard'],
     })
     expect(c.slice(0, 4)).toEqual(['caprock', 'ios dictation', 'Phone voice', 'Opus 5.5'])
-    expect(c).toContain('zen onboard')
+    expect(c).toContain('app onboard')
     expect(c).toContain('caprock web')
     expect(c).toContain('Landing copy')
   })
@@ -84,12 +84,12 @@ describe('gathering the vocabulary for a dictation', () => {
     reads.sessions.mockResolvedValue({
       items: [
         { session_id: 's1', project: 'caprock', git_branch: 'feat/phone-voice', name: 'Voice fixes', title: '', model_display: 'Opus 5.5' },
-        { session_id: 's2', project: 'zen-onboard', git_branch: 'main', name: '', title: 'Onboarding', model_display: 'Sonnet 5' },
+        { session_id: 's2', project: 'app-onboard', git_branch: 'main', name: '', title: 'Onboarding', model_display: 'Sonnet 5' },
       ],
       total: 2,
     })
-    reads.projects.mockResolvedValue([{ name: 'caprock' }, { name: 'zen-onboard' }])
-    reads.names.mockResolvedValue({ names: [{ name: 'VoxDei', type: 'product', uses: 3, here: true }, { name: 'Hetzner', type: 'company', uses: 9 }] })
+    reads.projects.mockResolvedValue([{ name: 'caprock' }, { name: 'app-onboard' }])
+    reads.names.mockResolvedValue({ names: [{ name: 'LuxRea', type: 'product', uses: 3, here: true }, { name: 'Hetzner', type: 'company', uses: 9 }] })
   })
   afterEach(() => {
     clearLearned()
@@ -102,13 +102,13 @@ describe('gathering the vocabulary for a dictation', () => {
     expect(reads.names).toHaveBeenCalledWith('caprock', BRAIN_BUDGET)
     expect(v.slice(0, FIXED_TERMS.length)).toEqual([...FIXED_TERMS])
     const at = (p: string) => v.indexOf(p)
-    expect(at('VoxDei')).toBe(FIXED_TERMS.length)
+    expect(at('LuxRea')).toBe(FIXED_TERMS.length)
     expect(at('Hetzner')).toBe(FIXED_TERMS.length + 1)
     expect(at('caprock')).toBe(-1) // "Caprock" is a fixed term already
     expect(at('phone voice')).toBeGreaterThan(at('Hetzner'))
     expect(at('Voice fixes')).toBeGreaterThan(at('phone voice'))
-    expect(at('zen onboard')).toBeGreaterThan(at('Voice fixes'))
-    expect(at('Caprock Cloud')).toBeGreaterThan(at('zen onboard'))
+    expect(at('app onboard')).toBeGreaterThan(at('Voice fixes'))
+    expect(at('Caprock Cloud')).toBeGreaterThan(at('app onboard'))
     expect(v.length).toBeLessThanOrEqual(MAX_PHRASES)
     expect(CONTEXT_BUDGET).toBeGreaterThan(0)
   })
@@ -126,6 +126,6 @@ describe('gathering the vocabulary for a dictation', () => {
     const v = await gatherVocabulary('s1')
     expect(v).toContain('Claude Code')
     expect(v).toContain('phone voice')
-    expect(v).not.toContain('VoxDei')
+    expect(v).not.toContain('LuxRea')
   })
 })

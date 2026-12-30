@@ -752,7 +752,7 @@ cut; `scripts/changelog.py preview` prints that section now. The format is in
   changes it. Before your first start, a computer with no project of its own
   opens on the linked one that has them.
 - **chat:** tool calls in a row are one line that says what they did, such as
-  *14 steps · read 5 files, ran 4 commands, used Zencreator 5 times*; a click
+  *14 steps · read 5 files, ran 4 commands, used Democanvas 5 times*; a click
   opens them. A reply is no longer a screen of command lines.
 - **hand-overs:** the card asking you to approve a task one session gives
   another leads with what to do: where it goes, the task's first sentence in
@@ -2964,7 +2964,7 @@ cut; `scripts/changelog.py preview` prints that section now. The format is in
 
 - **brain:** a prompt brings 2nd Brain's memories only for a name it
   writes — a person, product, company or project 2nd Brain knows, or a word
-  written like a name (VoxDei, Win PC1, an acronym) that is not a common
+  written like a name (LuxRea, Win PC1, an acronym) that is not a common
   word. Ordinary words such as "runbook", "schedule" or "weekly limit" no
   longer bring unrelated memories, text Claude Code inserts on its own
   (reminders, other sessions' messages, task notices) is no longer read as
