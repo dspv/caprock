@@ -2984,6 +2984,15 @@ asking him (he asked for concrete answers to be picked):
   the machine that sends it; a phone never sends through (it has no alerts
   of its own to send).
 
+*Amended 2026-12-30 — files.* The owner asked an agent for a report as one
+PDF in this chat; the bot could send words and a share card only. `POST
+/v1/telegram/document` sends one file when asked, to the same one paired chat,
+and from a computer with no bot through the one that holds it. A message goes
+through for any computer allowed on the holder; a file only for one the owner
+ticked under *My computers*, so a work server cannot put a file in their chat.
+Naming the computer in the request sends one file and does not make this
+computer send its alerts there: that stays a choice in Settings.
+
 The wire, the queue's bounds and the status fields are in
 [03-contracts.md § One bot for all computers](03-contracts.md); the screens
 in [04-ui.md § Settings](04-ui.md).

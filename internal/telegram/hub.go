@@ -230,6 +230,18 @@ func (b *Bridge) HubPost(ctx context.Context, s Sender, m HubMessage) (int64, er
 	return msg.MessageID, nil
 }
 
+// HubDocument sends another computer's file to the paired chat, its caption
+// under a first line naming that computer. The API lets only one of the
+// user's own computers here (My computers).
+func (b *Bridge) HubDocument(ctx context.Context, s Sender, d Document) error {
+	d.Caption = strings.TrimRight("🖥 "+s.Name+"\n"+d.Caption, "\n")
+	err := b.SendDocument(ctx, d)
+	if errors.Is(err, ErrNotPaired) {
+		return ErrNotHolder
+	}
+	return err
+}
+
 // lateWords is a delay in the largest unit that fits: "3 min", "2 h".
 func lateWords(s int64) string {
 	switch {

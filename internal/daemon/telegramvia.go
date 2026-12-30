@@ -352,6 +352,43 @@ func (d *Daemon) TelegramHolders(ctx context.Context) []telegram.Candidate {
 	return out
 }
 
+// viaDocumentTimeout bounds handing a file to the holder: up to 10 MB through
+// the relay, then the holder's own upload to Telegram.
+const viaDocumentTimeout = 3 * time.Minute
+
+// SendTelegramDocument hands one file to the bot of another computer: machine,
+// by its id or its name here, or the one this computer sends through when "".
+// At once and without the queue: whoever asked waits for the outcome.
+func (d *Daemon) SendTelegramDocument(ctx context.Context, machine string, doc telegram.Document) error {
+	id := machine
+	if id == "" {
+		if id = d.config().TelegramVia; id == "" {
+			return telegram.ErrNotPaired
+		}
+	} else if d.machines != nil && d.machines.mgr() != nil {
+		id = ""
+		for _, m := range d.machines.List() {
+			if m.ID == machine || (id == "" && m.Name == machine) {
+				id = m.ID
+			}
+		}
+	}
+	if id == "" {
+		return fmt.Errorf("this computer reaches no computer called %s: %w", machine, telegram.ErrNotPaired)
+	}
+	dctx, cancel := context.WithTimeout(ctx, viaDocumentTimeout)
+	defer cancel()
+	err := d.hubClient(id).Document(dctx, doc)
+	var he *telegram.HubError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &he):
+		return fmt.Errorf("%s: %w", d.machineLabel(id), he)
+	}
+	return d.viaWords(id, err)
+}
+
 // errHasBot is choosing a holder on a machine with a bot of its own.
 var errHasBot = errors.New("this computer has its own Telegram bot: disconnect it first, or move it to the other computer")
 

@@ -34,6 +34,10 @@ type Sent struct {
 	Emoji      string
 	// Photo is a sendPhoto's file; Text is then its caption.
 	Photo []byte
+	// Document is a sendDocument's file and FileName its name; Text is then
+	// its caption.
+	Document []byte
+	FileName string
 	// Silent is a pin asked for without a notification.
 	Silent bool
 	At     time.Time
@@ -268,8 +272,8 @@ func (b *Bot) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in map[string]any
-	if method == "sendPhoto" {
-		b.photo(w, r)
+	if method == "sendPhoto" || method == "sendDocument" {
+		b.file(w, r, method)
 		return
 	}
 	_ = json.NewDecoder(r.Body).Decode(&in)
@@ -415,25 +419,31 @@ func (b *Bot) download(w http.ResponseWriter, rest string) {
 	_, _ = w.Write(data)
 }
 
-// photo takes a sendPhoto upload as Telegram does: multipart, chat_id,
-// caption and the file in `photo`.
-func (b *Bot) photo(w http.ResponseWriter, r *http.Request) {
+// file takes a sendPhoto or sendDocument upload as Telegram does: multipart,
+// chat_id, caption and the file in `photo` or `document`.
+func (b *Bot) file(w http.ResponseWriter, r *http.Request, method string) {
+	field := strings.ToLower(strings.TrimPrefix(method, "send"))
 	if err := r.ParseMultipartForm(20 << 20); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error_code": 400, "description": "Bad Request: not multipart"})
 		return
 	}
-	f, _, err := r.FormFile("photo")
+	f, head, err := r.FormFile(field)
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error_code": 400, "description": "Bad Request: there is no photo in the request"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error_code": 400, "description": "Bad Request: there is no " + field + " in the request"})
 		return
 	}
 	raw, _ := io.ReadAll(f)
 	_ = f.Close()
-	s := Sent{Method: "sendPhoto", ChatID: r.FormValue("chat_id"), Text: r.FormValue("caption"), Photo: raw, At: time.Now()}
+	s := Sent{Method: method, ChatID: r.FormValue("chat_id"), Text: r.FormValue("caption"), At: time.Now()}
+	if method == "sendPhoto" {
+		s.Photo = raw
+	} else {
+		s.Document, s.FileName = raw, head.Filename
+	}
 	b.mu.Lock()
-	b.calls = append(b.calls, "sendPhoto")
+	b.calls = append(b.calls, method)
 	b.nextMsg++
 	s.MessageID = b.nextMsg
 	b.sent = append(b.sent, s)

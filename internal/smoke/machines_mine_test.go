@@ -3,7 +3,9 @@
 package smoke
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"github.com/dspv/caprock/internal/peers"
+	"github.com/dspv/caprock/internal/telegram/telegramtest"
 )
 
 // box is one real daemon in its own home and data directory.
@@ -83,6 +86,8 @@ func TestMyComputersReachEachOther(t *testing.T) {
 	caprock := filepath.Join(bin, "caprock"+exe)
 	goBuild(t, caprock, "./cmd/caprock")
 	relayURL := "ws://" + startRelay(t, "127.0.0.1:0").addr
+	bot := telegramtest.New("7777:SMOKE-mine-token", "mine_bot")
+	defer bot.Close()
 	start := func(name string) mineBox {
 		home, data := filepath.Join(root, name+"-home"), filepath.Join(root, name+"-data")
 		for _, d := range []string{home, data} {
@@ -91,7 +96,7 @@ func TestMyComputersReachEachOther(t *testing.T) {
 			}
 		}
 		port := freePort(t)
-		env := append(daemonEnv(bin, home, data), "CAPROCK_SECRET_STORE=file")
+		env := append(daemonEnv(bin, home, data), "CAPROCK_SECRET_STORE=file", "CAPROCK_TELEGRAM_API="+bot.URL())
 		b := mineBox{name: name, data: data, base: "http://127.0.0.1:" + strconv.Itoa(port), env: env, p: startBinary(t, caprock, env, port, data, name)}
 		post(t, b.base+"/v1/pair/remote", `{"on":true,"relay":"`+relayURL+`"}`)
 		waitRemoteOnline(t, b.base, b.p)
@@ -168,6 +173,7 @@ func TestMyComputersReachEachOther(t *testing.T) {
 	}
 	phoneReachesThemAll(t, laptop, pc, mini, pcID, miniID)
 	agentsReachEachOther(t, laptop, pc, stand, pcID, standID)
+	aFileGoesThroughThePCsBot(t, laptop, pc, bot, pcID, standID)
 	if v := stand.view(t); len(v.reaches) != 0 || v.allowed != 1 {
 		t.Fatalf("a computer nobody ticked reaches %v and lets %d in", v.reaches, v.allowed)
 	}
@@ -392,5 +398,62 @@ func agentsReachEachOther(t *testing.T, laptop, pc, stand mineBox, pcID, standID
 		if code := callJSON(t, "POST", laptop.base+"/v1/m/"+pcID+"/v1/computers/"+p, `{}`, nil); code != 403 {
 			t.Fatalf("%s through the proxy: %d, want 403", p, code)
 		}
+	}
+}
+
+// aFileGoesThroughThePCsBot sends a file made on the laptop to the chat paired
+// on the PC, the largest one taken, whole; a computer that does not have the
+// laptop as its user's own refuses it.
+func aFileGoesThroughThePCsBot(t *testing.T, laptop, pc mineBox, bot *telegramtest.Bot, pcID, standID string) {
+	t.Helper()
+	file := bytes.Repeat([]byte("%PDF-1.7 \x00\xff"), (10<<20)/12)
+	send := func(machine string) (int, string) {
+		body, _ := json.Marshal(map[string]any{"name": "Überblick.pdf", "data": base64.StdEncoding.EncodeToString(file), "caption": "the report", "machine": machine})
+		var out struct {
+			Error string `json:"error"`
+		}
+		code := callJSON(t, "POST", laptop.base+"/v1/telegram/document", string(body), &out)
+		return code, out.Error
+	}
+	if code, why := send(pcID); code != 409 {
+		t.Fatalf("no bot on the PC yet: %d %s", code, why)
+	}
+	if code := callJSON(t, "PUT", pc.base+"/v1/telegram/token", `{"token":"`+bot.Token+`"}`, nil); code != 200 {
+		t.Fatalf("the PC's bot: %d", code)
+	}
+	var st struct {
+		ChatSet bool `json:"chat_set"`
+		Pairing struct {
+			Code string `json:"code"`
+		} `json:"pairing"`
+	}
+	callJSON(t, "POST", pc.base+"/v1/telegram/pair", "", &st)
+	bot.Say(4242, "Owner", "/start "+st.Pairing.Code)
+	for deadline := time.Now().Add(20 * time.Second); !st.ChatSet; time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the chat was not paired\n%s", pc.p.log())
+		}
+		getJSONAt(t, pc.base+"/v1/telegram", &st)
+	}
+	if code, why := send(""); code != 409 {
+		t.Fatalf("no computer named and none sent through: %d %s", code, why)
+	}
+	if code, why := send(standID); code != 409 || !strings.Contains(why, "My computers") {
+		t.Fatalf("a computer that does not have the laptop as its own: %d %s", code, why)
+	}
+	if code, why := send(pcID); code != 200 {
+		t.Fatalf("through the PC: %d %s\n%s\n%s", code, why, laptop.p.log(), pc.p.log())
+	}
+	n := 0
+	for _, s := range bot.Sent() {
+		if s.Method == "sendDocument" {
+			n++
+			if s.ChatID != "4242" || s.FileName != "Überblick.pdf" || !strings.HasPrefix(s.Text, "🖥 ") || !strings.HasSuffix(s.Text, "\nthe report") || !bytes.Equal(s.Document, file) {
+				t.Fatalf("the chat got %q with %q, %d bytes of %d, in %s", s.FileName, s.Text, len(s.Document), len(file), s.ChatID)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d files reached the chat, want one", n)
 	}
 }

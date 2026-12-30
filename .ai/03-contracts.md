@@ -323,8 +323,9 @@ machine must carry a device token** ([ADR-029](08-decisions.md)).
   /v1/projects/{id}/split`, `POST /v1/claude/bypass-consent` (ADR-041,
   amended 2026-11-26), and the Telegram hub's `GET /v1/telegram/hub`, `POST
   /v1/telegram/hub/messages`, `GET /v1/telegram/hub/presses`, `POST
-  /v1/telegram/hub/results` and `POST /v1/telegram/hub/handover` (ADR-047,
-  amended 2026-11-27; § Telegram bridge). A phone's limits do not apply to it
+  /v1/telegram/hub/results`, `POST /v1/telegram/hub/handover` and `POST
+  /v1/telegram/hub/documents` (ADR-047, amended 2026-11-27 and 2026-12-30;
+  § Telegram bridge). A phone's limits do not apply to it
   (`phoneLimited`): `POST /v1/agents` may name any folder, `command`, `args`
   and `chat`; the folder picker, `GET /v1/browse/stat`, `GET
   /v1/browse/repos` and `GET /v1/recent-dirs` use the machine's own root;
@@ -4646,6 +4647,7 @@ POST   /v1/telegram/pair      → a new one-time code (10 minutes); 409 with no 
 DELETE /v1/telegram/pair      → the code withdrawn
 DELETE /v1/telegram           → token, chat and telegram.json forgotten (the weekly report and alerts stop too)
 POST   /v1/telegram/photo     {png, caption} → {sent:true}; 409 with no bot or chat, 400 when png is not one base64 PNG ≤ 10 MB, 502 with Telegram's words
+POST   /v1/telegram/document  {name, data, caption?, machine?} → {sent:true}; 409 with no bot to send through or when that computer refuses, 400 for a body or file type it does not take, 502 with Telegram's words
 GET    /v1/telegram/holders   → {computers: [{id, name, holder, bot_username?, chat_name?, error?}]}: each computer this one reaches, asked whether it holds a bot
 PUT    /v1/telegram/via       {machine} → TelegramStatus; send through that computer's bot; 409 with a bot here, or when it holds none or cannot be reached
 DELETE /v1/telegram/via       → TelegramStatus; stop sending through it; what waited is dropped
@@ -4660,6 +4662,16 @@ to the paired chat — not through the alert outbox, and needing no alert kind
 or two-way chat on, only a bot and a chat — and only because the person
 clicked. Nothing is stored. The card and the caption are anonymous unless the
 person ticked **Show repo name** for that one share (04-ui.md § Share).
+
+`POST /v1/telegram/document` (2026-12-30) sends one file to the paired chat
+at once with `sendDocument`, under the photo route's rules: only when asked,
+no queue, nothing stored, the token never in an answer. `data` is the file in
+base64, at most 10 MB; `name` ends in a type `POST /v1/paste` takes (PDF,
+HTML, office files, data, source, images), keeps its letters in any script,
+loses its folders and control characters, and is cut to 120 characters before
+the ending. On a computer with no bot the file goes through another one's:
+`machine` (its id or its name in `GET /v1/machines`), else the one in
+`telegram_via`. `machine` alone changes no setting.
 
 `TelegramStatus` = `{bot_set, token_masked?, bot_username?, chat_set,
 chat_name?, manual_chat?, pairing?: {code, link?, expires_ms}, polling,
@@ -4776,6 +4788,7 @@ GET  /v1/telegram/hub            → {holder, bot_username?, chat_name?}
 POST /v1/telegram/hub/messages   {id, text, parse_mode?, buttons?: [[{text, action?|url?}]], reply?, late_s?} → {message_id}; 409 {reason:"not_holder"} with no bot or chat; 400 a message it will not post; 502 Telegram's words
 GET  /v1/telegram/hub/presses?wait=<s> → {presses: [{id, action, text?, reply?, at}]}; held up to 25 s while none waits
 POST /v1/telegram/hub/results    {id, label?, say?, react?, reply?} → {ok:true}; 404 for a message it never posted for that computer
+POST /v1/telegram/hub/documents  {name, data, caption?} → {sent:true}; 403 unless the computer is ticked under My computers here; 409 with no bot or chat; 400 a file it does not take; 502 Telegram's words
 POST /v1/telegram/hub/handover   → {token, chat_id, chat_name?, bot_id?, bot_username?, offset?}; 409 with no bot or chat
 ```
 
@@ -4791,6 +4804,11 @@ POST /v1/telegram/hub/handover   → {token, chat_id, chat_name?, bot_id?, bot_u
   `action: "reply"` with its `text`. The bridge reads updates while such a
   message from the last 24 hours exists, whatever this machine's own alert
   switches say.
+- **A file** (`hub/documents`, 2026-12-30) is checked again as `POST
+  /v1/telegram/document` checks it and posted with the caption under a first
+  line `🖥 <computer's name>`. It is narrower than a message: only one of the
+  user's own computers (`mine` in `machines.json` here, ADR-067) may send
+  one. Whoever asked gets the outcome; it is never queued or sent again.
 - **A press** toasts *Sent to <name>.* and waits for that computer, in
   memory, at most 100 per computer; each is handed over once (a press lost
   on the way is lost, never acted on twice). The holder asks nothing: the
