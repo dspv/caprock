@@ -13,6 +13,7 @@
 # Writes build, version, submit, destination, signing and whats_new to
 # $GITHUB_OUTPUT. Needs the full history with tags (fetch-depth: 0).
 set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
 
 out() { echo "$1=$2" >>"${GITHUB_OUTPUT:-/dev/stdout}"; }
 say() { echo "ios-decide: $*"; }
@@ -42,7 +43,7 @@ if ! git diff --quiet "$last" HEAD -- ios-app/ios ios-app/capacitor.config.json 
 fi
 
 hash_page() { (cd "$1/ui/dist-remote" && find . -type f | LC_ALL=C sort | xargs sha256sum); }
-build_page() { (cd "$1/ui" && npm ci --no-audit --no-fund --loglevel=error && npx vite build --mode remote >/dev/null); }
+build_page() { (cd "$1/ui" && bash "$here/npm-ci.sh" && npx vite build --mode remote >/dev/null); }
 
 if [ -z "$changed" ]; then
   root=$(git rev-parse --show-toplevel)

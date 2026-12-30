@@ -177,7 +177,9 @@ version, date or commit compiled in — and also counts a change to
 `ios/`, `capacitor.config.json` or the app's packages. Nothing new: the run
 ends with a notice. Something new: the version is the last one's minor plus
 one (`ios/1.13` → 1.14), *What's New* says *Fixes and improvements.*, and it
-goes all the way to App Review. Before building, it asks App Store Connect
+goes all the way to App Review. `npm ci` is tried four times, over about three
+minutes of waiting (`scripts/npm-ci.sh`): a runner without a network for that
+long stopped 0.253.0's. Before building, it asks App Store Connect
 whether another version is still with Apple, rejected, or unsent: App Store
 Connect then makes no new version, so the run skips the macOS build with a
 notice. Once a build is submitted, the job *tag ios/<version>* tags the

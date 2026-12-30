@@ -128,9 +128,9 @@ jobs:
           [ -n "$x" ] || { echo "::error::no released Xcode 27 on this runner"; exit 1; }
           sudo xcode-select -s "$x"
           xcodebuild -version
-      - run: npm ci
+      - run: bash ../ios-app/scripts/npm-ci.sh
         working-directory: ui
-      - run: npm ci
+      - run: bash scripts/npm-ci.sh
         working-directory: ios-app
       - name: plugin versions agree between ui/ and ios-app/
         run: node ios-app/scripts/check-versions.mjs
