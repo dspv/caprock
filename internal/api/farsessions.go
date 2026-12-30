@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/dspv/caprock/internal/pairing"
 	"github.com/dspv/caprock/internal/peers"
 )
 
@@ -75,24 +76,31 @@ var daemonOnlyFar = map[string]bool{"/v1/computers/tell": true, "/v1/computers/h
 // ErrFarSession is a note or a task for a session that is not live here.
 var ErrFarSession = errors.New("that session is not live on that computer any more")
 
-// farAsker is the user's own computer behind a request, or an answer sent.
-func (s *Server) farAsker(w http.ResponseWriter, r *http.Request) (FarComputer, bool) {
+// mineAsker is the user's own computer behind a request: allowed here and
+// ticked under My computers. Anything else is answered 403 and false.
+func (s *Server) mineAsker(w http.ResponseWriter, r *http.Request) (*pairing.Device, FarComputer, bool) {
 	dev := fromAllowedComputer(r)
 	if dev == nil {
 		s.failCode(w, http.StatusForbidden, errors.New(mineRefusal))
-		return FarComputer{}, false
-	}
-	if s.d.Far == nil {
-		s.failCode(w, http.StatusNotImplemented, errors.New("sessions across computers are not available"))
-		return FarComputer{}, false
+		return nil, FarComputer{}, false
 	}
 	for _, m := range s.mineHere() {
 		if dev.Key != "" && m.ID == dev.Key && m.Status != peers.StatusRevoked {
-			return FarComputer{ID: m.ID, Name: m.Name}, true
+			return dev, FarComputer{ID: m.ID, Name: m.Name}, true
 		}
 	}
 	s.failCode(w, http.StatusForbidden, errors.New("that computer does not have this one under My computers: link them with each other in Settings → Devices → Computers"))
-	return FarComputer{}, false
+	return nil, FarComputer{}, false
+}
+
+// farAsker is mineAsker for the routes about sessions.
+func (s *Server) farAsker(w http.ResponseWriter, r *http.Request) (FarComputer, bool) {
+	if s.d.Far == nil && fromAllowedComputer(r) != nil {
+		s.failCode(w, http.StatusNotImplemented, errors.New("sessions across computers are not available"))
+		return FarComputer{}, false
+	}
+	_, c, ok := s.mineAsker(w, r)
+	return c, ok
 }
 
 func (s *Server) farFail(w http.ResponseWriter, err error) {

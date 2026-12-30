@@ -8,6 +8,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
+	"strings"
+	"unicode"
 
 	"github.com/dspv/caprock/internal/agents"
 	"github.com/dspv/caprock/internal/pairing"
@@ -25,6 +28,7 @@ type TelegramController interface {
 	StartPairing() (telegram.Pairing, error)
 	CancelPairing()
 	SendPhoto(ctx context.Context, png []byte, caption string) error
+	SendDocument(ctx context.Context, d telegram.Document) error
 	// SendModule sends a private module's message to the paired chat
 	// (POST /v1/x/{id}/telegram) and returns its Telegram message id.
 	SendModule(ctx context.Context, m telegram.ModuleMessage) (int64, error)
@@ -45,6 +49,9 @@ type TelegramVia interface {
 	SetTelegramVia(ctx context.Context, id string) error
 	ClearTelegramVia(ctx context.Context) error
 	TakeTelegram(ctx context.Context, id string) error
+	// SendTelegramDocument sends one file through the bot of computer
+	// machine (id or name), or of the one this computer sends through.
+	SendTelegramDocument(ctx context.Context, machine string, d telegram.Document) error
 }
 
 // handleTelegramHub serves the holder's routes to another computer of the
@@ -253,6 +260,105 @@ func (s *Server) handleTelegramPhoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"sent": true})
+}
+
+// documentNameMax bounds a file's name in the chat, in characters.
+const documentNameMax = 120
+
+// readDocument reads {name, data, caption} for the paired chat: a type
+// POST /v1/paste takes, at most 10 MB. The name keeps its own letters, whatever
+// the script, because it is only shown, never a path here.
+func readDocument(r *http.Request) (machine string, d telegram.Document, err error) {
+	var body struct {
+		telegram.Document
+		Machine string `json:"machine"`
+	}
+	bad := errors.New(`body must be {"name": "report.pdf", "data": "<base64>", "caption": "…"}, the file at most 10 MB`)
+	if json.NewDecoder(io.LimitReader(r.Body, maxPhoto/3*4+64<<10)).Decode(&body) != nil || len(body.Data) == 0 || len(body.Data) > maxPhoto {
+		return "", d, bad
+	}
+	name := body.Name[strings.LastIndexAny(body.Name, `/\`)+1:]
+	name = strings.TrimSpace(strings.Map(func(c rune) rune {
+		if unicode.IsControl(c) || unicode.Is(unicode.Cf, c) || c == unicode.ReplacementChar {
+			return -1
+		}
+		return c
+	}, name))
+	ext := filepath.Ext(name)
+	stem := []rune(strings.TrimSuffix(name, ext))
+	if len(stem) == 0 || !pasteExts[strings.ToLower(ext)] {
+		return "", d, errors.New("`name` must end in a type Caprock sends; " + pasteAccepted())
+	}
+	if len(stem) > documentNameMax {
+		stem = stem[:documentNameMax]
+	}
+	body.Name = string(stem) + ext
+	return body.Machine, body.Document, nil
+}
+
+// handleTelegramDocument is POST /v1/telegram/document {"name", "data":
+// "<base64>", "caption"?, "machine"?}: one file sent to the owner's own paired
+// chat, now, with the photo route's rules. A computer with no bot sends it
+// through another's: `machine` (its id or name here), else the one it sends its
+// messages through. 409 with no bot to send through, 400 for a body or a file
+// type it does not take, 502 with Telegram's words. Nothing is kept.
+func (s *Server) handleTelegramDocument(w http.ResponseWriter, r *http.Request) {
+	if !s.requireTelegram(w) {
+		return
+	}
+	machine, doc, err := readDocument(r)
+	if err != nil {
+		s.failCode(w, http.StatusBadRequest, err)
+		return
+	}
+	err = telegram.ErrNotPaired
+	if machine == "" {
+		err = s.d.Telegram.SendDocument(r.Context(), doc)
+	}
+	if s.d.TelegramVia != nil && errors.Is(err, telegram.ErrNotPaired) {
+		err = s.d.TelegramVia.SendTelegramDocument(r.Context(), machine, doc)
+	}
+	var he *telegram.HubError
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]bool{"sent": true})
+	case errors.Is(err, telegram.ErrNotPaired):
+		s.failCode(w, http.StatusConflict, err)
+	case errors.As(err, &he) && he.Status < 500:
+		// The holder's refusal, in its words: no bot there, this computer
+		// not one of its own, or a Caprock without this route.
+		s.failCode(w, http.StatusConflict, err)
+	default:
+		s.failCode(w, http.StatusBadGateway, err)
+	}
+}
+
+// handleTelegramHubDocument is the holder's half, POST
+// /v1/telegram/hub/documents. A message may come from any computer allowed
+// here (handleTelegramHub); a file only from one the user ticked under My
+// computers, so a work server or somebody else's machine cannot send them one.
+func (s *Server) handleTelegramHubDocument(w http.ResponseWriter, r *http.Request) {
+	if !s.requireTelegram(w) {
+		return
+	}
+	dev, _, ok := s.mineAsker(w, r)
+	if !ok {
+		return
+	}
+	_, doc, err := readDocument(r)
+	if err != nil {
+		s.failCode(w, http.StatusBadRequest, err)
+		return
+	}
+	err = s.d.Telegram.HubDocument(r.Context(), telegram.Sender{ID: dev.ID, Name: dev.Name, Key: dev.Key}, doc)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]bool{"sent": true})
+	case errors.Is(err, telegram.ErrNotHolder):
+		s.failCode(w, http.StatusConflict, err)
+	default:
+		s.failCode(w, http.StatusBadGateway, err)
+	}
 }
 
 // ErrBypassConsent is StartSession refusing a Bypass start before the

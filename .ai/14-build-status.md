@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-30 — 0.254.0: the Telegram bot sends files
+
+Out of band, because the owner waited for a report as one PDF in the chat and the bot could send words and a share card only. `POST /v1/telegram/document` sends one file of up to 10 MB to the paired chat; from a computer with no bot it goes through the one that holds it, only between *My computers* ([ADR-047](08-decisions.md) amended). Tested between real daemons through a local relay with a stand-in for Telegram.
+
 ### 2026-12-30 — 0.253.1: pairs linked by hand count as the user's own, and a Nix copy keeps its path
 
 Fixes. *Link them with each other* left out a pair linked by hand before, so the far computer did not know the near one was the user's ([ADR-067](08-decisions.md), #1645). A copy installed with Nix wrote its store path into the login item, which an update leaves on the old version; it now writes the profile's link. That one was found by reading the code and is tested with a made-up store, not on a machine with Nix.

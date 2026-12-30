@@ -527,6 +527,24 @@ func (b *Bridge) SendPhoto(ctx context.Context, png []byte, caption string) erro
 	return err
 }
 
+// Document is one file for the paired chat, sent under its own name.
+type Document struct {
+	Name    string `json:"name"`
+	Data    []byte `json:"data"` // base64 in JSON
+	Caption string `json:"caption,omitempty"`
+}
+
+// SendDocument sends one file to the paired chat, now, as SendPhoto sends a
+// card (POST /v1/telegram/document): no queue, nothing kept.
+func (b *Bridge) SendDocument(ctx context.Context, d Document) error {
+	token, chat := b.Host.Bot()
+	if token == "" || chat == "" {
+		return ErrNotPaired
+	}
+	_, err := b.client(token).SendDocument(ctx, chat, d)
+	return err
+}
+
 // --- conversations ---
 
 // Converse marks a session as one the owner talks to from Telegram: its

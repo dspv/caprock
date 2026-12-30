@@ -6,6 +6,7 @@
 // check a token, getUpdates (long polling, so nothing listens for inbound
 // connections) to hear the pairing code, replies and button presses,
 // sendMessage, sendPhoto (a share card, only on the user's click),
+// sendDocument (a file, only when asked for),
 // editMessageReplyMarkup, editMessageText, setMessageReaction,
 // setMyCommands and answerCallbackQuery, and getFile with its download for
 // a photo, file or voice note forwarded to the bot (ADR-081). No webhook,
@@ -145,7 +146,7 @@ func (c *Client) call(ctx context.Context, method string, params, out any, timeo
 }
 
 // post sends one request body of the given type and decodes Telegram's
-// envelope; call (JSON) and SendPhoto (multipart) share it.
+// envelope; call (JSON) and sendFile (multipart) share it.
 func (c *Client) post(ctx context.Context, method, contentType string, body []byte, out any, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -454,14 +455,24 @@ func (c *Client) AnswerCallbackQuery(ctx context.Context, id, text string) error
 // MaxCaption is the longest photo caption Telegram takes, in characters.
 const MaxCaption = 1024
 
-// photoTimeout bounds a photo upload: a 2x card is a few hundred kilobytes,
-// and a slow uplink should not be cut off at a text message's deadline.
+// photoTimeout bounds a file upload: a 2x card is a few hundred kilobytes, a
+// document at most 10 MB, and a slow uplink should not be cut off at a text message's deadline.
 const photoTimeout = 60 * time.Second
 
 // SendPhoto posts one PNG with a plain-text caption to a chat
 // (multipart/form-data, as the Bot API takes a file upload). The caption is
 // cut to MaxCaption characters rather than refused.
 func (c *Client) SendPhoto(ctx context.Context, chatID string, png []byte, caption string) (Message, error) {
+	return c.sendFile(ctx, "sendPhoto", "photo", chatID, "caprock.png", png, caption)
+}
+
+// SendDocument posts one file under its name, as SendPhoto posts a picture:
+// Telegram keeps the bytes as they are and offers them for download.
+func (c *Client) SendDocument(ctx context.Context, chatID string, d Document) (Message, error) {
+	return c.sendFile(ctx, "sendDocument", "document", chatID, d.Name, d.Data, d.Caption)
+}
+
+func (c *Client) sendFile(ctx context.Context, method, field, chatID, name string, data []byte, caption string) (Message, error) {
 	if strings.TrimSpace(c.Token) == "" {
 		return Message{}, ErrNoToken
 	}
@@ -477,11 +488,11 @@ func (c *Client) SendPhoto(ctx context.Context, chatID string, png []byte, capti
 	if caption != "" {
 		_ = mw.WriteField("caption", caption)
 	}
-	fw, err := mw.CreateFormFile("photo", "caprock.png")
+	fw, err := mw.CreateFormFile(field, name)
 	if err != nil {
 		return Message{}, err
 	}
-	if _, err := fw.Write(png); err != nil {
+	if _, err := fw.Write(data); err != nil {
 		return Message{}, err
 	}
 	if err := mw.Close(); err != nil {
@@ -489,7 +500,7 @@ func (c *Client) SendPhoto(ctx context.Context, chatID string, png []byte, capti
 	}
 	var m Message
 	err = c.retrying(ctx, func() error {
-		return c.post(ctx, "sendPhoto", mw.FormDataContentType(), buf.Bytes(), &m, photoTimeout)
+		return c.post(ctx, method, mw.FormDataContentType(), buf.Bytes(), &m, photoTimeout)
 	})
 	return m, err
 }

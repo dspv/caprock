@@ -842,6 +842,9 @@ var computerRoutes = map[string]bool{
 	"GET /v1/telegram/hub/presses":   true,
 	"POST /v1/telegram/hub/results":  true,
 	"POST /v1/telegram/hub/handover": true,
+	// And a file for that chat, only from one of the user's own (My
+	// computers): the handler checks it (2026-12-30).
+	"POST /v1/telegram/hub/documents": true,
 }
 
 // What a person linked for Talks may do (ADR-110), and nothing else: not

@@ -23,6 +23,9 @@ const (
 	HubPressesPath  = "/v1/telegram/hub/presses"
 	HubResultsPath  = "/v1/telegram/hub/results"
 	HubHandoverPath = "/v1/telegram/hub/handover"
+	// HubDocumentsPath is not ServeHub's: the API checks the file and that
+	// it comes from one of the user's own computers.
+	HubDocumentsPath = "/v1/telegram/hub/documents"
 )
 
 // HubPressWait is the longest a presses request is held open.
@@ -35,6 +38,7 @@ type Hub interface {
 	HubPresses(ctx context.Context, s Sender, wait time.Duration) []HubPress
 	HubResult(ctx context.Context, s Sender, r HubResult) error
 	Handover(ctx context.Context, s Sender) (Handover, error)
+	HubDocument(ctx context.Context, s Sender, d Document) error
 }
 
 // maxHubBody bounds a message or a result: Telegram's own limit is 4096
@@ -202,6 +206,11 @@ func (c HubClient) Post(ctx context.Context, m HubMessage) (int64, error) {
 	}
 	err := c.call(ctx, http.MethodPost, HubMessagesPath, m, &out)
 	return out.MessageID, err
+}
+
+// Document hands the holder one file for the paired chat.
+func (c HubClient) Document(ctx context.Context, d Document) error {
+	return c.call(ctx, http.MethodPost, HubDocumentsPath, d, nil)
 }
 
 // Presses waits up to wait for presses and replies under this machine's

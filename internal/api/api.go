@@ -1197,6 +1197,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("DELETE /v1/telegram/pair", s.handleTelegramCancelPair)
 	m.HandleFunc("DELETE /v1/telegram", s.handleTelegramDisconnect)
 	m.HandleFunc("POST /v1/telegram/photo", s.handleTelegramPhoto)
+	m.HandleFunc("POST /v1/telegram/document", s.handleTelegramDocument)
 	// One bot for several computers (ADR-047, amended 2026-11-27): the
 	// holder's routes, for another computer only, and the sender's own.
 	m.HandleFunc("GET /v1/telegram/hub", s.handleTelegramHub)
@@ -1204,6 +1205,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("GET /v1/telegram/hub/presses", s.handleTelegramHub)
 	m.HandleFunc("POST /v1/telegram/hub/results", s.handleTelegramHub)
 	m.HandleFunc("POST /v1/telegram/hub/handover", s.handleTelegramHub)
+	m.HandleFunc("POST /v1/telegram/hub/documents", s.handleTelegramHubDocument)
 	m.HandleFunc("GET /v1/telegram/holders", s.handleTelegramHolders)
 	m.HandleFunc("PUT /v1/telegram/via", s.handleTelegramSetVia)
 	m.HandleFunc("DELETE /v1/telegram/via", s.handleTelegramClearVia)
