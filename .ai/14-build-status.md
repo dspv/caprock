@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-30 — 0.253.0: agents and one phone reach all of your computers
+
+The rest of *My computers*. A phone ticked once reaches every one of them, offline ones shown grey with the reason ([ADR-067](08-decisions.md) amended, #1641). `tell_session`, `neighbours` and `hand_over` reach sessions on them, a task still approved by the user where it was asked ([ADR-123](08-decisions.md) and [ADR-127](08-decisions.md) amended, #1642). Computers that share a 2nd Brain draw one picture: each kept names its own way, and a reader now keeps the home's ([ADR-118](08-decisions.md) amended, #1643). Tested on four daemons through a local relay, a linked computer nobody ticked among them; not yet between real computers.
+
 ### 2026-12-29 — 0.252.0: 2nd Brain goes only to the computers you tick, and your own computers all reach each other
 
 Released the same day as 0.251.0, out of band: a linked computer got a copy of the user's whole 2nd Brain by being linked. The owner found theirs on a work stand, where agents had answered from it. Each computer now has its own tick, off for old links too, checked by the side that sends and by the side that takes ([ADR-118](08-decisions.md) amended, #1636); until it is ticked nothing moves, and Settings and the 2nd Brain screen say so. Sharing itself had stood still for five days after a restart and now does not need a screen opened (#1635). *My computers* links the ones the user ticks with each other in one press, and removes one from all of them ([ADR-067](08-decisions.md) amended, #1637); tested on four daemons through a local relay, not yet on real computers over the internet. A phone still pairs with each computer on its own.
