@@ -33,10 +33,12 @@ const mineOnline = 20 * time.Second
 const mineLinkWait = 60 * time.Second
 
 // computerLinks is GET /v1/computers/links: who this computer is, and the
-// computers it reaches. Ids only: no name, relay or token.
+// computers it reaches, and those of them it has as the user's own. Ids
+// only: no name, relay or token.
 type computerLinks struct {
 	ID      string   `json:"id"`
 	Reaches []string `json:"reaches"`
+	Mine    []string `json:"mine"`
 }
 
 // MineLink is one direction between two of the user's computers.
@@ -70,11 +72,14 @@ func (s *Server) handleComputerLinks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) computerLinksHere() computerLinks {
-	out := computerLinks{ID: s.selfID(), Reaches: []string{}}
+	out := computerLinks{ID: s.selfID(), Reaches: []string{}, Mine: []string{}}
 	if s.d.Machines != nil {
 		for _, m := range s.d.Machines.List() {
 			if m.Status != peers.StatusRevoked {
 				out.Reaches = append(out.Reaches, m.ID)
+				if m.Mine {
+					out.Mine = append(out.Mine, m.ID)
+				}
 			}
 		}
 	}
@@ -174,6 +179,39 @@ func (s *Server) handleMeetComputer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"id": id})
 }
 
+// handleOwnComputer is POST /v1/computers/own {"id"}: the user ticked this
+// computer and that one, which this one reaches already, as their own on
+// another of them. A pair linked by hand before had nobody to say so here.
+func (s *Server) handleOwnComputer(w http.ResponseWriter, r *http.Request) {
+	dev := fromAllowedComputer(r)
+	if dev == nil {
+		s.failCode(w, http.StatusForbidden, errors.New(mineRefusal))
+		return
+	}
+	setter, ok := s.d.Machines.(mineSetter)
+	if !ok {
+		s.failCode(w, http.StatusNotImplemented, errors.New("that computer cannot keep which computers are yours"))
+		return
+	}
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil || req.ID == "" {
+		s.failCode(w, http.StatusBadRequest, errors.New(`send {"id": "<a computer this one reaches>"}`))
+		return
+	}
+	if _, err := s.d.Machines.Get(req.ID); err != nil {
+		writeJSON(w, machineErrStatus(err), map[string]string{"error": err.Error()})
+		return
+	}
+	if err := setter.SetMine(req.ID, true, false); err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.d.Log.Info("a linked computer is the user's own", "component", "api", "device", dev.ID, "device_name", dev.Name, "machine", req.ID)
+	writeJSON(w, http.StatusOK, map[string]string{"id": req.ID})
+}
+
 // part ends both directions between this computer and id, here.
 func (s *Server) part(ctx context.Context, id string) {
 	if s.d.Machines != nil {
@@ -262,6 +300,7 @@ func (s *Server) handleLinkMine(w http.ResponseWriter, r *http.Request) {
 		name    string
 		err     string
 		reaches map[string]bool
+		mine    map[string]bool
 	}
 	boxes := map[string]*box{}
 	ids := []string{}
@@ -272,7 +311,7 @@ func (s *Server) handleLinkMine(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if boxes[id] == nil {
-			boxes[id] = &box{name: m.Name, reaches: map[string]bool{}}
+			boxes[id] = &box{name: m.Name, reaches: map[string]bool{}, mine: map[string]bool{}}
 			ids = append(ids, id)
 		}
 	}
@@ -293,6 +332,9 @@ func (s *Server) handleLinkMine(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, to := range l.Reaches {
 			boxes[id].reaches[to] = true
+		}
+		for _, to := range l.Mine {
+			boxes[id].mine[to] = true
 		}
 	}
 	links := []MineLink{}
@@ -315,6 +357,11 @@ func (s *Server) handleLinkMine(w http.ResponseWriter, r *http.Request) {
 			case l.Error != "":
 			case boxes[from].reaches[to]:
 				l.State = "already"
+				if !boxes[from].mine[to] {
+					if _, why := s.farCall(ctx, from, http.MethodPost, "/v1/computers/own", map[string]string{"id": to}, nil); why != "" {
+						l.State, l.Error = "failed", boxes[from].name+": "+why
+					}
+				}
 			default:
 				if err := s.linkOne(ctx, from, to, self); err != nil {
 					l.Error = err.Error()

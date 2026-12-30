@@ -54,7 +54,7 @@ var computerMayAlso = map[string]bool{
 	// One 2nd Brain across the owner's computers: the home's round (ADR-118).
 	"POST /v1/brain/sync": true,
 	// The owner's own computers linked with each other (ADR-067, 2026-12-29).
-	"GET /v1/computers/links": true, "POST /v1/computers/introduce": true, "POST /v1/computers/meet": true, "POST /v1/computers/part": true,
+	"GET /v1/computers/links": true, "POST /v1/computers/introduce": true, "POST /v1/computers/meet": true, "POST /v1/computers/own": true, "POST /v1/computers/part": true,
 	// A phone the owner let into all of them, brought and taken back (ADR-067, 2026-12-30).
 	"POST /v1/computers/phone": true, "POST /v1/computers/phone/remove": true,
 	// Notes and approved tasks between sessions on them (ADR-123 and ADR-127, 2026-12-30).

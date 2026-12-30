@@ -514,7 +514,9 @@ the target runs its ordinary Host and gate, and pairs it as a computer
   /v1/machines/mine/{id}`** (loopback only) removes that one from every `mine`
   computer and from this one, both ways: `{removed, missed: [name…]}`, the
   ones that did not answer. Asked through the link by a computer allowed here
-  (`computerRoutes`): `GET /v1/computers/links` → `{id, reaches: [id…]}`;
+  (`computerRoutes`): `GET /v1/computers/links` → `{id, reaches: [id…],
+  mine: [id…]}`; `POST /v1/computers/own` `{id}` marks one it reaches already
+  as `mine` (2026-12-30: a pair linked by hand before was left unmarked there);
   `POST /v1/computers/introduce` `{id}` → `{link}`, whose code only the
   computer with that relay key can redeem and which is allowed at once (`409`
   while a code for another device is live); `POST /v1/computers/meet`

@@ -98,15 +98,15 @@ func TestMyComputersReachEachOther(t *testing.T) {
 		return b
 	}
 	laptop, pc, mini, stand := start("laptop"), start("pc"), start("mini"), start("stand")
-	link := func(b mineBox) string {
+	linkFrom := func(a, b mineBox) string {
 		out := runCLI(t, caprock, b.env, "pair", "--computer", "--no-wait")
 		for _, f := range strings.Fields(out) {
 			if !strings.Contains(f, "#/pair?") {
 				continue
 			}
 			var st machineStatus
-			if code := callJSON(t, "POST", laptop.base+"/v1/machines", `{"link":`+strconv.Quote(strings.Trim(f, "'"))+`}`, &st); code != 200 {
-				t.Fatalf("linking %s: %d\n%s", b.name, code, laptop.p.log())
+			if code := callJSON(t, "POST", a.base+"/v1/machines", `{"link":`+strconv.Quote(strings.Trim(f, "'"))+`}`, &st); code != 200 {
+				t.Fatalf("linking %s: %d\n%s", b.name, code, a.p.log())
 			}
 			var ps struct {
 				Devices []struct {
@@ -125,12 +125,17 @@ func TestMyComputersReachEachOther(t *testing.T) {
 		t.Fatalf("%s printed no link:\n%s", b.name, out)
 		return ""
 	}
+	link := func(b mineBox) string { return linkFrom(laptop, b) }
 	pcID, miniID, standID := link(pc), link(mini), link(stand)
+	// The PC already reaches the laptop, linked by hand: it has to learn that
+	// the laptop is the user's own as well.
+	linkFrom(pc, laptop)
 
 	type answer struct {
 		Links []struct {
-			FromName, ToName string
-			State, Error     string
+			From         string `json:"from"`
+			ToName       string `json:"to_name"`
+			State, Error string
 		} `json:"links"`
 	}
 	mine := func(want string) {
@@ -141,7 +146,11 @@ func TestMyComputersReachEachOther(t *testing.T) {
 			t.Fatalf("my computers: %d %+v\n%s", code, got, laptop.p.log())
 		}
 		for _, l := range got.Links {
-			if l.State != want {
+			wantHere := want
+			if l.From == pcID && l.ToName == "this computer" {
+				wantHere = "already" // linked by hand above
+			}
+			if l.State != wantHere {
 				t.Fatalf("a pair is %q (%s), want %q\nlaptop:\n%s\npc:\n%s\nmini:\n%s", l.State, l.Error, want, laptop.p.log(), pc.p.log(), mini.p.log())
 			}
 		}
