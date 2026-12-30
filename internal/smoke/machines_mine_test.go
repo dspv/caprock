@@ -334,6 +334,46 @@ func agentsReachEachOther(t *testing.T, laptop, pc, stand mineBox, pcID, standID
 	if code := callJSON(t, "POST", laptop.base+"/v1/handovers", `{"from":"`+asker+`","to":"`+builder+`","task":"Run the tests."}`, nil); code != 409 {
 		t.Fatalf("a hand-over to a session Caprock did not start there: %d, want 409", code)
 	}
+	// Linked but not ticked: nothing goes to it or comes from it, neither a
+	// name in the list, nor a message, nor a task.
+	const away = "cccc3333-away"
+	begin(stand, away)
+	var view struct {
+		Computers []struct {
+			ID       string `json:"id"`
+			Sessions []struct {
+				ID string `json:"session_id"`
+			} `json:"sessions"`
+		} `json:"computers"`
+	}
+	getJSONAt(t, laptop.base+"/v1/neighbours?scope=computers&session="+asker, &view)
+	if len(view.Computers) != 2 {
+		t.Fatalf("the laptop asks %+v, want the PC and the mini", view.Computers)
+	}
+	for _, c := range view.Computers {
+		if c.ID == standID {
+			t.Fatal("the laptop asked a computer nobody ticked who is live on it")
+		}
+	}
+	view.Computers = nil
+	getJSONAt(t, stand.base+"/v1/neighbours?scope=computers&session="+away, &view)
+	if len(view.Computers) != 0 {
+		t.Fatalf("a computer nobody ticked sees %+v", view.Computers)
+	}
+	for _, c := range []struct {
+		from     mineBox
+		id, goal string
+	}{{laptop, asker, away}, {stand, away, asker}} {
+		if code, why := tell(c.from, c.id, c.goal, "hello"); code != 404 {
+			t.Fatalf("a message from %s: %d %s, want 404", c.from.name, code, why)
+		}
+		if code := callJSON(t, "POST", c.from.base+"/v1/handovers", `{"from":"`+c.id+`","to":"`+c.goal+`","task":"Run the tests."}`, nil); code != 404 {
+			t.Fatalf("a hand-over from %s: %d, want 404", c.from.name, code)
+		}
+	}
+	if got := inbox(stand, away); len(got) != 0 {
+		t.Fatalf("a computer nobody ticked received %+v", got)
+	}
 	// A computer nobody ticked answers nothing, and no local client states
 	// an approval through the proxy.
 	if code := callJSON(t, "GET", laptop.base+"/v1/m/"+standID+"/v1/computers/sessions", "", nil); code != 403 {

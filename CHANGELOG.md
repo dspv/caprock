@@ -12,6 +12,28 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.253.0] - 2026-12-30
+
+### Added
+
+- **cockpit:** a release build that stopped has a button beside it: *Re-run*
+  when GitHub gave a job no machine, *Fix* when a job really failed. The line
+  says which of the two it was.
+- **phone:** all your computers on one phone, with nothing more to scan. Press
+  *Reach all my computers* beside the phone in Settings → Devices → Use on your
+  phone, and New agent on the phone lists every computer of yours. One that is
+  off stays in the list, grey, with the reason.
+- **agents:** agents on your linked computers reach each other. One can message
+  a session on another of your computers, or ask you to approve a task for it;
+  you approve it where it was asked, and hear how it went.
+
+### Fixed
+
+- **2nd brain:** computers that share one 2nd Brain draw the same picture. A
+  name kept as a topic on one and a project on another is one circle on each,
+  memories are linked to the same names, and the small preview shows the same
+  memories.
+
 ## [0.252.0] - 2026-12-29
 
 ### Added
