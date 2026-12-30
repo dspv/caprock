@@ -114,3 +114,14 @@ func TestMCPCommandWithoutADaemon(t *testing.T) {
 		t.Errorf("answer %s", out.String())
 	}
 }
+
+// An agent is told where to send a file for the user, at this daemon's own
+// port, and to do it only when asked.
+func TestMCPFileInstructionsNameTheRoute(t *testing.T) {
+	got := mcpFileInstructions("http://127.0.0.1:4173")
+	for _, want := range []string{" When the user asks", "POST http://127.0.0.1:4173/v1/telegram/document,", "GET http://127.0.0.1:4173/v1/telegram/holders"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q is missing in %q", want, got)
+		}
+	}
+}

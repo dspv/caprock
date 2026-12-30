@@ -34,6 +34,15 @@ const mcpInstructions = "You are running on a machine where Caprock keeps the us
 	"and module_docs and module_doc for what the user's Caprock modules publish to agents. " +
 	"All read-only except tell_session, inbox, hand_over and start_teammate."
 
+// mcpFileInstructions says how to send the user a file in Telegram, at the
+// running daemon's address: a route and not a tool, because a file's bytes in
+// a tool call would pass through the model.
+func mcpFileInstructions(base string) string {
+	return " When the user asks for a file in Telegram (a PDF, a web page), send it from a shell: POST " + base + "/v1/telegram/document, " +
+		"Content-Type application/json, {name, data (the file in base64, at most 10 MB), caption}. If it answers that no bot is connected, " +
+		"add machine, the name of the user's computer that has it (GET " + base + "/v1/telegram/holders)."
+}
+
 // mcpCmd is `caprock mcp`: the MCP server on stdio (ADR-078). The
 // user's agent starts it — `claude mcp add caprock -- caprock mcp` — and it
 // answers from the running daemon. Stdout carries the protocol and nothing
@@ -105,6 +114,9 @@ func runMCP(ctx context.Context, cmd *cobra.Command) error {
 		if extra := teamMCPTools(dd, cwd); len(extra) > 0 {
 			tools, instr = append(tools, extra...), instr+teamMCPInstructions
 		}
+	}
+	if base, err := client.Base(); err == nil {
+		instr += mcpFileInstructions(base)
 	}
 	srv := &mcp.Server{
 		Name:         "caprock",

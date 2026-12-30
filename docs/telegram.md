@@ -128,6 +128,23 @@ in your own terminal is watched — you get its alerts — but Caprock never typ
 into a process it did not start. A reply to one answers *I can only watch this
 one*; continue it in Caprock to talk to it from Telegram.
 
+## Get a file in Telegram
+
+Ask an agent, in any session: *send me this report as a PDF in Telegram*. It
+sends the file to your paired chat through your bot, up to 10 MB: PDF, web
+pages, office files, pictures, text and source. It works on every computer
+under *My computers*, also when the bot is set up on another one, which has
+to be on at that moment: a file does not wait in a queue.
+
+A script can do the same:
+
+```bash
+printf '{"name":"report.pdf","caption":"Today","data":"%s"}' "$(base64 < report.pdf | tr -d '\n')" |
+  curl -X POST -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:22776/v1/telegram/document
+```
+
+With the bot on another computer, add `"machine":"<its name in Caprock>"`.
+
 ## One bot for all your computers
 
 Telegram lets one computer at a time read a bot, so you set the bot up on one
@@ -179,7 +196,12 @@ Telegram can read everything the bot sends. That is:
 - **Forwards:** the *Where to?* question with your running sessions' names
   and states, then what happened (*✓ Sent to …*). The answer to a forward
   only when you turned *Reply here* on. A forwarded photo, file or voice
-  note is downloaded from Telegram to your computer; nothing is uploaded.
+  note is downloaded from Telegram to your computer; the forward itself
+  uploads nothing.
+- **Files:** a file you ask an agent for, or a program on your computer
+  sends, with `POST /v1/telegram/document`: up to 10 MB, with its name and
+  caption, to your paired chat. Caprock keeps no copy. From another computer
+  it goes through the one that has the bot, only between *My computers*.
 - **A private module's messages** (only with an admin key and a module
   installed): the module's name on the first line, then the text and the
   button labels the module wrote, to your paired chat and no other. A button
