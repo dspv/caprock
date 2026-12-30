@@ -12,6 +12,18 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.254.1] - 2026-12-30
+
+### Changed
+
+- **Telegram:** agents in every project are told how to send you a file, so
+  *send me this as a PDF in Telegram* works in any session.
+
+### Fixed
+
+- **Notifications:** a click on a notification opens that session's tab. When
+  the session was not waiting for you, it opened the Dashboard's page of it.
+
 ## [0.254.0] - 2026-12-30
 
 ### Added

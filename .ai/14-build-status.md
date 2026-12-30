@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-30 — 0.254.1: a notification's click opens the session's tab
+
+A fix out of band, reported by the owner minutes after it happened. A click on a notification of a finished turn opened the Dashboard's page of that session, because the click event only knew the tabs of sessions in the inbox. It now opens the tab as a row on Home does. The macOS log of that click shows the app received it; the fix itself is tested in the page's tests, not by a click on a real notification.
+
 ### 2026-12-30 — 0.254.0: the Telegram bot sends files
 
 Out of band, because the owner waited for a report as one PDF in the chat and the bot could send words and a share card only. `POST /v1/telegram/document` sends one file of up to 10 MB to the paired chat; from a computer with no bot it goes through the one that holds it, only between *My computers* ([ADR-047](08-decisions.md) amended). Tested between real daemons through a local relay with a stand-in for Telegram.

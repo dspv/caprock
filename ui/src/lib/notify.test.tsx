@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NotifyFrame } from './live'
 import { live } from './live'
 import { CLICK_WINDOW_MS, Notifier, clicksReported, machineSessionHash, promptRoute, useOsNotifications, type Viewing } from './notify'
+import { OPEN_SESSION_EVENT } from './shell'
 
 const approval = (over: Partial<NotifyFrame> = {}): NotifyFrame => ({
   id: 'approval-s1-1',
@@ -220,5 +221,23 @@ describe('useOsNotifications', () => {
     live.handle(frame('app-1'))
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('notify', expect.objectContaining({ title: 'Needs approval · caprock' })))
     unmount()
+  })
+
+  it('opens the session in its tab when the window coming forward is the click (Windows)', async () => {
+    const invoke = vi.fn(async () => undefined)
+    ;(window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = { invoke }
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    const opened = vi.fn()
+    const on = (e: Event) => opened((e as CustomEvent<unknown>).detail)
+    window.addEventListener(OPEN_SESSION_EVENT, on)
+    const { unmount } = renderHook(() => useOsNotifications('s9'))
+    live.handle(frame('win-1'))
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('notify', expect.anything()))
+    window.dispatchEvent(new Event('focus'))
+    await vi.waitFor(() => expect(opened).toHaveBeenCalledWith('s1'))
+    window.removeEventListener(OPEN_SESSION_EVENT, on)
+    unmount()
+    vi.restoreAllMocks()
   })
 })

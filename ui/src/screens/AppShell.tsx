@@ -801,20 +801,21 @@ export function AppShell() {
     else setToast('Nothing is waiting on you.')
   }, [model.inbox, focused?.sessionId, onOpenInbox])
 
-  // The menu bar or tray and the badge (WP-10); a waiting session clicked
-  // there arrives as an event from the shell.
+  // The menu bar or tray and the badge (WP-10); a session clicked there, or
+  // a notification's click, arrives as an event from the shell. It opens the
+  // session's tab whether or not the session waits: a notification that a
+  // turn finished names one that may not be in the inbox, and it used to
+  // land on the Dashboard's page of it (owner, 2026-12-30).
   useShellTray(model.inbox, model.done, focused?.sessionId)
+  const openFromShellRef = useRef<(id: string) => void>(() => {})
   useEffect(() => {
     const onOpen = (e: Event) => {
       const id = (e as CustomEvent<unknown>).detail
-      if (typeof id !== 'string') return
-      const item = model.inbox.find((i) => i.session.session_id === id)
-      if (item) onOpenInbox(item)
-      else location.hash = `#/session/${encodeURIComponent(id)}`
+      if (typeof id === 'string' && id) openFromShellRef.current(id)
     }
     window.addEventListener(OPEN_SESSION_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_SESSION_EVENT, onOpen)
-  }, [model.inbox, onOpenInbox])
+  }, [])
   const onSelectProject = useCallback((id: string) => {
     setChangesView((cur) => (cur && cur.projectId !== id ? null : cur))
     dispatch({ type: 'project', projectId: id })
@@ -2599,6 +2600,16 @@ export function AppShell() {
     openSession(s, placeOf(id)?.node.project.id ?? activeProjectId)
   }, [sessionsById, openSession, placeOf, activeProjectId, goHash])
   openSessionRef.current = openSessionById
+  // The shell's click (a notification, the tray) wants the tab even of a
+  // session this window does not list yet: the daemon is asked for it. A
+  // Codex worker's run, unlisted for good, keeps its page from Now's tree.
+  openFromShellRef.current = (id: string) => {
+    if (sessionsById.has(id)) { openSessionById(id); return }
+    api.session(id, { light: true }).then(
+      (d) => { openSession(d, placeOf(id)?.node.project.id ?? activeProjectId); refresh() },
+      () => openSessionById(id),
+    )
+  }
   // A session started with open_tab (POST /v1/agents, `caprock new --open`;
   // lib/pendingTabs.ts) gets a tab at the end of the strip, in the
   // background: the tab in front, the project in front and the route stay.

@@ -47,7 +47,7 @@ import { api } from './api'
 import { isTauri } from './appmode'
 import { live, type NotifyFrame } from './live'
 import { href } from './router'
-import { OPEN_ROUTE_EVENT, SHOWN_EVENT, notifyRoute } from './shell'
+import { OPEN_ROUTE_EVENT, OPEN_SESSION_EVENT, SHOWN_EVENT, notifyRoute } from './shell'
 import { machineBase } from './machinepage'
 
 /** How long after a notification the app coming forward counts as its click. */
@@ -241,7 +241,12 @@ export function useOsNotifications(sessionId: string | undefined): void {
       invoke,
       viewing: () => ({ focused: document.hasFocus(), sessionId: front.current }),
       stillWaiting: promptStillWaits,
-      open: (n) => { location.hash = n.session_id ? promptRoute(n) : (notifyRoute(n.route) ?? location.hash) },
+      // A session of this computer opens in its tab, as the shell's own click
+      // event does; another computer's and a module's, at their route.
+      open: (n) => {
+        if (n.session_id && !n.machine) window.dispatchEvent(new CustomEvent(OPEN_SESSION_EVENT, { detail: n.session_id }))
+        else location.hash = n.session_id ? promptRoute(n) : (notifyRoute(n.route) ?? location.hash)
+      },
       clicksReported: clicksReported(),
     })
     const off = live.onFrame((f) => {
