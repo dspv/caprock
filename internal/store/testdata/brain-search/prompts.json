@@ -1,5 +1,5 @@
 [
-  {"prompt": "Have we looked at VoxDei before?", "project": "atlas", "want": ["voxdei", "voxprice"], "why": "a product another project knows"},
+  {"prompt": "Have we looked at LuxRea before?", "project": "atlas", "want": ["luxrea", "voxprice"], "why": "a product another project knows"},
   {"prompt": "ask Mia Okafor about the footer", "project": "atlas", "want": ["mia"], "why": "a person"},
   {"prompt": "fix the failing test and push it", "project": "atlas", "want": [], "why": "names nothing"},
   {"prompt": "what is the theme of this talk?", "project": "atlas", "want": [], "why": "a common word that is also a keyword"},

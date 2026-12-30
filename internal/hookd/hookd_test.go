@@ -485,7 +485,7 @@ func TestPromptRecallReply(t *testing.T) {
 	var asked []string
 	h.Recall = func(_ context.Context, p Payload) []byte {
 		asked = append(asked, p.Prompt)
-		if strings.Contains(p.Prompt, "VoxDei") {
+		if strings.Contains(p.Prompt, "LuxRea") {
 			return reply
 		}
 		return nil
@@ -496,7 +496,7 @@ func TestPromptRecallReply(t *testing.T) {
 			after++
 		}
 	}
-	body := []byte(`{"session_id":"s-r","prompt_id":"p1","hook_event_name":"UserPromptSubmit","prompt":"what is VoxDei","cwd":"/home/u/caprock"}`)
+	body := []byte(`{"session_id":"s-r","prompt_id":"p1","hook_event_name":"UserPromptSubmit","prompt":"what is LuxRea","cwd":"/home/u/caprock"}`)
 	rr := post(h, "secret", body)
 	if rr.Code != http.StatusOK || rr.Header().Get("Content-Type") != "application/json" || !bytes.Equal(rr.Body.Bytes(), reply) {
 		t.Fatalf("recall reply: %d %s", rr.Code, rr.Body.String())
@@ -504,7 +504,7 @@ func TestPromptRecallReply(t *testing.T) {
 	if rr := post(h, "secret", []byte(`{"session_id":"s-r","prompt_id":"p2","hook_event_name":"UserPromptSubmit","prompt":"hello"}`)); rr.Code != http.StatusNoContent {
 		t.Fatalf("no recall: %d", rr.Code)
 	}
-	if rr := post(h, "secret", []byte(`{"session_id":"s-r","prompt_id":"p3","agent_id":"a1","hook_event_name":"UserPromptSubmit","prompt":"VoxDei"}`)); rr.Code != http.StatusNoContent {
+	if rr := post(h, "secret", []byte(`{"session_id":"s-r","prompt_id":"p3","agent_id":"a1","hook_event_name":"UserPromptSubmit","prompt":"LuxRea"}`)); rr.Code != http.StatusNoContent {
 		t.Fatalf("a subagent's prompt was answered: %d", rr.Code)
 	}
 	if len(asked) != 2 || after != 2 {

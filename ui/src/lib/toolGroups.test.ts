@@ -8,7 +8,7 @@ const say = (text: string): ChatMessage => ({ id: ++id, kind: 'assistant', ts: '
 
 describe('foldSteps', () => {
   it('makes each run of two or more calls one row, a lone call stays itself', () => {
-    const a = say('Checking ZenCreator.')
+    const a = say('Checking DemoCanvas.')
     const c1 = call('ToolSearch'), c2 = call('Bash'), c3 = call('Read')
     const b = say('Balance is fine.')
     const c4 = call('Read')
@@ -23,15 +23,15 @@ describe('foldSteps', () => {
 describe('stepsSummary', () => {
   it('says what the calls did, in the order they first came, in plain words', () => {
     const calls = [
-      call('ToolSearch'), call('Bash'), call('Read'), call('mcp__claude_ai_Zencreator__zencreator_get_tool_schema'),
-      call('mcp__claude_ai_Zencreator__zencreator_get_me'), call('Read'), call('Bash'), call('WebFetch'), call('Edit'), call('Frobnicate'),
+      call('ToolSearch'), call('Bash'), call('Read'), call('mcp__claude_ai_Democanvas__democanvas_get_tool_schema'),
+      call('mcp__claude_ai_Democanvas__democanvas_get_me'), call('Read'), call('Bash'), call('WebFetch'), call('Edit'), call('Frobnicate'),
     ]
-    expect(stepsSummary(calls)).toBe('searched, ran 2 commands, read 2 files, used Zencreator 2 times, opened a web page, edited a file, used Frobnicate')
+    expect(stepsSummary(calls)).toBe('searched, ran 2 commands, read 2 files, used Democanvas 2 times, opened a web page, edited a file, used Frobnicate')
     expect(stepsSummary([call('Read'), call('mcp__github__get_issue')])).toBe('read a file, used github once')
   })
 
   it('names an MCP server as a person knows it', () => {
-    expect(mcpServer('mcp__claude_ai_Zencreator__zencreator_run_and_wait')).toBe('Zencreator')
+    expect(mcpServer('mcp__claude_ai_Democanvas__democanvas_run_and_wait')).toBe('Democanvas')
     expect(mcpServer('mcp__caprock__search_memories')).toBe('caprock')
   })
 

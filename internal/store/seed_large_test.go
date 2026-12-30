@@ -53,7 +53,7 @@ func TestSeedLargeDB(t *testing.T) {
 	seedHistory(t, s, repos, target)
 }
 
-var seedRepoNames = []string{"caprock", "caprock-web", "amarketer", "infra", "notes", "mobile", "billing", "playground"}
+var seedRepoNames = []string{"caprock", "caprock-web", "atlas", "infra", "notes", "mobile", "billing", "playground"}
 
 var seedDirs = []string{"internal/store", "internal/api", "ui/src/components", "ui/src/screens", "cmd/caprock", ".ai", "docs", "scripts", "app/src", "testdata"}
 

@@ -77,17 +77,17 @@ describe('what a scan found', () => {
   })
 
   it('repositories ticked one by one, from anywhere, are one project with the first as home', () => {
-    let picks = togglePick(new Map(), 'C:\\dev\\ai-crm', 'ai-crm')
+    let picks = togglePick(new Map(), 'C:\\dev\\app-crm', 'app-crm')
     expect(pickedLabel(picks.size)).toBe('1 selected · tick one more')
-    picks = togglePick(picks, 'D:\\work\\ai-notary', 'ai-notary')
+    picks = togglePick(picks, 'D:\\work\\app-notary', 'app-notary')
     expect(pickedLabel(picks.size)).toBe('2 selected · Continue')
-    expect(pickedLabel(togglePick(picks, 'C:\\dev\\ai-crm', 'ai-crm').size)).toBe('1 selected · tick one more')
+    expect(pickedLabel(togglePick(picks, 'C:\\dev\\app-crm', 'app-crm').size)).toBe('1 selected · tick one more')
     expect(pickedLabel(0)).toBe('Tick two or more')
     const f: Found = { kind: 'chosen', repos: [...picks].map(([path, name]) => ({ path, name })) }
     expect(foundHeadline(f, 2)).toBe('2 repositories, one project')
-    expect(createRequests(f, [...picks.keys()], 'one')).toEqual([{ repos: ['C:\\dev\\ai-crm', 'D:\\work\\ai-notary'] }])
+    expect(createRequests(f, [...picks.keys()], 'one')).toEqual([{ repos: ['C:\\dev\\app-crm', 'D:\\work\\app-notary'] }])
     expect(createLabel(f, 2, 'one', false)).toBe('Create project of 2 repos')
-    expect(suggestedName(f, [...picks.keys()])).toBe('ai-crm')
+    expect(suggestedName(f, [...picks.keys()])).toBe('app-crm')
   })
 
   it('one repository below the folder is looked at itself; none is a plain folder', () => {
@@ -154,7 +154,7 @@ describe('typing a name in the folder field', () => {
   })
 
   const entries = [
-    { name: 'ai-crm' }, { name: 'Caprock' }, { name: 'caprock-web' }, { name: 'escape' }, { name: 'notes' }, { name: 'recap' },
+    { name: 'app-crm' }, { name: 'Caprock' }, { name: 'caprock-web' }, { name: 'escape' }, { name: 'notes' }, { name: 'recap' },
   ]
   it('keeps the names that start with it first, then the ones that hold it, ignoring case', () => {
     const got = filterFolders(entries, 'cap')

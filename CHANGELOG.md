@@ -752,7 +752,7 @@ cut; `scripts/changelog.py preview` prints that section now. The format is in
   changes it. Before your first start, a computer with no project of its own
   opens on the linked one that has them.
 - **chat:** tool calls in a row are one line that says what they did, such as
-  *14 steps · read 5 files, ran 4 commands, used Zencreator 5 times*; a click
+  *14 steps · read 5 files, ran 4 commands, used Democanvas 5 times*; a click
   opens them. A reply is no longer a screen of command lines.
 - **hand-overs:** the card asking you to approve a task one session gives
   another leads with what to do: where it goes, the task's first sentence in
@@ -2964,7 +2964,7 @@ cut; `scripts/changelog.py preview` prints that section now. The format is in
 
 - **brain:** a prompt brings 2nd Brain's memories only for a name it
   writes — a person, product, company or project 2nd Brain knows, or a word
-  written like a name (VoxDei, Win PC1, an acronym) that is not a common
+  written like a name (LuxRea, Win PC1, an acronym) that is not a common
   word. Ordinary words such as "runbook", "schedule" or "weekly limit" no
   longer bring unrelated memories, text Claude Code inserts on its own
   (reminders, other sessions' messages, task notices) is no longer read as
@@ -15207,7 +15207,7 @@ reported.
 
 ### Fixed
 
-- **The Projects panel grouped by directory, not by repository.** The label was the basename of the session's cwd, so one repository showed up as several rows (`caprock` and `ui`), a subdirectory posed as a project (`app` under `amarketer`), Caprock's own agent worktrees became projects (`worker-1`), and two unrelated paths ending in the same segment were silently summed into one row — on the owner's own database, two different `testrepo`s and two different `repo`s. A row is now the repository a session's cwd belongs to, resolved by walking up for `.git` (following a linked worktree to the repository that owns it) once per directory at ingest, and stored on the session so historical rows keep a stable label even after their directory is deleted. Existing databases are backfilled on first open.
+- **The Projects panel grouped by directory, not by repository.** The label was the basename of the session's cwd, so one repository showed up as several rows (`caprock` and `ui`), a subdirectory posed as a project (`app` under its repository), Caprock's own agent worktrees became projects (`worker-1`), and two unrelated paths ending in the same segment were silently summed into one row — on the owner's own database, two different `testrepo`s and two different `repo`s. A row is now the repository a session's cwd belongs to, resolved by walking up for `.git` (following a linked worktree to the repository that owns it) once per directory at ingest, and stored on the session so historical rows keep a stable label even after their directory is deleted. Existing databases are backfilled on first open.
 - **The live pulse's cost tiers were indistinguishable in the light theme.** The bar colours were hardcoded rgba lifted from the dark palette, so on a white panel `around it` and `well above it` composited to a contrast ratio of **1.05** — the same orange to any eye — and the legend named a distinction a light-theme viewer could not see. Every bar was also nearly invisible there (1.46–1.68 against the panel), and the idle hairline sat at 1.13. The tiers now resolve through the design tokens the rest of the dashboard already uses, each with its own alpha, so each theme supplies its own hue: on dark the tiers climb in brightness, on light they climb in depth, because light's `--color-accent-strong` is darker than `--color-accent` rather than lighter. Measured from the rendered canvas in both themes, the worst adjacent-tier separation is now **1.93 in light** (from 1.05) and 1.59 in dark, with every tier above 1.9 against its panel. The dark theme keeps its palette and its reading order.
 - **A theme switch left the pulse painted in the old theme's colours.** The canvas repaints on data change and on resize, and the colours are read from the stylesheet at paint time, so flipping the theme recoloured every panel except the one whose colours had just changed — until its next event arrived. It now repaints on the theme attribute too.
 - **The pulse legend could drift from the bars it explains.** The swatches were a second hardcoded copy of the tier colours, and had already drifted: the idle chip was drawn at alpha 0.35 while the canvas drew the hairline at 0.16. Both now come from one definition, so the key cannot say something the chart does not do.

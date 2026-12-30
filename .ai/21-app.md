@@ -438,8 +438,8 @@ One window, three regions:
     a click on a repository ticks or unticks it, a click on a folder that is
     not one goes inside it (the list says *Inside ~/dev — tick the
     repositories, › goes inside a folder*). The picks outlive moving between
-    folders and are listed under the rows as chips (*Ticked: ai-crm home ×
-    ai-notary ×*, the first marked *home*). The footer's button counts them —
+    folders and are listed under the rows as chips (*Ticked: app-crm home ×
+    app-notary ×*, the first marked *home*). The footer's button counts them —
     *Tick two or more*, *1 selected · tick one more* (both disabled), *2
     selected · Continue* — and Enter does what it says. Continue goes to the
     second step with the picks as cards (`kind: 'chosen'`, `togglePick`,
@@ -1942,7 +1942,7 @@ there, and worktrees as first-class places to work.
   home one starts from its checkout (*From: main, as it is now*), the branch
   list being the home repository's. The sidebar gets no repository rows
   (the tabs model, owner 2026-10-14): each session row names its repository
-  before its branch, *ai-notary · fix-login* (`rowRepo`).
+  before its branch, *app-notary · fix-login* (`rowRepo`).
 
 ## Composer
 

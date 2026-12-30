@@ -99,24 +99,24 @@ describe('new project, tap-tap-tap', () => {
 
   it('several repositories ticked in the list, from more than one folder, make one named project with no folder of its own', async () => {
     m.browse.mockImplementation(async (dir: string) => dir.includes('notes')
-      ? { dir: '/Users/me/dev/notes', parent: '/Users/me/dev', root: '/Users/me', entries: [{ name: 'ai-notary', path: '/Users/me/dev/notes/ai-notary', repo: true }] }
-      : { dir: '/Users/me/dev', parent: '/Users/me', root: '/Users/me', entries: [{ name: 'ai-crm', path: '/Users/me/dev/ai-crm', repo: true }, { name: 'site', path: '/Users/me/dev/site', repo: true }, { name: 'notes', path: '/Users/me/dev/notes', repo: false }] })
+      ? { dir: '/Users/me/dev/notes', parent: '/Users/me/dev', root: '/Users/me', entries: [{ name: 'app-notary', path: '/Users/me/dev/notes/app-notary', repo: true }] }
+      : { dir: '/Users/me/dev', parent: '/Users/me', root: '/Users/me', entries: [{ name: 'app-crm', path: '/Users/me/dev/app-crm', repo: true }, { name: 'site', path: '/Users/me/dev/site', repo: true }, { name: 'notes', path: '/Users/me/dev/notes', repo: false }] })
     const cb = open()
     fireEvent.click(await screen.findByRole('button', { name: /Put several repositories in one project/ }))
     expect(screen.getByRole('button', { name: /Tick two or more/ })).toBeDisabled()
-    fireEvent.click(await screen.findByRole('option', { name: /ai-crm/ }))
+    fireEvent.click(await screen.findByRole('option', { name: /app-crm/ }))
     expect(m.scan).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: /1 selected/ })).toBeDisabled()
     // A folder that is not a repository is gone into, the pick kept.
     fireEvent.click(screen.getByRole('option', { name: /notes/ }))
-    fireEvent.click(await screen.findByRole('option', { name: /ai-notary/ }))
-    expect(screen.getByRole('group', { name: 'Ticked repositories' })).toHaveTextContent('ai-crmhome')
+    fireEvent.click(await screen.findByRole('option', { name: /app-notary/ }))
+    expect(screen.getByRole('group', { name: 'Ticked repositories' })).toHaveTextContent('app-crmhome')
     fireEvent.click(screen.getByRole('button', { name: /2 selected · Continue/ }))
     expect(await screen.findByRole('heading', { name: 'What is there' })).toHaveTextContent('2 repositories, one project')
     expect(screen.getByText(/no folder is made/)).toBeInTheDocument()
     fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Back office' } })
     fireEvent.click(screen.getByRole('button', { name: /Create project of 2 repos/ }))
-    await waitFor(() => expect(m.add).toHaveBeenCalledWith({ repos: ['/Users/me/dev/ai-crm', '/Users/me/dev/notes/ai-notary'], name: 'Back office' }))
+    await waitFor(() => expect(m.add).toHaveBeenCalledWith({ repos: ['/Users/me/dev/app-crm', '/Users/me/dev/notes/app-notary'], name: 'Back office' }))
     expect(cb.onCreated).toHaveBeenCalledWith('30')
     expect(await screen.findByText('Back office is ready')).toBeInTheDocument()
   })
@@ -274,7 +274,7 @@ describe('typing a name searches the folder it is in', () => {
   const DEV = {
     dir: '/Users/me/dev', parent: '/Users/me', root: '/Users/me',
     entries: [
-      { name: 'ai-crm', path: '/Users/me/dev/ai-crm', repo: true },
+      { name: 'app-crm', path: '/Users/me/dev/app-crm', repo: true },
       { name: 'caprock', path: '/Users/me/dev/caprock', repo: true },
       { name: 'Caprock-web', path: '/Users/me/dev/Caprock-web', repo: true },
       { name: 'escape', path: '/Users/me/dev/escape', repo: false },
@@ -352,11 +352,11 @@ describe('typing a name searches the folder it is in', () => {
   it('an existing folder lists what is inside it, as before', async () => {
     open()
     fireEvent.change(folder(), { target: { value: '~/dev' } })
-    await waitFor(() => expect(rows()).toEqual(['ai-crm', 'caprock', 'Caprock-web', 'escape', 'notes']))
+    await waitFor(() => expect(rows()).toEqual(['app-crm', 'caprock', 'Caprock-web', 'escape', 'notes']))
     expect(screen.getByText(/a click picks one/)).toBeInTheDocument()
     expect(screen.queryAllByText(/./, { selector: 'mark' })).toHaveLength(0)
     fireEvent.keyDown(folder(), { key: 'ArrowDown' })
-    expect(selected()).toBe('ai-crm')
+    expect(selected()).toBe('app-crm')
   })
 
   it('a Windows path filters the same way', async () => {

@@ -6783,7 +6783,7 @@ projects*; screen: [04-ui.md § New project](04-ui.md).
 `~/dev` scanned it and offered every repository there as a card. The owner
 was looking at the New project dialog with `~/dev` in the field and its
 thirty repositories listed under *Inside ~/dev — a click picks one*, and could
-not see how to put `ai-crm` and `ai-notary` together: a click on a row made
+not see how to put `app-crm` and `app-notary` together: a click on a row made
 that one repository a project, and the way to the cards was to press
 Continue on the folder without clicking anything. Had he found it, the
 project would have been worse than his intent:
@@ -6839,7 +6839,7 @@ project would have been worse than his intent:
   repository that is not the home one starts from what it has checked out:
   the branch list is the home repository's.
 - **The sidebar adds no rows.** Each session row names its repository where
-  the branch goes (`ai-notary · fix-login`). Repository rows with sessions
+  the branch goes (`app-notary · fix-login`). Repository rows with sessions
   under them were asked for, and are the shape the owner turned down twice:
   the sidebar mirrors the tabs, one row per session (owner, 2026-10-09 and
   2026-10-14). The project page's Repositories section is the per-repository
@@ -10849,7 +10849,7 @@ unknown. It is a rule the model may not follow: a session told about a hook
 can still ignore it, as the context-tax nudge showed: its text reached the
 model and was not acted on. The
 case that started it — a caprock session that had "never heard of" a
-product zen-onboard-1's sessions had written about — needs the memories in
+product app-onboard-1's sessions had written about — needs the memories in
 front of the model at the moment the name is typed, not a reminder that a
 tool exists.
 
@@ -10932,14 +10932,14 @@ blocks it injects (`<system-reminder>`, `<cross-session-message>`,
 - **Names, not words.** An entity's name or alias (person, project,
   product, company, service; ADR-112) triggers as written. A keyword or a
   topic triggers only when the prompt writes a word of it like a name — a
-  digit with letters ("PC1"), mixed case ("VoxDei"), a 2–6-letter acronym,
+  digit with letters ("PC1"), mixed case ("LuxRea"), a 2–6-letter acronym,
   a capital outside a sentence's start, in any script — and that word is
   not on a built-in list of about 1,700 common English and software words.
   A phrase of common words never triggers, capitalised or not.
 - **No padding.** A memory scoring under half the best is left out, so one
   good hit goes alone.
 
-Recall now misses a rare keyword typed in lower case ("voxdei") unless an
+Recall now misses a rare keyword typed in lower case ("luxrea") unless an
 entity carries it; precision over reach, since an irrelevant memory in front
 of the model is worse than none.
 

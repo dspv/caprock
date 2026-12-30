@@ -15,7 +15,7 @@ import { WorkHere } from './WorkHere'
 const entry = (id: string, label: string, more: Partial<CatalogEntry> = {}): CatalogEntry =>
   ({ id, label, installed: true, ready: true, models: [], observed: true, prompt: true, ...more })
 
-const project = { id: 'p1', name: 'zencreator', root: '/w/zencreator', kind: 'folder' } as unknown as Project
+const project = { id: 'p1', name: 'democanvas', root: '/w/democanvas', kind: 'folder' } as unknown as Project
 
 describe('Start an agent here', () => {
   beforeEach(() => {
@@ -31,7 +31,7 @@ describe('Start an agent here', () => {
     const onStart = vi.fn(async () => {})
     render(<WorkHere project={project} onStart={onStart} onMore={() => {}} />)
     const start = screen.getByRole('button', { name: 'Start an agent here' })
-    expect(start.getAttribute('title')).toBe('Start Claude Code in zencreator: a new session that reads and changes the files in /w/zencreator')
+    expect(start.getAttribute('title')).toBe('Start Claude Code in democanvas: a new session that reads and changes the files in /w/democanvas')
     expect(await screen.findByText(/Claude Code opens in a tab, working in this folder/)).toBeInTheDocument()
     fireEvent.click(start)
     expect(onStart).toHaveBeenCalledWith('claude')

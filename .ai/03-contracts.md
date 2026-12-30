@@ -2329,7 +2329,7 @@ typed. A subagent's prompt is never asked.
     plainly.
   - *A keyword or a topic* triggers only when a word of it is written like
     a name and is not a common word. Written like a name: letters with a
-    digit ("PC1"), mixed case ("VoxDei"), an acronym of 2–6 capitals
+    digit ("PC1"), mixed case ("LuxRea"), an acronym of 2–6 capitals
     ("VAT"), or a capital first letter outside a sentence's start, in any
     script. The common words (`store.brainRecallCommon`, about 1,700) are
     frequent English and the jargon of writing and running software

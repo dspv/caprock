@@ -338,7 +338,7 @@ func recallWords(prompt string) []recallWord {
 }
 
 // recallShaped reports whether a word is written like a name: letters with
-// a digit ("PC1"), mixed case ("VoxDei", "iOS"), an acronym of 2 to 6
+// a digit ("PC1"), mixed case ("LuxRea", "iOS"), an acronym of 2 to 6
 // capitals ("VAT"), or a capital first letter outside a sentence's start,
 // in any script. Whether the word is a common one is the caller's question.
 func recallShaped(w string, sentenceStart bool) bool {
@@ -381,7 +381,7 @@ func recallShaped(w string, sentenceStart bool) bool {
 // recallNames reports whether a matched run of prompt words names
 // something. An entity's name does unless every word of it is a common one
 // written plainly ("weekly limit"); a keyword or topic only when a word of
-// it is written like a name and is not a common word ("VoxDei", "PC1" —
+// it is written like a name and is not a common word ("LuxRea", "PC1" —
 // never "Alert", "SCOPE" or "cross session"). A short single word needs the
 // name's shape either way.
 func recallNames(words []recallWord, entity bool) bool {

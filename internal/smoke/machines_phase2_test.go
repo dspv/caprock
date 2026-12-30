@@ -150,7 +150,7 @@ func TestLaptopDrivesTheHomeMachine(t *testing.T) {
 	// One 2nd Brain across the two (ADR-118): the laptop linked home, so the
 	// laptop is the brain's home. A memory made on each reaches the other on
 	// one round, and home names the laptop as its home.
-	post(t, lBase+"/v1/brain/nodes", `{"title":"Laptop decided VoxDei ships on Fridays","kind":"decision"}`)
+	post(t, lBase+"/v1/brain/nodes", `{"title":"Laptop decided LuxRea ships on Fridays","kind":"decision"}`)
 	post(t, hBase+"/v1/brain/nodes", `{"title":"Home found the PC build needs CGO off","kind":"finding"}`)
 	var round struct {
 		Readers []struct {
@@ -186,7 +186,7 @@ func TestLaptopDrivesTheHomeMachine(t *testing.T) {
 		}
 		return false
 	}
-	if !hasTitle(hBase, "Laptop decided VoxDei ships on Fridays") || !hasTitle(lBase, "Home found the PC build needs CGO off") {
+	if !hasTitle(hBase, "Laptop decided LuxRea ships on Fridays") || !hasTitle(lBase, "Home found the PC build needs CGO off") {
 		t.Fatalf("the two brains are not one after a round\n%s", logs())
 	}
 	var homeSees struct {

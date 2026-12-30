@@ -24,8 +24,8 @@
   {"q": "notarisation", "want": ["signing"], "why": "the British spelling, a close match"},
   {"q": "kuberntes", "want": ["k8s"], "why": "a typo"},
   {"q": "acessibility contrast", "want": ["contrast"], "why": "one word misspelt"},
-  {"q": "VoxDei", "want": ["voxdei", "voxprice"], "why": "a product name"},
-  {"q": "voxdei price", "want": ["voxprice"], "why": "a product name and a synonym"},
+  {"q": "LuxRea", "want": ["luxrea", "voxprice"], "why": "a product name"},
+  {"q": "luxrea price", "want": ["voxprice"], "why": "a product name and a synonym"},
   {"q": "who approves the website text", "want": ["mia"], "why": "a question about a person"},
   {"q": "Okafor", "want": ["mia"], "why": "a surname"},
   {"q": "Αθηνα", "want": ["athens"], "why": "Greek without its accent"},
@@ -43,7 +43,7 @@
   {"q": "newsletter frequency", "want": ["emails"], "why": "keywords only"},
   {"q": "how do people log in", "want": ["login"], "why": "\"log in\" for \"login\": two words for one", "misses": true},
   {"q": "money back", "want": ["refund"], "why": "a paraphrase: no word in common", "misses": true},
-  {"q": "speech to text without internet", "want": ["voxdei"], "why": "a paraphrase: only \"speech\" in common"},
+  {"q": "speech to text without internet", "want": ["luxrea"], "why": "a paraphrase: only \"speech\" in common"},
   {"q": "the page jumps while loading", "want": ["fonts"], "why": "other forms of the summary's words"},
   {"q": "slow dashboard", "want": ["wal"], "why": "an effect named in the summary"}
 ]

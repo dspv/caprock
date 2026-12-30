@@ -4,7 +4,7 @@
  * `› Bash cd /home/dev/…` between two sentences, a screen of noise for
  * someone who is not a developer (the first Orca user's report, 2026-12-22).
  * Two or more calls in a row are one line saying what they did — *14 steps ·
- * read 5 files, ran 4 commands, used Zencreator 5 times* — and a click opens
+ * read 5 files, ran 4 commands, used Democanvas 5 times* — and a click opens
  * them, each as before.
  */
 import type { ChatMessage } from './chat'
@@ -38,7 +38,7 @@ export function foldSteps(messages: readonly ChatMessage[]): ChatRow[] {
   return out
 }
 
-/** An MCP tool's server as a person knows it: mcp__claude_ai_Zencreator__get_me → Zencreator. */
+/** An MCP tool's server as a person knows it: mcp__claude_ai_Democanvas__get_me → Democanvas. */
 export function mcpServer(tool: string): string {
   const server = tool.split('__')[1] ?? ''
   return server.replace(/^claude_ai_/, '').replace(/^plugin_[^_]+_/, '').replace(/_/g, ' ') || 'a tool'
@@ -46,7 +46,7 @@ export function mcpServer(tool: string): string {
 
 const n = (k: number, one: string, many: string) => (k === 1 ? one : `${k} ${many}`)
 
-/** What a run of calls did, in plain words: "read 5 files, ran 4 commands, used Zencreator 5 times". */
+/** What a run of calls did, in plain words: "read 5 files, ran 4 commands, used Democanvas 5 times". */
 export function stepsSummary(calls: readonly ChatMessage[]): string {
   const order: string[] = []
   const count = new Map<string, number>()

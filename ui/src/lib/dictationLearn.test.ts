@@ -15,7 +15,7 @@ describe('learning from what the user corrected', () => {
   it.each([
     ['check the cap rock dashboard', 'check the Caprock dashboard', [{ heard: 'cap rock', typed: 'Caprock' }]],
     ['ask clod code to rebase', 'ask Claude Code to rebase', [{ heard: 'clod', typed: 'Claude' }]],
-    ['open the work tree for voxday.', 'open the worktree for VoxDei.', [{ heard: 'work tree', typed: 'worktree' }, { heard: 'voxday', typed: 'VoxDei' }]],
+    ['open the work tree for voxday.', 'open the worktree for LuxRea.', [{ heard: 'work tree', typed: 'worktree' }, { heard: 'voxday', typed: 'LuxRea' }]],
   ])('finds the replaced words in %j', (dictated, sent, want) => {
     expect(correctionsIn(dictated, sent)).toEqual(want)
   })

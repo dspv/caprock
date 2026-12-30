@@ -55,8 +55,8 @@ func TestGeminiHooksGetThePreambleAndTheRecall(t *testing.T) {
 	if code, _, _ := geminiReply(t, d, map[string]any{"hook_event_name": "SessionStart", "session_id": "g-1", "cwd": "/home/u/caprock", "source": "resume"}); code != http.StatusNoContent {
 		t.Errorf("a resume was given the preamble again: %d", code)
 	}
-	code, ev, text = geminiReply(t, d, map[string]any{"hook_event_name": "BeforeAgent", "session_id": "g-1", "cwd": "/home/u/caprock", "prompt": "what do we know about VoxDei?"})
-	if code != http.StatusOK || ev != "BeforeAgent" || !strings.HasPrefix(text, store.BrainRecallHeader) || !strings.Contains(text, "VoxDei") {
+	code, ev, text = geminiReply(t, d, map[string]any{"hook_event_name": "BeforeAgent", "session_id": "g-1", "cwd": "/home/u/caprock", "prompt": "what do we know about LuxRea?"})
+	if code != http.StatusOK || ev != "BeforeAgent" || !strings.HasPrefix(text, store.BrainRecallHeader) || !strings.Contains(text, "LuxRea") {
 		t.Fatalf("BeforeAgent: %d %q %q", code, ev, text)
 	}
 	ins, err := store.BrainInjectionsOf(context.Background(), d.store.DB(), "g-1")
@@ -64,7 +64,7 @@ func TestGeminiHooksGetThePreambleAndTheRecall(t *testing.T) {
 		t.Fatalf("recorded %+v %v", ins, err)
 	}
 	// Once per session, as for Claude Code.
-	if code, _, _ := geminiReply(t, d, map[string]any{"hook_event_name": "BeforeAgent", "session_id": "g-1", "cwd": "/home/u/caprock", "prompt": "and VoxDei again?"}); code != http.StatusNoContent {
+	if code, _, _ := geminiReply(t, d, map[string]any{"hook_event_name": "BeforeAgent", "session_id": "g-1", "cwd": "/home/u/caprock", "prompt": "and LuxRea again?"}); code != http.StatusNoContent {
 		t.Errorf("the same memories twice: %d", code)
 	}
 	// Another agent's name on the route, or no session: nothing.
@@ -90,7 +90,7 @@ func TestBrainForOtherAgentsFollowsTheMemorySwitch(t *testing.T) {
 	if code, _, _ := geminiReply(t, d, map[string]any{"hook_event_name": "SessionStart", "session_id": "g-2", "cwd": "/home/u/caprock", "source": "startup"}); code != http.StatusNoContent {
 		t.Errorf("preamble with Memory off: %d", code)
 	}
-	if code, _, _ := geminiReply(t, d, map[string]any{"hook_event_name": "BeforeAgent", "session_id": "g-2", "cwd": "/home/u/caprock", "prompt": "VoxDei?"}); code != http.StatusNoContent {
+	if code, _, _ := geminiReply(t, d, map[string]any{"hook_event_name": "BeforeAgent", "session_id": "g-2", "cwd": "/home/u/caprock", "prompt": "LuxRea?"}); code != http.StatusNoContent {
 		t.Errorf("recall with Memory off: %d", code)
 	}
 	if bl := d.brainLaunch(agents.AgentCodex, ""); bl.Preamble != "" || bl.MCP != "" {

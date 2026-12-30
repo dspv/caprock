@@ -893,7 +893,7 @@ injection is a `brain_injections` row (migration 0098), counted in the 2nd
 Brain status's `handoff`; the handoff holdout's held-back group gets none;
 Settings → Memory between sessions → *Bring matching memories into my
 prompts* (on by default). Tested with fixtures in go test (a caprock prompt
-naming VoxDei gets zen-onboard-1's findings; "Werk" and "work" get nothing;
+naming LuxRea gets app-onboard-1's findings; "Werk" and "work" get nothing;
 once per session across a restart; a slow daemon is silence inside the
 budget). **Open: the reply's shape is not yet checked against a real
 `claude`** — one `UserPromptSubmit` in a live session naming a known
@@ -5580,7 +5580,7 @@ Expanding a repository listed every touched directory as a full path, ranked by 
 
 **Spend deeper than the cap is charged to the deepest visible row, and the row says so** (`+1 deeper`). Dropping it would stop the parts summing to the whole, and giving it a row is what the cap forbids — so it is absorbed **visibly**, because a number that quietly swallows its children is what rule 6 exists to prevent. A parent's **own** spend is stated apart from the roll-up (`$0.39 here · $390.35 in 1 subdirectory`): the two are the same number only on a leaf. A pass-through directory **collapses into its child**, but only when it has no spend of its own — an unconditional collapse loses real money, and the totals test catches it.
 
-**The click that "landed nowhere" was never a link.** The owner clicked a directory row and arrived at `#/session/5c987068-…`, a session in `bloq-blockmaze` — a different repository. No breakdown row has ever had an `onClick` or an `href`. Expanding a repository injected dozens of rows and grew the panel far past the **Live activity** feed beside it in the two-column grid; the next click landed on a feed row, every one of which *is* a link to a session, and `5c987068` was the feed's top entry. Both halves are fixed: the tree removes the rows that caused the overshoot, and a breakdown row is explicitly inert — no anchor anywhere in the panel, asserted by a test. A row is a figure, not a link.
+**The click that "landed nowhere" was never a link.** The owner clicked a directory row and arrived at `#/session/5c987068-…`, a session in `acme-blockyard` — a different repository. No breakdown row has ever had an `onClick` or an `href`. Expanding a repository injected dozens of rows and grew the panel far past the **Live activity** feed beside it in the two-column grid; the next click landed on a feed row, every one of which *is* a link to a session, and `5c987068` was the feed's top entry. Both halves are fixed: the tree removes the rows that caused the overshoot, and a breakdown row is explicitly inert — no anchor anywhere in the panel, asserted by a test. A row is a figure, not a link.
 
 **The two non-directory rows lost their italic.** `outside the repository` and `repository-wide work` rendered in a slanted face the panel has nowhere else, which separated them from the table by making them look like a different product rather than by saying what they are. They are siblings of the directory rows — real spend, part of the repository total — so they now read as table rows and are separated by **role**: a small-caps `not a directory` heading over the pair, and the path column's monospace dropped, which is the difference that is actually true.
 

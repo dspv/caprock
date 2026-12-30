@@ -141,19 +141,19 @@ func TestBrainCrossForShowsOtherProjects(t *testing.T) {
 	ctx := context.Background()
 	q := s.db
 	ix, _ := LoadBrainEntityIndex(ctx, q)
-	vox, _, err := ix.Keep(ctx, q, BrainNamedEntity{Name: "VoxDei", Type: EntityProduct, Aliases: []string{"Vox Dei"}, What: "A voice app."}, 0, 1)
+	vox, _, err := ix.Keep(ctx, q, BrainNamedEntity{Name: "LuxRea", Type: EntityProduct, Aliases: []string{"Lux Rea"}, What: "A voice app."}, 0, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var theirs []int64
 	for i := range 5 {
-		m := mustBrain(t, s, BrainNode{Kind: BrainFinding, Title: fmt.Sprintf("VoxDei finding %d", i), Source: BrainSource{Project: "zen-onboard-1"}})
+		m := mustBrain(t, s, BrainNode{Kind: BrainFinding, Title: fmt.Sprintf("LuxRea finding %d", i), Source: BrainSource{Project: "app-onboard-1"}})
 		if err := LinkBrain(ctx, q, m.ID, vox, EdgeMentions, 1, 2); err != nil {
 			t.Fatal(err)
 		}
 		theirs = append(theirs, m.ID)
 	}
-	own := mustBrain(t, s, BrainNode{Kind: BrainFinding, Title: "VoxDei in caprock", Source: BrainSource{Project: "caprock"}})
+	own := mustBrain(t, s, BrainNode{Kind: BrainFinding, Title: "LuxRea in caprock", Source: BrainSource{Project: "caprock"}})
 	if err := LinkBrain(ctx, q, own.ID, vox, EdgeMentions, 1, 2); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestBrainCrossForShowsOtherProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	c, err := BrainCrossFor(ctx, q, "We talked about vox dei and onboarding today.", "caprock")
+	c, err := BrainCrossFor(ctx, q, "We talked about lux rea and onboarding today.", "caprock")
 	if err != nil {
 		t.Fatal(err)
 	}

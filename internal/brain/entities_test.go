@@ -10,19 +10,19 @@ import (
 	"github.com/dspv/caprock/internal/store"
 )
 
-// cyrVoxDei is the product's name in Cyrillic, written as escapes: the
+// cyrLuxRea is the product's name in Cyrillic, written as escapes: the
 // repository is English only and `make lang-check` rejects Cyrillic.
-const cyrVoxDei = "\u0412\u043e\u043a\u0441\u0414\u0435\u0439"
+const cyrLuxRea = "\u0412\u043e\u043a\u0441\u0414\u0435\u0439"
 
 func namesAnswer(Request) (Result, error) {
 	return Result{
 		Memories: []Memory{
-			{Kind: "decision", Title: "VoxDei asks for the voice sample first", Summary: "Users drop off later otherwise.", Topics: []string{"onboarding"},
-				Keywords: []string{"voxdei", "onboarding"}},
+			{Kind: "decision", Title: "LuxRea asks for the voice sample first", Summary: "Users drop off later otherwise.", Topics: []string{"onboarding"},
+				Keywords: []string{"luxrea", "onboarding"}},
 			{Kind: "finding", Title: "The sample is 30 seconds long", Summary: "Shorter ones fail the model.", Topics: []string{"onboarding"}},
 		},
 		Entities: []Entity{
-			{Name: "VoxDei", Type: "product", Aliases: []string{cyrVoxDei}, What: "A voice app for onboarding.", Memories: []int{1}},
+			{Name: "LuxRea", Type: "product", Aliases: []string{cyrLuxRea}, What: "A voice app for onboarding.", Memories: []int{1}},
 			{Name: "Mikita Ostrova", Type: "person", What: "Designs the onboarding."},
 			{Name: "React", Type: "product"},
 			{Name: "Something", Type: "library"},
@@ -55,15 +55,15 @@ func entityByTitle(t *testing.T, st *store.Store, title string) (store.BrainNode
 
 func TestAReadKeepsTheNamesItGives(t *testing.T) {
 	e := newEnv(t, namesAnswer)
-	e.session(t, "s1", "zen-onboard-1", 20*time.Minute, [2]string{"How does VoxDei onboarding work?", long}, [2]string{"And the sample?", long})
+	e.session(t, "s1", "app-onboard-1", 20*time.Minute, [2]string{"How does LuxRea onboarding work?", long}, [2]string{"And the sample?", long})
 	if _, err := e.eng.Wake(context.Background()); err != nil || e.calls != 1 {
 		t.Fatalf("wake: calls %d, %v", e.calls, err)
 	}
 	if !strings.Contains(e.reqs[0].System, "Entities:") || !strings.Contains(Schema, `"entities"`) {
 		t.Error("the read does not ask for entities")
 	}
-	vox, links := entityByTitle(t, e.st, "VoxDei")
-	if vox.ID == 0 || vox.EntityType != store.EntityProduct || vox.Summary != "A voice app for onboarding." || !slices.Contains([]string(vox.Keywords), cyrVoxDei) {
+	vox, links := entityByTitle(t, e.st, "LuxRea")
+	if vox.ID == 0 || vox.EntityType != store.EntityProduct || vox.Summary != "A voice app for onboarding." || !slices.Contains([]string(vox.Keywords), cyrLuxRea) {
 		t.Fatalf("product: %+v", vox)
 	}
 	// The first memory names it in its title, the second by index.
@@ -116,25 +116,25 @@ func TestAReadIsShownOtherProjectsMemoriesOfItsNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	vox, _, err := ix.Keep(ctx, db, store.BrainNamedEntity{Name: "VoxDei", Type: store.EntityProduct, Aliases: []string{cyrVoxDei}, What: "A voice app."}, 0, 1)
+	vox, _, err := ix.Keep(ctx, db, store.BrainNamedEntity{Name: "LuxRea", Type: store.EntityProduct, Aliases: []string{cyrLuxRea}, What: "A voice app."}, 0, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, _, err := store.InsertBrainNode(ctx, db, store.BrainNode{Kind: store.BrainFinding, Title: "VoxDei needs a 30 second sample", Source: store.BrainSource{Project: "zen-onboard-1"}}, 1)
+	m, _, err := store.InsertBrainNode(ctx, db, store.BrainNode{Kind: store.BrainFinding, Title: "LuxRea needs a 30 second sample", Source: store.BrainSource{Project: "app-onboard-1"}}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := store.LinkBrain(ctx, db, m.ID, vox, store.EdgeMentions, 1, 1); err != nil {
 		t.Fatal(err)
 	}
-	e.session(t, "s1", "caprock", 20*time.Minute, [2]string{"Does " + cyrVoxDei + " work on the phone?", long})
+	e.session(t, "s1", "caprock", 20*time.Minute, [2]string{"Does " + cyrLuxRea + " work on the phone?", long})
 	if _, err := e.eng.Wake(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(asked, "Known names this session mentions") || !strings.Contains(asked, "VoxDei (product; "+cyrVoxDei+") — A voice app.") {
+	if !strings.Contains(asked, "Known names this session mentions") || !strings.Contains(asked, "LuxRea (product; "+cyrLuxRea+") — A voice app.") {
 		t.Errorf("no known names in the prompt:\n%s", asked)
 	}
-	if !strings.Contains(asked, "[zen-onboard-1]: VoxDei needs a 30 second sample") {
+	if !strings.Contains(asked, "[app-onboard-1]: LuxRea needs a 30 second sample") {
 		t.Errorf("no other project's memory in the prompt:\n%s", asked)
 	}
 

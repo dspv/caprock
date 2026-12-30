@@ -94,17 +94,17 @@ describe('the CI/CD section', () => {
       repos: [
         row({ project_id: 1, name: 'app', repo: 'ada/app' }),
         row({ project_id: 2, name: 'site', repo: 'ada/site', live: 0, last_active: now - 3 * 86_400_000 }),
-        ...(q?.older ? [row({ project_id: 3, name: 'bloq', repo: 'ada/bloq', live: 0, older: true, last_active: now - 200 * 86_400_000 })] : []),
+        ...(q?.older ? [row({ project_id: 3, name: 'blog', repo: 'ada/blog', live: 0, older: true, last_active: now - 200 * 86_400_000 })] : []),
       ].filter((r) => !(q?.hide ?? []).includes(r.repo)),
       quiet: [
-        ...(q?.older ? [] : [{ project_id: 3, name: 'bloq', repo: 'ada/bloq', last_active: now - 200 * 86_400_000, why: 'older' }]),
-        { project_id: 4, name: 'amarketer', repo: 'ada/amarketer', last_active: now - 90 * 86_400_000, why: 'older' },
+        ...(q?.older ? [] : [{ project_id: 3, name: 'blog', repo: 'ada/blog', last_active: now - 200 * 86_400_000, why: 'older' }]),
+        { project_id: 4, name: 'atlas', repo: 'ada/atlas', last_active: now - 90 * 86_400_000, why: 'older' },
         ...(q?.hide ?? []).map((r) => ({ project_id: 9, name: r.split('/')[1], repo: r, why: 'hidden' })),
-      ].filter((x) => !(q?.older && x.why === 'older' && x.repo === 'ada/bloq')),
+      ].filter((x) => !(q?.older && x.why === 'older' && x.repo === 'ada/blog')),
     })
     render(<CICDPanel />)
     const line = await screen.findByText(/2 older repositories/)
-    expect(document.querySelector('[data-cicd-repo="ada/bloq"]')).toBeNull()
+    expect(document.querySelector('[data-cicd-repo="ada/blog"]')).toBeNull()
     expect(h.q[0]).toEqual({ older: false, hide: [] })
     // Hide one with its own button, right of "active 3d ago": gone at once,
     // an Undo in its place, remembered, and the next ask names it.
@@ -130,7 +130,7 @@ describe('the CI/CD section', () => {
     expect(h.q.at(-1)).toEqual({ older: false, hide: ['ada/site'] })
     // Older shown: read and drawn.
     fireEvent.click(document.querySelector('[data-cicd-older]')!)
-    await waitFor(() => expect(document.querySelector('[data-cicd-repo="ada/bloq"]')).not.toBeNull())
+    await waitFor(() => expect(document.querySelector('[data-cicd-repo="ada/blog"]')).not.toBeNull())
     expect(h.q.at(-1)).toEqual({ older: true, hide: ['ada/site'] })
     fireEvent.click(screen.getByRole('button', { name: 'Show site again' }))
     await waitFor(() => expect(document.querySelector('[data-cicd-repo="ada/site"]')).not.toBeNull())

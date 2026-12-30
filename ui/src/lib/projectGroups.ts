@@ -22,7 +22,7 @@ export interface ProjectGroup extends ProjectCost {
 }
 
 // A random suffix holds a digit or an underscore, which keeps a real name
-// like `bloq-frontend` out; two members with the same stem are needed too.
+// like `blog-frontend` out; two members with the same stem are needed too.
 const TEMP = /^(.+)-([a-z0-9_]{8})(\/.*)?$/i
 const CHAT = /^chat · /
 const BARE = new Set(['/', 'src', 'content', 'lib', 'docs', 'scripts', 'tmp', 'build', 'dist', 'test', 'tests'])
