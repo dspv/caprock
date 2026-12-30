@@ -116,14 +116,14 @@ counts misleading.
 | --------- | -------- | ------------------- | -------- |
 | caprock   | 22       | 15.4B               | 5.34%    |
 | subagents | 356      | 1.6B                | 18.07%   |
-| cupel     | 2        | 898.6M              | 5.74%    |
-| newhope3  | 5        | 706.9M              | 8.40%    |
-| tree      | 1        | 561.7M              | 18.52%   |
-| blockmaze | 8        | 335.3M              | 12.09%   |
-| web       | 3        | 260.5M              | 1.46%    |
-| fixel     | 1        | 130.8M              | 20.41%   |
-| amarketer | 3        | 58.0M               | 0.18%    |
-| trader    | 1        | 9.2M                | 18.17%   |
+| project A | 2        | 898.6M              | 5.74%    |
+| project B | 5        | 706.9M              | 8.40%    |
+| project C | 1        | 561.7M              | 18.52%   |
+| project D | 8        | 335.3M              | 12.09%   |
+| project E | 3        | 260.5M              | 1.46%    |
+| project F | 1        | 130.8M              | 20.41%   |
+| project G | 3        | 58.0M               | 0.18%    |
+| project H | 1        | 9.2M                | 18.17%   |
 
 Several projects clear 15% on their own. They are small: the four above 18%
 together are under 12% of the archive's context.

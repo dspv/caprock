@@ -79,23 +79,23 @@ describe('a session in a multi-repo project', () => {
 })
 
 describe('a project of repositories picked one by one (ADR-077)', () => {
-  const home = { id: '7', root: 'C:\\dev\\ai-crm', name: 'Back office', kind: 'repo', repos: [repo('C:\\dev\\ai-crm', 'ai-crm'), repo('D:\\work\\ai-notary', 'ai-notary')] } as Project
+  const home = { id: '7', root: 'C:\\dev\\app-crm', name: 'Back office', kind: 'repo', repos: [repo('C:\\dev\\app-crm', 'app-crm'), repo('D:\\work\\app-notary', 'app-notary')] } as Project
   it('starts in the home repository first, then each other one', () => {
-    expect(repoChoices(home)).toEqual([{ path: 'C:\\dev\\ai-crm', label: 'ai-crm · home' }, { path: 'D:\\work\\ai-notary', label: 'ai-notary' }])
+    expect(repoChoices(home)).toEqual([{ path: 'C:\\dev\\app-crm', label: 'app-crm · home' }, { path: 'D:\\work\\app-notary', label: 'app-notary' }])
     const folder = { id: '8', root: '/w', name: 'w', kind: 'folder', repos: [repo('/w/a', 'a')] } as Project
     expect(repoChoices(folder)[0]).toEqual({ path: '/w', label: 'The folder · reaches every repository' })
     expect(repoChoices({ id: '9', root: '/x', name: 'x', kind: 'repo' } as Project)).toEqual([])
   })
   it('names the repository on a session row, Windows paths included', () => {
-    expect(rowRepo(home, 'D:\\work\\ai-notary\\src')).toBe('ai-notary')
-    expect(rowRepo(home, 'C:\\dev\\ai-crm')).toBe('ai-crm')
-    expect(rowRepo(home, 'C:\\dev\\ai-crm-old')).toBe('')
+    expect(rowRepo(home, 'D:\\work\\app-notary\\src')).toBe('app-notary')
+    expect(rowRepo(home, 'C:\\dev\\app-crm')).toBe('app-crm')
+    expect(rowRepo(home, 'C:\\dev\\app-crm-old')).toBe('')
     expect(rowRepo({ repos: undefined }, '/x')).toBe('')
   })
   it('knows its home repository, and adds ticked ones after its own', () => {
-    expect(isHomeRepo(home, 'C:\\dev\\ai-crm')).toBe(true)
-    expect(isHomeRepo(home, 'D:\\work\\ai-notary')).toBe(false)
-    expect(addedRepos(home, ['E:\\x\\ops', 'C:\\dev\\ai-crm'])).toEqual(['C:\\dev\\ai-crm', 'D:\\work\\ai-notary', 'E:\\x\\ops'])
+    expect(isHomeRepo(home, 'C:\\dev\\app-crm')).toBe(true)
+    expect(isHomeRepo(home, 'D:\\work\\app-notary')).toBe(false)
+    expect(addedRepos(home, ['E:\\x\\ops', 'C:\\dev\\app-crm'])).toEqual(['C:\\dev\\app-crm', 'D:\\work\\app-notary', 'E:\\x\\ops'])
     expect(addedRepos({ repos: undefined }, ['/a'])).toEqual(['/a'])
   })
   it('keys a session in the home repository like any repository project: its worktrees stay worktrees', () => {

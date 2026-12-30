@@ -6783,7 +6783,7 @@ projects*; screen: [04-ui.md § New project](04-ui.md).
 `~/dev` scanned it and offered every repository there as a card. The owner
 was looking at the New project dialog with `~/dev` in the field and its
 thirty repositories listed under *Inside ~/dev — a click picks one*, and could
-not see how to put `ai-crm` and `ai-notary` together: a click on a row made
+not see how to put `app-crm` and `app-notary` together: a click on a row made
 that one repository a project, and the way to the cards was to press
 Continue on the folder without clicking anything. Had he found it, the
 project would have been worse than his intent:
@@ -6839,7 +6839,7 @@ project would have been worse than his intent:
   repository that is not the home one starts from what it has checked out:
   the branch list is the home repository's.
 - **The sidebar adds no rows.** Each session row names its repository where
-  the branch goes (`ai-notary · fix-login`). Repository rows with sessions
+  the branch goes (`app-notary · fix-login`). Repository rows with sessions
   under them were asked for, and are the shape the owner turned down twice:
   the sidebar mirrors the tabs, one row per session (owner, 2026-10-09 and
   2026-10-14). The project page's Repositories section is the per-repository

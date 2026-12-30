@@ -30,7 +30,7 @@ import (
 // charged to a directory only when EVERY file it touched was in that one
 // directory, and everything else — including every turn that touched no file at
 // all — became "repository-wide work". On the owner's real data that bucket was
-// 87.6% of `amarketer`'s spend. The user asked what a service costs and seven
+// 87.6% of one project's spend. The user asked what a service costs and seven
 // eighths of the answer was "we could not tell".
 //
 // The missing insight is that work happens in STRETCHES, not in isolated tool
@@ -178,7 +178,7 @@ func dirOf(p string) string {
 // the repository root or dropped. Folding them into "/" would claim work
 // happened in the checkout when it did not; dropping them would stop the parts
 // reconciling with the total. On the owner's database this is not a rounding
-// error — it is 25.8% of `amarketer` and 28.7% of `caprock` (measured
+// error — it is 25.8% of one project and 28.7% of `caprock` (measured
 // 2026-08-22) — and it is overwhelmingly work ON this project whose files live
 // elsewhere: Claude's own notes under ~/.claude/projects/<project>/memory,
 // subagent scratchpads under the per-session temp directory, and test output
@@ -195,7 +195,7 @@ func dirOf(p string) string {
 //
 // TURNS BEFORE ANY TOUCH land in UnattributedPath rather than carrying BACKWARD
 // from the session's first touch. Measured both ways on the owner's database
-// (2026-08-22, all time): carrying backward moves $2.39 of $3426 in `amarketer`
+// (2026-08-22, all time): carrying backward moves $2.39 of $3426 in one project
 // and $11.45 of $1729 in `caprock` — 0.1% and 0.7%. That is far too little to
 // justify a second rule pointing the opposite way, which would make the
 // one-sentence explanation two sentences and let a session's opening question
@@ -219,11 +219,11 @@ func AttributeDir(t TouchDirs, repoRoot string) (string, bool) {
 // hypothetical directory of the same name could not collide with it.
 //
 // WHAT NOW LANDS HERE, AND WHY THE ROW IS SMALL. Under the previous strict rule
-// this bucket was most of the money — 87.6% of the owner's `amarketer` — and
+// this bucket was most of the money — 87.6% of one of the owner's projects — and
 // the UI had to work hard to explain that it was not a failure. Under
 // carry-forward it means one narrow, honest thing: a session's opening turns,
 // before Claude has touched any file. On the owner's database that is $2.39 of
-// $3426 in `amarketer` and $11.45 of $1729 in `caprock` (measured 2026-08-22).
+// $3426 in one project and $11.45 of $1729 in `caprock` (measured 2026-08-22).
 // It is usually zero, and the UI must not render an empty row.
 const UnattributedPath = "\x00unattributed"
 

@@ -282,16 +282,16 @@ test('browser Home exposes projects and opens their sessions on tablets, not on 
 test('browser Home is never wider than the screen: no sideways scroll and no card cut off', async ({ app, page }) => {
   app.session('alpha')
   // A long path with no break is what pushed the cards past the edge.
-  const root = '/Users/someone/dev/' + 'bloqblockmaze'.repeat(8) + 'x'
+  const root = '/Users/someone/dev/' + 'acmeblockyard'.repeat(8) + 'x'
   // Several projects, as the owner's phone had (2026-10-19), one of them long.
-  const projects = [{ id: 'long', root, name: 'bloq-blockmaze', kind: 'repo', added_at: 1 },
-    ...['ai-crm', 'amarketer', 'bloq', 'caprock-mail', 'caprock-ops'].map((n) => ({ id: n, root: `/Users/someone/dev/${n}`, name: n, kind: 'repo', added_at: 1 }))]
+  const projects = [{ id: 'long', root, name: 'acme-blockyard', kind: 'repo', added_at: 1 },
+    ...['app-crm', 'atlas', 'blog', 'caprock-mail', 'caprock-ops'].map((n) => ({ id: n, root: `/Users/someone/dev/${n}`, name: n, kind: 'repo', added_at: 1 }))]
   await page.route('**/v1/projects', (r) => r.request().method() === 'GET'
     ? r.fulfill({ json: { projects } })
     : r.continue())
   // Two sessions waiting on a permission whose command is one long unbroken
   // path, from a tool with a long name, with a long "always" answer.
-  const detail = 'rm -rf /Users/someone/dev/' + 'bloqblockmaze'.repeat(12) + 'x'
+  const detail = 'rm -rf /Users/someone/dev/' + 'acmeblockyard'.repeat(12) + 'x'
   const always = "Yes, and don't ask again for /Users/someone/dev/" + 'playbookprojects'.repeat(6)
   const tool = 'mcp__' + 'playbookserver'.repeat(5) + '__computer'
   await page.route('**/v1/agents/*/permission', (r) => r.request().method() === 'GET'

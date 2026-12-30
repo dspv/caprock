@@ -19,8 +19,8 @@ describe('groupProjects', () => {
   })
 
   it('keeps a real name that only looks like a stem', () => {
-    const g = groupProjects([r('bloq-blockmaze', 139), r('app-onboard-1', 8), r('app-frontend', 2), r('my-tool-ab12cd34', 1)])
-    expect(g.map((x) => x.label)).toEqual(['bloq-blockmaze', 'app-onboard-1', 'app-frontend', 'my-tool-ab12cd34'])
+    const g = groupProjects([r('acme-blockyard', 139), r('app-onboard-1', 8), r('app-frontend', 2), r('my-tool-ab12cd34', 1)])
+    expect(g.map((x) => x.label)).toEqual(['acme-blockyard', 'app-onboard-1', 'app-frontend', 'my-tool-ab12cd34'])
   })
 })
 

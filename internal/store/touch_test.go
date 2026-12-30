@@ -226,7 +226,7 @@ func TestBreakdownSumsToRepositoryTotal(t *testing.T) {
 //
 // This replaces TestTouchOutsideRepositoryIsNotCharged, which asserted the same
 // spend landed in the repository-wide bucket. On the owner's data this is 26%
-// of `amarketer` and 29% of `caprock` (2026-08-22) — far too large to leave
+// of one project and 29% of `caprock` (2026-08-22) — far too large to leave
 // mislabelled as "no single home" when the home is known and simply elsewhere.
 func TestCarriedDirectoryOutsideRepositoryGetsItsOwnRow(t *testing.T) {
 	clearRepoCache()
@@ -366,7 +366,7 @@ func TestCarryForwardDoesNotCrossSessions(t *testing.T) {
 // later reached.
 //
 // Measured both ways on the owner's database (2026-08-22, all time): carrying
-// backward would move $2.39 of $3426 in `amarketer` and $11.45 of $1729 in
+// backward would move $2.39 of $3426 in one project and $11.45 of $1729 in
 // `caprock` — 0.1% and 0.7%, too little to justify a second rule pointing the
 // opposite way.
 func TestTurnsBeforeFirstTouchAreNotCarriedBackward(t *testing.T) {

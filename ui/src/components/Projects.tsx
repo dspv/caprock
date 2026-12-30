@@ -26,7 +26,7 @@
  * This replaced a STRICT rule that charged a directory only when every file a
  * turn touched was in it. That rule was exact and useless: it counted only the
  * minutes containing a direct file edit, discarded the commands in between, and
- * put 87.6% of the owner's `amarketer` into "repository-wide work" — the user
+ * put 87.6% of one of the owner's projects into "repository-wide work" — the user
  * asked what a service cost and seven eighths of the answer was "we could not
  * tell". Under carry-forward the same repository reads /app 61%, /.ai 6.8%.
  *
@@ -205,7 +205,7 @@ const TOUCH_RULE =
  * it is part of the repository's total, and hiding either would stop the parts
  * reconciling with the whole (rule 6).
  *
- * OUTSIDE THE REPOSITORY is the large one — 26% of `amarketer` and 29% of
+ * OUTSIDE THE REPOSITORY is the large one — 26% of one project and 29% of
  * `caprock` on the owner's database (measured 2026-08-22). It is not other
  * people's work: it is work on THIS project whose files happen to live
  * elsewhere — Claude's own notes about the project, agent scratchpads, the e2e
@@ -217,7 +217,7 @@ const TOUCH_RULE =
  *
  * REPOSITORY-WIDE WORK is now the small one, and it means one narrow thing: the
  * opening turns of a session, before Claude has touched any file. Under the
- * previous strict rule this row was most of the money (87.6% of `amarketer`)
+ * previous strict rule this row was most of the money (87.6% of one project)
  * and had to be explained away; under carry-forward it is $2.39 of $3426 there,
  * and it is usually absent entirely — the server omits it when it cost nothing.
  *

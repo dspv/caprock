@@ -122,17 +122,17 @@ describe('grouping the sidebar projects', () => {
   // More… had ⌘3 in the strip and no row in the sidebar.
   it('lists a hidden project while a tab shows it, and hides it again when the last tab closes', () => {
     const nodes = model(
-      [proj('bloq', 1), proj('file', 1), proj('quiet', 1)],
-      [sess({ session_id: 'b', cwd: '/bloq', activity: { phrase: '', at: new Date(now - 60_000).toISOString(), health: 'working' } })],
+      [proj('blog', 1), proj('file', 1), proj('quiet', 1)],
+      [sess({ session_id: 'b', cwd: '/blog', activity: { phrase: '', at: new Date(now - 60_000).toISOString(), health: 'working' } })],
       new Set(['b']),
     )
     // A session tab, and a tab that holds no session (a file): both count.
-    const g = groupProjects(nodes, { hidden: hid(['bloq', 'file', 'quiet'], now), tabbed: new Set(['bloq', 'file']) })
-    expect(ids(g.shown)).toEqual(['bloq', 'file'])
+    const g = groupProjects(nodes, { hidden: hid(['blog', 'file', 'quiet'], now), tabbed: new Set(['blog', 'file']) })
+    expect(ids(g.shown)).toEqual(['blog', 'file'])
     expect(ids(g.hidden)).toEqual(['quiet'])
     // The mark is kept: with no tab left it is under Hidden again.
-    const closed = model([proj('bloq', 1)], [sess({ session_id: 'b', cwd: '/bloq', activity: { phrase: '', at: new Date(now - 60_000).toISOString(), health: 'working' } })])
-    expect(ids(groupProjects(closed, { hidden: hid(['bloq'], now) }).hidden)).toEqual(['bloq'])
+    const closed = model([proj('blog', 1)], [sess({ session_id: 'b', cwd: '/blog', activity: { phrase: '', at: new Date(now - 60_000).toISOString(), health: 'working' } })])
+    expect(ids(groupProjects(closed, { hidden: hid(['blog'], now) }).hidden)).toEqual(['blog'])
   })
 
   it('lists hidden Outside projects while one of its sessions has a tab', () => {

@@ -31,7 +31,7 @@ describe('ProjectsPanel', () => {
   it('renders each project with its cost and session count', async () => {
     projects.value = [
       { project: 'caprock', tokens: 1_000_000, cost_usd: 941.33, sessions: 12 },
-      { project: 'fixel', tokens: 10_000, cost_usd: 50.68, sessions: 1 },
+      { project: 'finch', tokens: 10_000, cost_usd: 50.68, sessions: 1 },
     ]
     render(<ProjectsPanel sessions={[]} agent="all" />)
     expect(await screen.findByText('caprock')).toBeTruthy()
@@ -43,10 +43,10 @@ describe('ProjectsPanel', () => {
   it('marks only projects that have a live session', async () => {
     projects.value = [
       { project: 'caprock', tokens: 10, cost_usd: 10, sessions: 1 },
-      { project: 'fixel', tokens: 10, cost_usd: 5, sessions: 1 },
+      { project: 'finch', tokens: 10, cost_usd: 5, sessions: 1 },
     ]
     const { container } = render(
-      <ProjectsPanel sessions={[session('caprock', 'active'), session('fixel', 'ended')]} agent="all" />,
+      <ProjectsPanel sessions={[session('caprock', 'active'), session('finch', 'ended')]} agent="all" />,
     )
     await screen.findByText('caprock')
     const dots = container.querySelectorAll('[title="a session is live in this project"]')
@@ -283,8 +283,8 @@ describe('ProjectsPanel figures', () => {
     // sentinel path never reaches the screen), and it must not read as a
     // FAILURE — the words describe the user's work, not the tool's bookkeeping.
     //
-    //   - "outside the repository" is the large one on real data (26% of the
-    //     owner's `amarketer`): work on THIS project whose files live
+    //   - "outside the repository" is the large one on real data (26% of
+    //     one project): work on THIS project whose files live
     //     elsewhere — Claude's notes, agent scratchpads, test output.
     //   - "repository-wide work" is now small and narrow: a session's opening
     //     turns, before any file was touched.
