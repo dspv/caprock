@@ -12,6 +12,19 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.253.1] - 2026-12-30
+
+### Fixed
+
+- **Computers:** *Link them with each other* also counts computers that were
+  already linked by hand before, so agents and your phone reach them too. Press
+  it once more if one of yours says it does not have this one under *My
+  computers*.
+- **Install:** a Caprock installed with Nix starts at login from your profile's
+  link, not from the store path an update leaves behind, so it no longer stays
+  on the old version. Run `caprock service install` once more to change an
+  existing one.
+
 ## [0.253.0] - 2026-12-30
 
 ### Added

@@ -79,6 +79,10 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2026-12-30 — 0.253.1: pairs linked by hand count as the user's own, and a Nix copy keeps its path
+
+Fixes. *Link them with each other* left out a pair linked by hand before, so the far computer did not know the near one was the user's ([ADR-067](08-decisions.md), #1645). A copy installed with Nix wrote its store path into the login item, which an update leaves on the old version; it now writes the profile's link. That one was found by reading the code and is tested with a made-up store, not on a machine with Nix.
+
 ### 2026-12-30 — 0.253.0: agents and one phone reach all of your computers
 
 The rest of *My computers*. A phone ticked once reaches every one of them, offline ones shown grey with the reason ([ADR-067](08-decisions.md) amended, #1641). `tell_session`, `neighbours` and `hand_over` reach sessions on them, a task still approved by the user where it was asked ([ADR-123](08-decisions.md) and [ADR-127](08-decisions.md) amended, #1642). Computers that share a 2nd Brain draw one picture: each kept names its own way, and a reader now keeps the home's ([ADR-118](08-decisions.md) amended, #1643). Tested on four daemons through a local relay, a linked computer nobody ticked among them; not yet between real computers.
