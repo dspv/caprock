@@ -4672,6 +4672,9 @@ loses its folders and control characters, and is cut to 120 characters before
 the ending. On a computer with no bot the file goes through another one's:
 `machine` (its id or its name in `GET /v1/machines`), else the one in
 `telegram_via`. `machine` alone changes no setting.
+No MCP tool sends one, because a file's bytes in a call would pass through the
+model: `caprock mcp`'s `instructions` name this route at the running daemon's
+address, for when the user asks for a file.
 
 `TelegramStatus` = `{bot_set, token_masked?, bot_username?, chat_set,
 chat_name?, manual_chat?, pairing?: {code, link?, expires_ms}, polling,
