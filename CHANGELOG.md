@@ -12,6 +12,15 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.254.0] - 2026-12-30
+
+### Added
+
+- **Telegram:** your bot can send you a file. Ask an agent for a report as a
+  PDF or a web page in Telegram, and it sends it to your chat with one local
+  request (`POST /v1/telegram/document`), up to 10 MB. When the bot runs on
+  another of *My computers*, the file goes through that one.
+
 ## [0.253.1] - 2026-12-30
 
 ### Fixed
