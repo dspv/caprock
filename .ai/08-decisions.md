@@ -1206,6 +1206,11 @@ it works only for Claude Code and hides from the user what the new agent was
 told; and a model-written summary, which would spend money and tokens before
 the user has agreed to anything.
 
+**Amended 2027-01-01.** The brief also gives the earlier session's id and the
+MCP tools that read more of it (`session_prose`, `session_summary`), for an
+agent connected to Caprock. It is said as an *if*: Caprock does not check
+that the new agent has them. The user can delete the line like any other.
+
 **Revisit if** an agent gains a way to import another's history, which would
 make a real continuation possible.
 ---

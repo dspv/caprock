@@ -21,6 +21,8 @@
 //     them (the `gitOperation.pr` it attaches to a Bash result). Other agents
 //     do not record one, so their PRs are not listed rather than guessed from
 //     command text.
+//   - The session's id, with the MCP tools that read more of it, for an agent
+//     connected to Caprock: the brief holds one passage, the record all of them.
 package relay
 
 import (
@@ -254,6 +256,14 @@ func compose(b Brief, passage *store.AssistantNote, age time.Duration, branch st
 		for _, p := range b.PRs {
 			s.WriteString("- " + p.URL + "\n")
 		}
+	}
+
+	// The brief is one passage; an agent with Caprock's MCP server can read on.
+	// Said as an if: whether it has the tools is its own setup, not known here.
+	if b.SessionID != "" {
+		fmt.Fprintf(&s, "\nIf you have Caprock's MCP tools, there is more than this summary: "+
+			"session_prose with session_id %s gives that session's last answers (limit up to 20), "+
+			"and session_summary what it touched.\n", b.SessionID)
 	}
 
 	s.WriteString("\nPick up from here.")

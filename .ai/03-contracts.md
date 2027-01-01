@@ -6913,8 +6913,9 @@ proposes, built locally (`internal/relay`): the newest main-thread passage of
 at least 400 runes (else the newest), clipped to 2400; the working tree from
 `gitdiff.Diff`, up to 25 files as `<status> <path> (+a -d)`; and the PRs the
 session opened, from Claude Code's `tool_response.gitOperation.pr` with
-`action = "created"` (other agents record none, so none are listed). Nothing
-is sent anywhere by this call. Not open to paired devices.
+`action = "created"` (other agents record none, so none are listed); then
+the earlier session's id with the MCP tools that read more of it, said as an
+*if*. Nothing is sent anywhere by this call. Not open to paired devices.
 
 #### Continue on another provider
 

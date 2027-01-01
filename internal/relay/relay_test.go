@@ -139,6 +139,7 @@ func TestBuildCarriesPassageTreeAndPRs(t *testing.T) {
 		"modified a.txt (+1 -0)",
 		"untracked new.go",
 		"https://github.com/o/r/pull/7",
+		"session_prose with session_id src",
 		"Pick up from here.",
 	} {
 		if !strings.Contains(b.Text, want) {
