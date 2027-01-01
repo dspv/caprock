@@ -41,7 +41,8 @@ How sure each row is:
 - **Orca** — macOS seen, Orca 1.4.224 (`profiles/<profile>/orca-data.json`,
   schema version 1; also `~/.orca/agent-hooks` and worktrees under
   `~/orca/workspaces`). Windows and Linux: Electron's default `userData` for an
-  app named `orca`, docs, not run.
+  app named `orca`, docs, not run. Its SQLite stores below: from its source at
+  v1.4.329 (2026-12-31), not run.
 - **Claude app** — macOS seen, 3.1623.4 (`claude-code-sessions/` held only
   scheduled tasks; its Code tab's sessions are Claude Code transcripts under
   `~/.claude/projects`). The `claude-desktop` entrypoint the scan looks for is
@@ -89,7 +90,19 @@ On the same Mac, checked read-only against Caprock's database on 2026-12-05:
   only in `thread_history_1.sqlite`. Caprock reads
   the transcript files, so a thread whose file went before Caprock saw it is
   not here. The scan counts them ("not read") rather than hiding them.
-- **Orca keeps no copy of its own.** Its `ai-vault/session-search.sqlite`
+- **Orca keeps its state in SQLite since 1.4.214**
+  (`profiles/<profile>/profile-state.db`, schema 3). It imports
+  `orca-data.json` once and never refreshes it, so where both are there the
+  database alone is read; an older Orca, with the JSON alone, is read as
+  before. Each top-level key of the old file is a row of
+  `profile_state_documents`; the large maps may be split one row per entry in
+  `profile_state_document_parts`, which count only while
+  `parts_meta.legacy_revision` is the document's `revision`.
+- **Orca's own chats are in `agent-session-domain.db`**, beside `profiles`.
+  One chat can go on from agent to agent: `providerHandleChain` lists each
+  agent conversation it has been, `pastConversations` those it left, and each
+  is a session in that agent's own files.
+- **Orca keeps no copy of the transcripts Caprock reads.** Its `ai-vault/session-search.sqlite`
   (schema 6) is a search index over the same agent folders Caprock reads
   (`~/.claude/projects`, `~/.codex/sessions`, OpenCode's store, `~/.gemini`,
   `~/.grok`), not proof of where a session ran, and is not read.
@@ -100,7 +113,11 @@ On the same Mac, checked read-only against Caprock's database on 2026-12-05:
 - **Orca** counts a session its state file names (an open tab's
   `aiVaultTitle.sessionId`, a pane's `providerSession.id`, a live
   `claudeLivePtySessionIds` entry) and a session whose folder is a worktree
-  Orca created (`worktreeMeta` entry with `orcaCreatedAt`). A session named by
+  Orca created (`worktreeMeta` entry with `orcaCreatedAt`). Every agent
+  conversation of one of its chats counts too, under the chat's name and
+  workspace, so a chat that went from Codex to Claude Code shows as both
+  sessions, named alike. A chat on another host (`location.executionHostId`)
+  or one the user deleted there is not counted. A session named by
   Orca that Caprock does not hold is counted as not read, with why.
 - **The Claude and Codex apps** count a session whose transcript head carries
   their marker: Claude Code's `entrypoint: claude-desktop`, Codex's
@@ -176,11 +193,16 @@ What the check sees, by host:
 ## Limits kept
 
 - Read-only outside Caprock's own data. SQLite is opened `mode=ro&immutable=1`,
-  which writes not even a `-shm` file beside another tool's database.
+  which writes not even a `-shm` file beside another tool's database. The
+  exception is a database whose `-wal` and `-shm` are both there, as while its
+  app runs: its newest rows are only in the `-wal`, which `immutable` skips,
+  so it is opened `mode=ro` with a busy timeout, and still no file is made.
 - No secret is read into memory as a value or kept: each file is decoded into
   the named fields only. Orca's state file also holds environment values and
   a cookie in its settings, and each pane's launch environment; the decoder
-  skips them. Codex's thread list is queried for `id`, `rollout_path`,
+  skips them, and from its databases only the five keys used are queried,
+  never `settings`. A chat's record is queried for its handles, name,
+  workspace, host and whether it is live, never its launch arguments. Codex's thread list is queried for `id`, `rollout_path`,
   `originator`, `name`, `archived`, `is_pinned`, `cwd`, `title`,
   `updated_at`; its history store for typed text and the agent's answers
   only, never tool output; T3 Code's store for the columns named above.
@@ -213,6 +235,8 @@ What the check sees, by host:
   is neither pinned nor archived here), so they show where these sessions are
   listed: the card and Settings → Sessions from other apps, pinned first, an
   archived session left off the card's recent list and marked in Settings.
+- **A chat of Orca's** gives its `conversationName` to each of its agent
+  conversations; only the last is *open*, when a tab shows the chat.
 - **Grouping**: Orca's workspaces (`worktreeMeta.displayName`) head the *Open
   in Orca* list, pinned workspaces first and pinned tabs first in each; a
   session's row names its workspace.

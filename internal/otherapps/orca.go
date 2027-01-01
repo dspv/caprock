@@ -35,6 +35,10 @@ import (
 // the decoder is given only the fields above and skips the rest. Orca's
 // format changes often, so every part is optional and a part that no longer
 // parses is named, not fatal.
+//
+// Since Orca 1.4.214 the same state lives in SQLite (orcadb.go) and the JSON
+// file, where there still is one, is the copy Orca imported once: a profile
+// with a profile-state.db is read from it alone.
 
 // maxOrcaFile bounds the state file read (seen at under 1 MB).
 const maxOrcaFile = 64 << 20
@@ -55,7 +59,10 @@ type orcaState struct {
 type orcaTab struct {
 	name, group, groupID string
 	pinned, archived     bool
-	order                int
+	// closed: no tab shows it now (a chat of Orca's, or an earlier
+	// conversation of one).
+	closed bool
+	order  int
 }
 
 type orcaFile struct {
@@ -102,39 +109,55 @@ type orcaWorktree struct {
 func readOrca(env Env) orcaState {
 	st := orcaState{sessions: map[string]struct{}{}, transcripts: map[string]string{}, live: map[string]struct{}{}, tabs: map[string]orcaTab{}}
 	for _, dir := range orcaDirs(env) {
-		files, _ := filepath.Glob(filepath.Join(dir, "profiles", "*", "orca-data.json"))
-		if exists(dir, "orca-data.json") {
-			files = append(files, filepath.Join(dir, "orca-data.json"))
+		profiles, _ := filepath.Glob(filepath.Join(dir, "profiles", "*"))
+		sort.Strings(profiles)
+		wts := map[string]orcaWorktree{}
+		for _, p := range append(profiles, dir) {
+			var got map[string]orcaWorktree
+			switch {
+			case exists(p, orcaProfileDB):
+				got = readOrcaProfileDB(filepath.Join(p, orcaProfileDB), &st)
+			case exists(p, "orca-data.json"):
+				got = readOrcaFile(filepath.Join(p, "orca-data.json"), &st)
+			}
+			for k, w := range got {
+				wts[k] = w
+			}
 		}
-		sort.Strings(files)
-		for _, f := range files {
-			readOrcaFile(f, &st)
+		if exists(dir, orcaChatsDB) {
+			readOrcaChats(filepath.Join(dir, orcaChatsDB), wts, &st)
 		}
 	}
 	return st
 }
 
-func readOrcaFile(path string, st *orcaState) {
+func readOrcaFile(path string, st *orcaState) map[string]orcaWorktree {
 	name := "Orca's " + filepath.Base(path)
 	fi, err := os.Stat(path)
 	if err != nil {
 		st.problems = append(st.problems, name+": "+plainErr(err))
-		return
+		return nil
 	}
 	if fi.Size() > maxOrcaFile {
 		st.problems = append(st.problems, fmt.Sprintf("%s: larger than %d MB, not read", name, maxOrcaFile>>20))
-		return
+		return nil
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
 		st.problems = append(st.problems, name+": "+plainErr(err))
-		return
+		return nil
 	}
 	var f orcaFile
 	if err := json.Unmarshal(b, &f); err != nil {
 		st.problems = append(st.problems, name+": not in a format Caprock knows")
-		return
+		return nil
 	}
+	return readOrcaState(name, f, st)
+}
+
+// readOrcaState takes what Caprock uses out of one profile's state, and
+// returns its worktrees by id.
+func readOrcaState(name string, f orcaFile, st *orcaState) map[string]orcaWorktree {
 	// Worktrees first: a tab takes its workspace's name, pin and archive.
 	wts := map[string]orcaWorktree{}
 	if len(f.WorktreeMeta) > 0 {
@@ -182,6 +205,7 @@ func readOrcaFile(path string, st *orcaState) {
 			}
 		}
 	}
+	return wts
 }
 
 func readOrcaTabs(ws orcaWorkspace, wts map[string]orcaWorktree, st *orcaState) {
