@@ -101,12 +101,19 @@ func commandName(agent string) string {
 // also links its CLI as `agent` (cursor.com/docs/cli/installation, read
 // 2026-11-16), a name another vendor's CLI uses too — on the owner's machine
 // `agent` is Grok's — so `agent` is taken only when it resolves into
-// Cursor's own install directory.
+// Cursor's own install directory. Grok Build's unified installer
+// (x.ai/cli/unified/install.sh, read 2027-01-01) in turn links its own binary
+// as `cursor-agent` where that name is free, so a `cursor-agent` that is
+// Grok's is not Cursor: it takes other flags and keeps no Cursor chats.
 func findAgentBinary(agent string) string {
-	if p := findBinary(commandName(agent)); p != "" || agent != AgentCursor {
+	p := findBinary(commandName(agent))
+	if agent != AgentCursor {
 		return p
 	}
-	p := findBinary("agent")
+	if p != "" && !isGrokHost(p) {
+		return p
+	}
+	p = findBinary("agent")
 	if p == "" {
 		return ""
 	}
@@ -114,6 +121,13 @@ func findAgentBinary(agent string) string {
 		return p
 	}
 	return ""
+}
+
+// isGrokHost reports whether p resolves to the unified Grok CLI's binary,
+// which its installer names agent-host-<version>-<platform>.
+func isGrokHost(p string) bool {
+	real, err := filepath.EvalSymlinks(p)
+	return err == nil && strings.HasPrefix(filepath.Base(real), "agent-host")
 }
 
 // FindBinary resolves a command the way an agent's binary is resolved: the

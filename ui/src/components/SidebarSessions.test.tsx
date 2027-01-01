@@ -5,7 +5,7 @@
  * button like 'More…'", and "a switch like 'group by projects' or not".
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Project } from '@/lib/projects'
 import type { SessionSummary, Summary } from '@/lib/api'
 import { buildSidebar } from '@/lib/sidebar'
@@ -290,6 +290,9 @@ describe('the sidebar bottom', () => {
 // told apart. A chat's row says what it is about, its model quietly after,
 // and, with no tab, when it started.
 describe('a quick chat row', () => {
+  // The row leaves the year off only within the same one.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 9, 24, 12, 0) }) })
+  afterEach(() => { vi.useRealTimers() })
   const started = new Date(2026, 9, 19, 9, 40).getTime()
   const chat = (p: Partial<SessionSummary>) => live({ cwd: '/data/chats/2026-10-19-094012', project: 'chat', model_display: 'Opus 5.5', started_at: started, ...p })
 

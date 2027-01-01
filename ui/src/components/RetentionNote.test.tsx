@@ -33,7 +33,8 @@ const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0) })
 
 describe('RetentionNote', () => {
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    // The year is left off only within the same one, so the day is fixed too.
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], now: new Date(2026, 9, 24, 12, 0) })
     h.retention = unset
     h.kept = 0
     h.keepFails = ''

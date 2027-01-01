@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -101,5 +102,40 @@ func TestAgentIsCursorOnlyWhenItIsCursors(t *testing.T) {
 	t.Setenv("PATH", dir)
 	if p := findAgentBinary(AgentCursor); p != "" && filepath.Dir(p) == dir {
 		t.Errorf("took another vendor's agent: %s", p)
+	}
+}
+
+// Grok Build's unified installer links its own binary as cursor-agent where
+// that name is free (read 2027-01-01): that is not Cursor. Cursor's own link
+// still is.
+func TestGrokUnderCursorsNameIsNotCursor(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the installer's links are POSIX")
+	}
+	for target, want := range map[string]bool{
+		"agent-host-2.0.1-macos-aarch64":                false,
+		"cursor-agent/versions/2025.09.12/cursor-agent": true,
+	} {
+		root, dir := t.TempDir(), t.TempDir()
+		real := filepath.Join(root, filepath.FromSlash(target))
+		if err := os.MkdirAll(filepath.Dir(real), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(real, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(dir, "cursor-agent")
+		// As the installer does it: a link to a link to the versioned file.
+		mid := filepath.Join(root, "link")
+		if err := os.Symlink(real, mid); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(mid, link); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dir)
+		if got := findAgentBinary(AgentCursor) == link; got != want {
+			t.Errorf("%s taken for Cursor: %v, want %v", target, got, want)
+		}
 	}
 }
