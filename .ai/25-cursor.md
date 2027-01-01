@@ -348,7 +348,9 @@ Cost screen shows one when there is.
 ## Launch
 
 `cursor-agent` (`agent` counts only when it resolves to `cursor-agent`: Grok's
-binary has the same name). Argv: `[--resume <chat id>] [--model <id>]
+binary has the same name; a `cursor-agent` that resolves to Grok's
+`agent-host-…` does not count either: Grok Build's unified installer links
+itself under that name where it is free, read 2027-01-01). Argv: `[--resume <chat id>] [--model <id>]
 [--force] <prompt>`, every flag present in the 2025.09.12 `--help`
 (`internal/agents/testdata`). *Bypass* is `--force`; plan and accept-edits
 start Cursor as it is, because `--mode plan` is not in every CLI. Models are
