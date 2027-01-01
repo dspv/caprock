@@ -1475,6 +1475,7 @@ func New(d Deps) *Server {
 	m.HandleFunc("POST /v1/brain/links", s.handleBrainLink)
 	m.HandleFunc("DELETE /v1/brain/links", s.handleBrainLink)
 	m.HandleFunc("PUT /v1/brain/settings", s.handleBrainSettings)
+	m.HandleFunc("POST /v1/brain/api/check", s.handleBrainAPICheck)
 	m.HandleFunc("POST /v1/brain/backfill", s.handleBrainBackfill)
 	// The cloud backup (ADR-119, brainbackup.go): loopback only, in the
 	// handler, and on no device's allowlist.

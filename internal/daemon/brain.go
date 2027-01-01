@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/dspv/caprock/internal/api"
 	"github.com/dspv/caprock/internal/brain"
 	"github.com/dspv/caprock/internal/config"
+	"github.com/dspv/caprock/internal/secret"
 	"github.com/dspv/caprock/internal/store"
 	"github.com/dspv/caprock/internal/userenv"
 )
@@ -36,9 +38,27 @@ func (d *Daemon) newBrain() *brain.Engine {
 			brain.ReaderCodex:  brain.CodexRunner{Binary: bin(agents.AgentCodex), Env: env, Dir: filepath.Join(run, "codex")},
 			brain.ReaderCursor: &brain.CursorRunner{Binary: bin(agents.AgentCursor), Env: env, Dir: filepath.Join(run, "cursor")},
 			brain.ReaderGemini: brain.GeminiRunner{Binary: bin(agents.AgentGemini), Env: env, Dir: filepath.Join(run, "gemini")},
+			brain.ReaderAPI:    brain.APIRunner{Endpoint: d.brainAPI},
 		},
-		Installed: func(agent string) bool { return d.mgr.AgentBinary(agent) != "" },
+		Installed: func(agent string) bool {
+			if agent == brain.ReaderAPI {
+				c := d.config().Brain
+				return c.APIURL != "" && c.Models[brain.ReaderAPI] != ""
+			}
+			return d.mgr.AgentBinary(agent) != ""
+		},
 	}
+}
+
+// brainAPI is the address and key of the user's own API for one call
+// (ADR-138). Under brainAPIMu, as Configure changes both, so a key is never
+// sent to an address it was not given for.
+func (d *Daemon) brainAPI(ctx context.Context) (string, string, error) {
+	d.brainAPIMu.Lock()
+	defer d.brainAPIMu.Unlock()
+	c := d.config().Brain
+	key, err := d.providerKey(ctx, brainAPISecret, "2nd Brain API", c.APIKeyStored, "")
+	return c.APIURL, key, err
 }
 
 // newTLDRRunner is what AI;DR squeezes one answer with (ADR-072): the same
@@ -59,12 +79,80 @@ type brainAdapter struct {
 	eng *brain.Engine
 }
 
-func (b *brainAdapter) Status(ctx context.Context) any { return b.eng.Status(ctx) }
+// brainStatus is the engine's status with the user's own API beside it.
+type brainStatus struct {
+	brain.Status
+	API *brainAPIStatus `json:"api,omitempty"`
+}
+
+// brainAPIStatus is the user's own API as the settings show it: never the key.
+type brainAPIStatus struct {
+	URL  string `json:"url"`
+	Host string `json:"host"`
+	// Local: the server is on this computer, so nothing leaves it.
+	Local    bool          `json:"local,omitempty"`
+	Model    string        `json:"model"`
+	KeySet   bool          `json:"key_set"`
+	KeyWhere *secret.Where `json:"key_where,omitempty"`
+}
+
+func (b *brainAdapter) Status(ctx context.Context) any {
+	c := b.d.config().Brain
+	return brainStatus{Status: b.eng.Status(ctx), API: &brainAPIStatus{
+		URL: c.APIURL, Host: brain.APIHost(c.APIURL), Local: brain.APILocal(c.APIURL), Model: c.Models[brain.ReaderAPI],
+		KeySet: c.APIKeyStored, KeyWhere: b.d.secretWhere(brainAPISecret, c.APIKeyStored, c.APIKeyStored),
+	}}
+}
+
+// CheckAPI asks the user's own API for one word, nothing of a session in it.
+func (b *brainAdapter) CheckAPI(ctx context.Context) error {
+	_, err := brain.APIRunner{Endpoint: b.d.brainAPI, Timeout: time.Minute}.Run(ctx, brain.Request{
+		System: "You are being checked for a connection.", Prompt: "Answer with the one word OK.", Plain: true,
+		Model: b.d.config().Brain.Models[brain.ReaderAPI],
+	})
+	return err
+}
+
+// setAPI changes the user's own API (ADR-138): the key in the secret store
+// first, so a refusal there changes nothing, then the address. A key belongs
+// to the host it was given for: an address elsewhere drops it.
+func (b *brainAdapter) setAPI(ctx context.Context, set api.BrainAPISettings) error {
+	d := b.d
+	d.brainAPIMu.Lock()
+	defer d.brainAPIMu.Unlock()
+	cur := d.config().Brain
+	addr, key := cur.APIURL, set.Key
+	if set.URL != nil {
+		addr = *set.URL
+	}
+	if addr == "" || (key == nil && brain.APIOrigin(addr) != brain.APIOrigin(cur.APIURL)) {
+		none := ""
+		key = &none
+	}
+	if key != nil && (*key != "" || cur.APIKeyStored) {
+		if err := d.putSecret(ctx, brainAPISecret, *key); err != nil {
+			return fmt.Errorf("could not keep the API key in the %s: %w", d.secretStore(brainAPISecret).Kind(), err)
+		}
+	}
+	d.cfgMu.Lock()
+	defer d.cfgMu.Unlock()
+	c := &d.opt.Config.Brain
+	c.APIURL = addr
+	if key != nil {
+		c.APIKeyStored = *key != ""
+	}
+	return nil
+}
 
 func (b *brainAdapter) DailyTokens() int64 { return b.eng.DailyTokens() }
 
-func (b *brainAdapter) Configure(_ context.Context, set api.BrainSettings) error {
+func (b *brainAdapter) Configure(ctx context.Context, set api.BrainSettings) error {
 	d := b.d
+	if set.API != nil {
+		if err := b.setAPI(ctx, *set.API); err != nil {
+			return err
+		}
+	}
 	d.cfgMu.Lock()
 	c := &d.opt.Config.Brain
 	turnedOn := false

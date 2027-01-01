@@ -275,7 +275,8 @@ func (a *talksAdapter) agent() talks.Agent {
 		},
 		Pick: func(context.Context) (string, string) {
 			pick := strings.TrimSpace(d.config().Brain.Reader)
-			if !brain.IsReader(pick) || d.mgr.AgentBinary(pick) == "" {
+			// A turn needs an agent: the user's own API (ADR-138) is for reads.
+			if !brain.IsReader(pick) || pick == brain.ReaderAPI || d.mgr.AgentBinary(pick) == "" {
 				pick = ""
 				for _, id := range brain.ReaderOrder {
 					if d.mgr.AgentBinary(id) != "" {

@@ -55,6 +55,9 @@ type BrainStatus struct {
 type BrainAuto interface {
 	// Status is its state for GET /v1/brain/status.
 	Status(ctx context.Context) any
+	// CheckAPI asks the user's own API for one word (ADR-138); nil when it
+	// answered.
+	CheckAPI(ctx context.Context) error
 	// Configure applies PUT /v1/brain/settings and saves it.
 	Configure(ctx context.Context, set BrainSettings) error
 	// Estimate is what a backfill of the last days would read.
@@ -104,8 +107,10 @@ type BrainSettings struct {
 	// cleaned (brain.CleanExclude) before it is kept.
 	Exclude *[]string `json:"exclude,omitempty"`
 	// Reader is the agent the reads go through: "auto", "claude", "codex",
-	// "cursor" or "gemini" (ADR-103).
+	// "cursor" or "gemini" (ADR-103), or "api", the user's own (ADR-138).
 	Reader *string `json:"reader,omitempty"`
+	// API is the user's own API; its model is Models["api"].
+	API *BrainAPISettings `json:"api,omitempty"`
 	// Models sets the model per reader other than claude (whose is Model);
 	// a key set to "" goes back to that CLI's default. Merged into what is
 	// kept: a reader not named is left as it is.
@@ -119,6 +124,14 @@ type BrainSettings struct {
 	// newest first, within the same daily limit (ADR-063, amended
 	// 2026-12-01); off until turned on.
 	ReadOlder *bool `json:"read_older,omitempty"`
+}
+
+// BrainAPISettings sets the user's own API (ADR-138); a nil field is left as
+// it is, except that an address on another host drops the key. URL "" removes
+// the address and the key. The key is write-only.
+type BrainAPISettings struct {
+	URL *string `json:"url,omitempty"`
+	Key *string `json:"key,omitempty"`
 }
 
 // Limits on the settings: the daily cap a user may choose, the models the
@@ -159,13 +172,31 @@ func (s *Server) handleBrainSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if b.Reader != nil && *b.Reader != brain.ReaderAuto && !brain.IsReader(*b.Reader) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "reader must be auto, claude, codex, cursor or gemini"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "reader must be auto, claude, codex, cursor, gemini or api"})
 		return
+	}
+	if b.API != nil {
+		if b.API.URL != nil {
+			addr, err := brain.CleanAPIURL(*b.API.URL)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			b.API.URL = &addr
+		}
+		if b.API.Key != nil {
+			key := strings.TrimSpace(*b.API.Key)
+			if len(key) > 500 || strings.ContainsFunc(key, func(r rune) bool { return r <= ' ' || r > '~' }) {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the API key is one line of letters, digits and signs"})
+				return
+			}
+			b.API.Key = &key
+		}
 	}
 	if b.Models != nil {
 		for k, v := range *b.Models {
 			if !brain.IsReader(k) || k == brain.ReaderClaude {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "models takes codex, cursor or gemini; claude's model is model"})
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "models takes codex, cursor, gemini or api; claude's model is model"})
 				return
 			}
 			if v != "" && !brainReaderModel.MatchString(v) {
@@ -191,6 +222,20 @@ func (s *Server) handleBrainSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.d.BrainAuto.Status(r.Context()))
+}
+
+// handleBrainAPICheck asks the user's own API for one word, so a wrong
+// address, model or key is seen here and not when a session ends.
+func (s *Server) handleBrainAPICheck(w http.ResponseWriter, r *http.Request) {
+	if s.d.BrainAuto == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "automatic extraction is not available in this build"})
+		return
+	}
+	out := map[string]any{"ok": true}
+	if err := s.d.BrainAuto.CheckAPI(r.Context()); err != nil {
+		out = map[string]any{"ok": false, "error": err.Error()}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handleBrainBackfill estimates, or starts, a read of the last days.

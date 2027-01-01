@@ -179,6 +179,13 @@ whole corpus. Contributing? See [`CONTRIBUTING.md`](CONTRIBUTING.md).
    never passed to their other computers or 2nd Brain Cloud; nothing is ever
    written to Pocket. Disconnect deletes the key and offers to remove what
    came ([ADR-128](.ai/08-decisions.md), amended 2026-12-19).
+   And the user's own API for 2nd Brain, once they give its address and
+   model in Settings → 2nd Brain → Read with and choose it: to that address
+   only, what 2nd Brain's reads send the user's own agent otherwise — a
+   finished session's prompts and answers, and the memories they are
+   compared with — with the user's key, and one word when they press
+   Check; never chosen by Auto, no redirect followed, Remove deletes the
+   address and the key ([ADR-138](.ai/08-decisions.md)).
    And a live link, only on the user's *Make the link* for one session, after
    the screen says what goes: to the browsers of the people who open it and
    give a name, through the relay as end-to-end ciphertext — that session's

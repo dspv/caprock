@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -212,6 +213,7 @@ func TestBrainTitleSummary(t *testing.T) {
 }
 
 type fakeBrainAuto struct {
+	check    error
 	set      []BrainSettings
 	on       bool
 	backfill int
@@ -241,6 +243,7 @@ func (f *fakeBrainAuto) Configure(_ context.Context, set BrainSettings) error {
 	}
 	return nil
 }
+func (f *fakeBrainAuto) CheckAPI(context.Context) error { return f.check }
 func (f *fakeBrainAuto) Estimate(_ context.Context, days int) (any, error) {
 	return map[string]int{"sessions": days}, nil
 }
@@ -293,6 +296,25 @@ func TestBrainAutomaticNeedsOnlyAYes(t *testing.T) {
 	}
 	if code, _ := brainDo(t, e, "PUT", "/v1/brain/settings", map[string]any{"reader": "auto"}); code != 200 {
 		t.Errorf("auto: %d", code)
+	}
+	// The user's own API (ADR-138): a clean address and key reach the daemon.
+	for _, bad := range []map[string]any{{"api": map[string]string{"url": "http://api.example.com"}}, {"api": map[string]string{"key": "two words"}}} {
+		if code, _ := brainDo(t, e, "PUT", "/v1/brain/settings", bad); code != http.StatusBadRequest {
+			t.Errorf("%v: %d", bad, code)
+		}
+	}
+	if code, _ := brainDo(t, e, "PUT", "/v1/brain/settings", map[string]any{"reader": "api", "api": map[string]string{"url": "https://api.example.com/v1/", "key": " k-1\n"}, "models": map[string]string{"api": "tiny"}}); code != 200 {
+		t.Fatalf("api: %d", code)
+	}
+	if last := f.set[len(f.set)-1]; *last.API.URL != "https://api.example.com/v1" || *last.API.Key != "k-1" || *last.Reader != "api" {
+		t.Errorf("api settings passed: %+v", last.API)
+	}
+	if code, out := brainDo(t, e, "POST", "/v1/brain/api/check", nil); code != 200 || out["ok"] != true {
+		t.Errorf("check: %d %v", code, out)
+	}
+	f.check = errors.New("api.example.com did not accept the API key (401)")
+	if code, out := brainDo(t, e, "POST", "/v1/brain/api/check", nil); code != 200 || out["ok"] != false || out["error"] != f.check.Error() {
+		t.Errorf("failed check: %d %v", code, out)
 	}
 	// Read them too: the sessions older than the recent window, opt-in.
 	if code, _ := brainDo(t, e, "PUT", "/v1/brain/settings", map[string]any{"read_older": true}); code != 200 {

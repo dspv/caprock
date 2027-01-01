@@ -1,6 +1,6 @@
 /**
  * Second Brain, built automatically (ADR-063): the switch, the agent it
- * reads with (ADR-103), its limit, what it has done, and the backfill. Free
+ * reads with (ADR-103) or the user's own API (ADR-138), its limit, what it has done, and the backfill. Free
  * for everyone (owner decision, 2026-10-14): it runs on the user's own
  * coding agent — Claude Code, Codex, Cursor or Gemini CLI.
  *
@@ -15,6 +15,7 @@ import { api, type BrainAutoStatus, type BrainEstimate, type BrainSettings } fro
 import { brainArrivalsSetting, brainDisclosure, brainFailureReason, brainRunOutcome, READER_LABELS, readerName, readerProblem, setBrainArrivals, useBrainStatus } from '@/lib/brain'
 import { fmtAgo, fmtTokens } from '@/lib/format'
 import { Choice, Details, Section, Toggle } from '@/components/SettingsParts'
+import { BrainOwnAPI } from '@/components/BrainOwnAPI'
 import { BrainBackupSetting } from '@/components/BrainBackupSetting'
 import { BRAIN_SECTION } from '@/components/Pairing'
 
@@ -57,11 +58,11 @@ export function BrainAutoSetting() {
       />
       {/* What it sends and where, on screen whatever the explanations
         * setting says (rule 4): it is the condition of the switch, not help. */}
-      <p className="text-[12.5px] leading-relaxed text-fg-muted" data-brain-disclosure data-keep>{brainDisclosure(auto.reader || 'claude')}</p>
+      <p className="text-[12.5px] leading-relaxed text-fg-muted" data-brain-disclosure data-keep>{brainDisclosure(auto.reader || 'claude', auto.api)}</p>
       {auto.on && readerProblem(auto) && (
         <p className="text-[12.5px] text-warn" data-brain-reader-problem>{readerProblem(auto)}</p>
       )}
-      {auto.readers && <ReadWith auto={auto} save={save} />}
+      {auto.readers && <ReadWith auto={auto} save={save} reload={reload} />}
       <Choice
         label="Daily limit"
         value={String(limit)}
@@ -162,24 +163,37 @@ function ArrivalsToggle() {
  * installed agent the user works in most, or one chosen; only installed
  * agents are offered. Beside it, the model for an agent other than Claude
  * Code (whose stays haiku or sonnet), empty for that CLI's own default.
+ * Last, the user's own API (ADR-138): choosing it before it has an address
+ * only opens its fields, and its Save is what sends reads there.
  */
-function ReadWith({ auto, save }: { auto: BrainAutoStatus; save: (b: BrainSettings) => Promise<void> }) {
-  const readers = auto.readers ?? []
+function ReadWith({ auto, save, reload }: { auto: BrainAutoStatus; save: (b: BrainSettings) => Promise<void>; reload: () => void }) {
+  const [opened, setOpened] = useState(false)
+  const readers = (auto.readers ?? []).filter((r) => r.id !== 'api')
+  const own = auto.api
   const installed = readers.filter((r) => r.installed)
   const setting = auto.reader_setting ?? 'auto'
   const current = readers.find((r) => r.id === auto.reader)
+  const showOwn = !!own && (opened || setting === 'api')
   const options = [
     { value: 'auto', label: setting === 'auto' && current ? `Auto (${current.label})` : 'Auto' },
-    ...installed.map((r) => ({ value: r.id, label: r.label })),
+    ...installed.map((r) => ({ value: r.id as string, label: r.label })),
+    ...(own ? [{ value: 'api', label: READER_LABELS.api ?? '' }] : []),
   ]
   const missing = readers.filter((r) => !r.installed).map((r) => r.label)
   return (
     <div className="grid gap-1.5" data-brain-read-with>
       <Choice
         label="Read with"
-        value={setting}
+        value={showOwn ? 'api' : setting}
         options={options}
-        onChange={(v) => save({ reader: v as BrainSettings['reader'] })}
+        onChange={(v) => {
+          if (v === 'api' && !(own?.url && own.model)) {
+            setOpened(true)
+            return
+          }
+          setOpened(false)
+          if (v !== setting) void save({ reader: v as BrainSettings['reader'] })
+        }}
       />
       <span className="text-[12.5px] leading-relaxed text-fg-muted">
         Auto reads with the agent you used most in the last 30 days, Claude Code on a tie.
@@ -187,7 +201,8 @@ function ReadWith({ auto, save }: { auto: BrainAutoStatus; save: (b: BrainSettin
         {current && !current.reports_tokens ? ` ${current.label} reports no token usage, so its reads are counted instead: up to ${auto.daily_reads ?? 0} a day.` : ''}
         {current && current.reports_tokens && !current.reports_cost ? ` ${current.label} reports tokens but no cost, so cost shows only for Claude Code’s reads.` : ''}
       </span>
-      {current && current.id !== 'claude' && <ReaderModel key={current.id} id={current.id} model={current.model} save={save} />}
+      {own && showOwn && <BrainOwnAPI own={own} chosen={setting === 'api'} reload={reload} onRemoved={() => setOpened(false)} />}
+      {current && current.id !== 'claude' && !showOwn && <ReaderModel key={current.id} id={current.id} model={current.model} save={save} />}
     </div>
   )
 }

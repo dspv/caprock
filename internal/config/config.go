@@ -895,11 +895,18 @@ type BrainConfig struct {
 	// Model is passed to claude --model; "" is brain.DefaultModel.
 	Model string `json:"model,omitempty"`
 	// Reader is the agent the reads go through (ADR-103): "" or "auto" picks
-	// one by itself, else claude, codex, cursor or gemini.
+	// one by itself, else claude, codex, cursor, gemini, or api: the user's
+	// own API (ADR-138).
 	Reader string `json:"reader,omitempty"`
 	// Models is the model per reader other than claude (whose is Model);
 	// a reader missing here uses its CLI's own default.
 	Models map[string]string `json:"models,omitempty"`
+	// APIURL is the address of the user's own OpenAI-compatible API, its
+	// model in Models["api"] (ADR-138). Its key is never here: the secret
+	// store holds it (internal/secret), and APIKeyStored records that one is
+	// kept.
+	APIURL       string `json:"api_url,omitempty"`
+	APIKeyStored bool   `json:"api_key_stored,omitempty"`
 	// DailyReads caps the calls in a rolling day whose agent reports no
 	// tokens (Cursor). 0 is the default (brain.DefaultDailyReads).
 	DailyReads int `json:"daily_reads,omitempty"`

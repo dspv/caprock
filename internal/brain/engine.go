@@ -77,7 +77,8 @@ type Engine struct {
 	// Readers nil, Runner is claude's and the only reader.
 	ClaudeFound func() bool
 	// Readers is a runner per agent the reads can go through (ADR-103),
-	// keyed by ReaderClaude, ReaderCodex, ReaderCursor, ReaderGemini; nil
+	// keyed by ReaderClaude, ReaderCodex, ReaderCursor, ReaderGemini and
+	// ReaderAPI, the user's own API (ADR-138); nil
 	// leaves Runner as the one reader, claude's. Installed reports whether
 	// an agent's CLI is on this computer (nil: every runner given is).
 	Readers   map[string]Runner
