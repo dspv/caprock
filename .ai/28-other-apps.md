@@ -32,6 +32,7 @@ documentation or source, not run.
 | Codex CLI   | `~/.codex/sessions`                               | `~/.codex/sessions`         | `~/.codex/sessions`       |
 | OpenCode    | `~/.local/share/opencode`                         | see 16-opencode.md          | `~/.local/share/opencode` |
 | Cursor      | see 25-cursor.md                                  | see 25-cursor.md            | see 25-cursor.md          |
+| Antigravity | see 31-antigravity.md                             | see 31-antigravity.md       | see 31-antigravity.md     |
 | T3 Code     | `~/.t3/userdata/state.sqlite`                     | `%APPDATA%\T3 Code (Alpha)` | `~/.t3/userdata`          |
 | Conductor   | `~/Library/Application Support/com.conductor.app` | no app                      | no app                    |
 | cmux        | `/Applications/cmux.app`                          | no app                      | no app                    |

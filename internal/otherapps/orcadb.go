@@ -248,3 +248,56 @@ func readOrcaChats(path string, wts map[string]orcaWorktree, st *orcaState) {
 		st.problems = append(st.problems, name+": some of its chats are in a format Caprock does not know")
 	}
 }
+
+// OrcaChatFolders is the folder each agent conversation of Orca's own chats
+// on this computer runs in, by the agent's conversation id.
+func OrcaChatFolders(env Env) map[string]string {
+	out := map[string]string{}
+	for _, dir := range OrcaDirs(env) {
+		if exists(dir, orcaChatsDB) {
+			orcaChatFolders(filepath.Join(dir, orcaChatsDB), out)
+		}
+	}
+	return out
+}
+
+func orcaChatFolders(path string, out map[string]string) {
+	db, err := openReadOnly(path)
+	if err != nil {
+		return
+	}
+	defer db.Close()
+	ctx, cancel := queryCtx()
+	defer cancel()
+	rows, err := db.QueryContext(ctx, `SELECT
+			COALESCE(json_extract(record_json, '$.providerHandleChain'), '[]'),
+			COALESCE(json_extract(record_json, '$.launchDirectory'), ''),
+			COALESCE(json_extract(record_json, '$.location.workspaceId'), '')
+		FROM agent_session_records
+		WHERE json_valid(record_json)
+		  AND COALESCE(json_extract(record_json, '$.location.executionHostId'), 'local') = 'local'
+		ORDER BY json_extract(record_json, '$.updatedAt') DESC LIMIT ?`, maxOrcaChats)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var chain, folder, workspace string
+		if rows.Scan(&chain, &folder, &workspace) != nil {
+			continue
+		}
+		if folder == "" && strings.Contains(workspace, "::") {
+			folder = worktreePath(workspace)
+		}
+		var c orcaChatRow
+		if folder == "" || json.Unmarshal([]byte(chain), &c.Chain) != nil {
+			continue
+		}
+		for _, l := range c.Chain {
+			if id := firstNonEmpty(l.Handle.NativeID, l.Handle.SessionID, l.Handle.ThreadID); id != "" && out[id] == "" {
+				out[id] = folder
+			}
+		}
+	}
+	_ = rows.Err() // what was read stands
+}

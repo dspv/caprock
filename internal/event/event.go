@@ -111,6 +111,10 @@ const (
 	// transcripts. Like Codex they are priced by our own table: DSH reports
 	// token counts but never a cost of its own.
 	SourceDeepseek Source = "deepseek"
+	// SourceAntigravity marks events read from Google Antigravity's session
+	// transcripts. Priced by our own table when a record names its model and
+	// tokens; most name neither, and those turns have no tokens and no cost.
+	SourceAntigravity Source = "antigravity"
 	// SourceHermes marks events read from Hermes Agent's state database.
 	// Like OpenCode they carry the agent's own cost — Hermes prices every
 	// call itself and records whether the figure is the provider's or its

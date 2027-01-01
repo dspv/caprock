@@ -4317,10 +4317,10 @@ func agentFilter(v string) (store.AgentFilter, error) {
 	switch v {
 	case "", "all":
 		return "", nil
-	case "claude", "opencode", "gemini", "codex", "deepseek", "grok", "hermes", "cursor":
+	case "claude", "opencode", "gemini", "codex", "deepseek", "antigravity", "grok", "hermes", "cursor":
 		return store.AgentFilter(v), nil
 	default:
-		return "", fmt.Errorf("unknown agent %q: use claude, opencode, gemini, codex, deepseek, grok, hermes, cursor, or omit for all", v)
+		return "", fmt.Errorf("unknown agent %q: use claude, opencode, gemini, codex, deepseek, antigravity, grok, hermes, cursor, or omit for all", v)
 	}
 }
 

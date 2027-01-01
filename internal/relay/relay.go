@@ -203,6 +203,8 @@ func AgentName(agent string) string {
 		return "Gemini CLI"
 	case "deepseek":
 		return "DeepSeek Harness"
+	case "antigravity":
+		return "Antigravity"
 	case "hermes":
 		return "Hermes Agent"
 	case "cursor":

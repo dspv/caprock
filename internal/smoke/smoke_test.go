@@ -104,11 +104,12 @@ func startDaemon(t *testing.T, dataDir, root string) (string, context.CancelFunc
 			// daemon under test and counted.
 			CodexDir: "off",
 			// Keep exact-count smoke isolated from real DeepSeek transcripts too.
-			DeepseekDir: "off",
-			HermesDB:    "off",
-			CursorDB:    "off",
-			IdleAfter:   30 * time.Second,
-			OnReady:     func(u string) { ready <- u },
+			DeepseekDir:    "off",
+			AntigravityDir: "off",
+			HermesDB:       "off",
+			CursorDB:       "off",
+			IdleAfter:      30 * time.Second,
+			OnReady:        func(u string) { ready <- u },
 		})
 	}()
 	select {

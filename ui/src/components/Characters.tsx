@@ -15,7 +15,7 @@
 import { useId } from 'react'
 import { isDobie, isDuck, isNewYear, isPumpkin, isTableFace, type ClaudeFace, type Dobie, type Duck, type Face, type NewYear, type Pumpkin, type TableFace } from '@/lib/faces'
 
-export type Character = 'lead' | 'crowd' | 'codex' | 'opencode' | 'gemini' | 'deepseek' | 'hermes' | 'cursor'
+export type Character = 'lead' | 'crowd' | 'codex' | 'opencode' | 'gemini' | 'deepseek' | 'antigravity' | 'hermes' | 'cursor'
 
 const INK = '#201c16'
 const AMBER = '#f3a553'
@@ -27,7 +27,7 @@ const STONE = '#bbb4a7'
 /** Which character stands for an agent's main threads or its subagents. */
 export function characterFor(agent: string, subagent = false): Character {
   if (agent === 'claude') return subagent ? 'crowd' : 'lead'
-  if (agent === 'codex' || agent === 'opencode' || agent === 'gemini' || agent === 'deepseek' || agent === 'hermes' || agent === 'cursor') return agent
+  if (agent === 'codex' || agent === 'opencode' || agent === 'gemini' || agent === 'deepseek' || agent === 'antigravity' || agent === 'hermes' || agent === 'cursor') return agent
   return 'lead'
 }
 
@@ -987,6 +987,19 @@ export function Body({ who, face = 'cap' }: { who: Character; face?: Face }) {
           <path d="M30 18c0-4 3-6 3-9M36 20c1-4 4-5 5-8" stroke="#7fa7c9" strokeWidth="2.4" fill="none" strokeLinecap="round" />
         </>
       )
+    case 'antigravity':
+      // Antigravity: a small planet lifted off the ground, its ring around
+      // it. Drawn here, not Google's mark.
+      return (
+        <>
+          <Shadow rx={14} />
+          <circle cx="40" cy="38" r="22" fill="#8fb8a8" {...outline} />
+          <path d="M19 45c-9 4-13 8-11 11 4 5 24 0 40-10s26-19 23-24c-2-3-8-2-15 0" stroke="#e9f0f6" strokeWidth="3.2" fill="none" strokeLinecap="round" />
+          <circle cx="33" cy="34" r="3.2" fill={INK} /><circle cx="46" cy="34" r="3.2" fill={INK} />
+          <circle cx="34" cy="33" r="1" fill="#fff" /><circle cx="47" cy="33" r="1" fill="#fff" />
+          <path d="M35 42c3 2.4 6 2.4 9 0" stroke={INK} strokeWidth="2.4" fill="none" strokeLinecap="round" />
+        </>
+      )
     case 'hermes':
       // Hermes Agent: a teal messenger with two small wings. Drawn here, not
       // Nous Research's mark.
@@ -1049,6 +1062,7 @@ export function agentName(agent: string): string {
     case 'gemini': return 'Gemini CLI'
     case 'deepseek': return 'DeepSeek'
     case 'grok': return 'Grok'
+    case 'antigravity': return 'Antigravity'
     case 'hermes': return 'Hermes'
     case 'cursor': return 'Cursor'
     // Conversations imported from an export (ADR-074): the service is the source.

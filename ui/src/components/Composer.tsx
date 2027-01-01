@@ -52,6 +52,7 @@ export function composerAgentName(agent?: string): string {
     case 'gemini': return 'Gemini'
     case 'codex': return 'Codex'
     case 'deepseek': return 'DeepSeek'
+    case 'antigravity': return 'Antigravity'
     case 'grok': return 'Grok'
     case 'hermes': return 'Hermes'
     case 'cursor': return 'Cursor'

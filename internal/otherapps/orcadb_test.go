@@ -252,3 +252,16 @@ func TestOrcaSQLiteUnreadable(t *testing.T) {
 		t.Errorf("problems: %v", o.Problems)
 	}
 }
+
+func TestOrcaChatFolders(t *testing.T) {
+	env, _ := orcaSQLiteHome(t)
+	got := OrcaChatFolders(env)
+	want := filepath.Join(env.Home, "orca", "workspaces", "lantern", "otter")
+	if got["chat-agy"] != want || got["chat-codex"] != want || got["remote-1"] != "" {
+		t.Errorf("folders: %v", got)
+	}
+	env.Off = map[string]bool{Orca: true}
+	if got := OrcaChatFolders(env); len(got) != 0 {
+		t.Errorf("read Orca's folder though it is off: %v", got)
+	}
+}

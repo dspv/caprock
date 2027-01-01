@@ -32,26 +32,27 @@ import (
 // Source ids, stable: they are the keys of the Settings switch
 // (other_apps_off) and of the card's rows.
 const (
-	Orca       = "orca"
-	ClaudeCode = "claude-code"
-	ClaudeApp  = "claude-app"
-	Codex      = "codex"
-	CodexApp   = "codex-app"
-	OpenCode   = "opencode"
-	Cursor     = "cursor"
-	Gemini     = "gemini"
-	T3Code     = "t3code"
-	Conductor  = "conductor"
-	Cmux       = "cmux"
+	Orca        = "orca"
+	ClaudeCode  = "claude-code"
+	ClaudeApp   = "claude-app"
+	Codex       = "codex"
+	CodexApp    = "codex-app"
+	OpenCode    = "opencode"
+	Cursor      = "cursor"
+	Gemini      = "gemini"
+	Antigravity = "antigravity"
+	T3Code      = "t3code"
+	Conductor   = "conductor"
+	Cmux        = "cmux"
 )
 
 // Order is the order sources are reported in: the apps people move from
 // first, then the agents underneath them.
-var Order = []string{Orca, ClaudeCode, Codex, ClaudeApp, CodexApp, OpenCode, Cursor, Gemini, T3Code, Conductor, Cmux}
+var Order = []string{Orca, ClaudeCode, Codex, ClaudeApp, CodexApp, OpenCode, Cursor, Gemini, Antigravity, T3Code, Conductor, Cmux}
 
 var names = map[string]string{
 	Orca: "Orca", ClaudeCode: "Claude Code", ClaudeApp: "Claude app", Codex: "Codex", CodexApp: "Codex app",
-	OpenCode: "OpenCode", Cursor: "Cursor", Gemini: "Gemini CLI", T3Code: "T3 Code", Conductor: "Conductor", Cmux: "cmux",
+	OpenCode: "OpenCode", Cursor: "Cursor", Gemini: "Gemini CLI", Antigravity: "Antigravity", T3Code: "T3 Code", Conductor: "Conductor", Cmux: "cmux",
 }
 
 // Name is a source's display name.
@@ -70,7 +71,7 @@ func Switchable(id string) bool {
 
 // agentSource is the source an agent's own sessions count under.
 var agentSource = map[string]string{
-	"claude": ClaudeCode, "": ClaudeCode, "codex": Codex, "opencode": OpenCode, "cursor": Cursor, "gemini": Gemini,
+	"claude": ClaudeCode, "": ClaudeCode, "codex": Codex, "opencode": OpenCode, "cursor": Cursor, "gemini": Gemini, "antigravity": Antigravity,
 }
 
 // Row is one session Caprock holds that it did not start itself.
@@ -290,6 +291,7 @@ func Scan(env Env) Report {
 	srcs[OpenCode].Installed = srcs[OpenCode].Sessions > 0 || anyExists(openCodeDirs(env))
 	srcs[Cursor].Installed = srcs[Cursor].Sessions > 0 || anyExists(cursorDirs(env))
 	srcs[Gemini].Installed = srcs[Gemini].Sessions > 0 || exists(env.Home, ".gemini")
+	srcs[Antigravity].Installed = srcs[Antigravity].Sessions > 0 || anyExists(antigravityDirs(env))
 
 	// Orca: the sessions its tabs name and the worktrees it created.
 	o := srcs[Orca]

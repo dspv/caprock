@@ -180,6 +180,7 @@ export function NowScreen({ inApp = false }: { inApp?: boolean } = {}) {
       (a.key === 'opencode' && !!status.data?.opencode) ||
       (a.key === 'codex' && !!status.data?.codex) ||
       (a.key === 'deepseek' && !!status.data?.deepseek) ||
+      (a.key === 'antigravity' && !!status.data?.antigravity) ||
       (a.key === 'hermes' && !!status.data?.hermes) ||
       (a.key === 'cursor' && !!status.data?.cursor) ||
       (a.key === 'gemini' && everySession.some((s) => s.agent === 'gemini')),

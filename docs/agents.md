@@ -1,6 +1,6 @@
 # The agents Caprock reads and starts
 
-Claude Code, Codex, OpenCode, Gemini CLI, Cursor, Hermes Agent and DeepSeek Harness: how each one is read, what its cost figures mean, and what is not covered.
+Claude Code, Codex, OpenCode, Gemini CLI, Cursor, Hermes Agent, DeepSeek Harness and Antigravity: how each one is read, what its cost figures mean, and what is not covered.
 
 ## Which agents
 
@@ -8,13 +8,14 @@ Run [OpenCode](https://github.com/anomalyco/opencode),
 [Codex](https://developers.openai.com/codex),
 [DeepSeek Harness](https://github.com/deepseek-ai/DeepSeek-Harness),
 [Hermes Agent](https://github.com/NousResearch/hermes-agent),
-[Cursor](https://cursor.com) or
+[Cursor](https://cursor.com),
+[Antigravity](https://antigravity.google) or
 [Gemini CLI](https://github.com/google-gemini/gemini-cli) too? All are shown on
-the same screens — OpenCode, Hermes Agent and Cursor from their own databases, Codex
-and DeepSeek Harness from the transcripts they write, Gemini through the
+the same screens — OpenCode, Hermes Agent and Cursor from their own databases, Codex,
+DeepSeek Harness and Antigravity from the transcripts they write, Gemini through the
 telemetry it writes when Caprock starts it. See
 [OpenCode, Codex and DeepSeek Harness](#opencode-codex-and-deepseek-harness) and
-[Hermes Agent](#hermes-agent) and [Cursor](#cursor) for what that covers and what it does not.
+[Hermes Agent](#hermes-agent), [Cursor](#cursor) and [Antigravity](#antigravity) for what that covers and what it does not.
 
 Caprock starts Codex, OpenCode (1 or 2, whichever `opencode --version`
 says is installed), Gemini CLI, Hermes Agent and Cursor's `cursor-agent` sessions too: whichever of them
@@ -36,6 +37,22 @@ what you ask it is kept there too, so the Memory screen can find a Gemini
 session by your question. Starting and watching Gemini sessions is free, like
 every other agent.
 
+## Antigravity
+
+Caprock reads Google Antigravity's sessions — the `agy` CLI's, the IDE's and
+app's, and the ones Orca runs — from the transcripts they keep under
+`~/.gemini` and, for Orca's, in Orca's own folder. There is nothing to
+configure: prompts, replies and tool calls appear beside your other agents',
+in search and in 2nd Brain.
+
+- **Tokens and cost** show only when Antigravity wrote them into the
+  transcript. Where it did not, the session says so instead of showing a guess.
+- **Read only.** Caprock does not start or continue Antigravity sessions, and
+  installs nothing into it.
+- **Not tried on a live Antigravity yet.** The format comes from the source of
+  Orca, which reads the same files. If your sessions do not show,
+  tell us in *Report a bug*.
+
 ## OpenCode, Codex and DeepSeek Harness
 
 Caprock also reads [OpenCode](https://github.com/anomalyco/opencode),
@@ -47,7 +64,7 @@ and the cost add up over all of them, and the rows carry each agent's own mark
 so you can still tell them apart.
 
 **Or see one at a time.** The Home screen carries
-`all / claude / opencode / gemini / codex / deepseek / hermes / cursor` in the middle of its
+`all / claude / opencode / gemini / codex / deepseek / antigravity / hermes / cursor` in the middle of its
 header, and it applies to the whole screen — today's totals, the live pulse, the
 activity feed, the projects list and the session cards all answer the same
 question. It appears only on a machine that runs more than one.

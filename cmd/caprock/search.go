@@ -91,7 +91,7 @@ func searchCmd() *cobra.Command {
 			return writeSearch(cmd.OutOrStdout(), hits, words, limit, reading, time.Local)
 		},
 	}
-	c.Flags().StringVar(&agent, "agent", "", "Only one agent: claude, codex, opencode, gemini, deepseek, grok, hermes or cursor")
+	c.Flags().StringVar(&agent, "agent", "", "Only one agent: claude, codex, opencode, gemini, deepseek, antigravity, grok, hermes or cursor")
 	c.Flags().StringVar(&project, "project", "", "Only this project, by the name this command prints")
 	c.Flags().StringVar(&since, "since", "", "Only from this point: 7d, 30d, 12h, today, or a day like 2026-12-01")
 	c.Flags().IntVar(&limit, "limit", 20, "The most replies to show, up to 200")
