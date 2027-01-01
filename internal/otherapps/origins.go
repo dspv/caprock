@@ -104,11 +104,17 @@ func isCodexDesktop(originator string) bool {
 	return strings.Contains(strings.ToLower(originator), "desktop")
 }
 
-// openReadOnly opens another tool's SQLite file read-only and immutable,
-// which also makes SQLite skip its -wal file: the newest few rows may be
-// missed, and nothing is ever written beside that tool's files.
+// openReadOnly opens another tool's SQLite file read-only, and never makes a
+// file beside it. While that tool has it open in WAL mode its newest rows, or
+// all of a young database, are only in the -wal file; with the -shm file there
+// too, SQLite reads both without creating anything. Otherwise it is opened
+// immutable, which skips a -wal and writes not even a -shm.
 func openReadOnly(path string) (*sql.DB, error) {
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=ro&immutable=1"}
+	query := "mode=ro&immutable=1"
+	if fi, err := os.Stat(path + "-wal"); err == nil && fi.Size() > 0 && exists(path+"-shm") {
+		query = "mode=ro&_pragma=busy_timeout(2000)"
+	}
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: query}
 	if !strings.HasPrefix(u.Path, "/") {
 		u.Path = "/" + u.Path // C:/… on Windows
 	}

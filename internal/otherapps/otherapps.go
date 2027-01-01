@@ -323,7 +323,7 @@ func Scan(env Env) Report {
 		}
 		for id, t := range st.tabs {
 			if i, ok := byID[id]; ok {
-				merge(i, sessionMeta{source: Orca, name: t.name, pinned: t.pinned, archived: t.archived, open: true, group: t.group, groupID: t.groupID, order: t.order})
+				merge(i, sessionMeta{source: Orca, name: t.name, pinned: t.pinned, archived: t.archived, open: !t.closed, group: t.group, groupID: t.groupID, order: t.order})
 			}
 		}
 		if missing > 0 {

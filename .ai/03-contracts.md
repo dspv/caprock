@@ -5138,7 +5138,8 @@ GET    /v1/history?range=…           lifetime totals + tool distribution + mod
 `store.SessionsStartedElsewhere`; design and the per-tool table in
 [28-other-apps.md](28-other-apps.md)). Read-only everywhere: Caprock's own
 database is queried, other tools' files are opened for reading (SQLite with
-`mode=ro&immutable=1`), nothing is written. A scan runs per request, one at a
+`mode=ro&immutable=1`, or `mode=ro` while its app has a `-wal` and `-shm`
+beside it), nothing is written. A scan runs per request, one at a
 time; a transcript's head, once read, is remembered for the daemon's life.
 Never fails on another tool's file: what could not be read is in the source's
 `problems` and `not_read`.
@@ -5168,11 +5169,11 @@ Never fails on another tool's file: what could not be read is in the source's
   there, then newest. `running`: the app lists it as live (Orca's
   `claudeLivePtySessionIds`), or it is not ended and its agent wrote within
   10 minutes. `name`, `pinned`, `archived`: the app's own (an Orca tab's
-  `customTitle` or AI Vault title and `isPinned`, its workspace's
-  `isArchived`; a Codex thread's `name`, `is_pinned`, `archived`; a T3 Code
+  `customTitle` or AI Vault title and `isPinned`, an Orca chat's
+  `conversationName`, its workspace's `isArchived`; a Codex thread's `name`, `is_pinned`, `archived`; a T3 Code
   chat's title, `pinnedAt`, `archived_at`). `group`/`group_id`: the Orca
   workspace (`worktreeMeta.displayName`, the worktree id); `open`: an Orca
-  tab shows it. `resume` is the session page's `ResumeInfo`.
+  tab shows it (of a chat's agent conversations, the last). `resume` is the session page's `ResumeInfo`.
 - **`HistoryThread`** — `{id, title, cwd?, source: codex|codex-app,
   source_name, updated_at}` (unix ms).
 - **`ProjectOffer`** — `{source: orca|codex-app, source_name, name, path,
