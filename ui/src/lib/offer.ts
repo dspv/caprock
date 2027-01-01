@@ -19,6 +19,9 @@
  *    by OfferStrip), once, and only for that answer. It asks for an address the
  *    developer may write to, with the team's size; it keeps only its own `no`
  *    and `sent` marks, and nothing leaves before its own Send.
+ *  - `small-write` is its twin for the answer "2 to 5" (SMALL_WRITE below, H449):
+ *    the same second step with no size to choose (`2-5` is sent as it was
+ *    answered) and a required address. Its own `no` and `sent` marks.
  *  - `team-needs` asks what a team would need from Caprock, once, and only
  *    where two or more people commit to the listed repositories (the team
  *    card's own signal, lib/nudges.ts). Caprock for Teams is a product, so
@@ -214,6 +217,23 @@ export const SIZE_WRITE = {
 /** Whether the second step may still be shown: not answered, not closed. */
 export function sizeWriteDue(now: number): boolean {
   return isDue(kind(SIZE_WRITE.id, 'no'), now) && isDue(kind(SIZE_WRITE.id, 'sent'), now)
+}
+
+/** The same step under the thanks of `first-size` "2 to 5" (W605, H449): no size to choose, the answer is sent as it was given. */
+export const SMALL_WRITE = {
+  id: 'small-write' as const,
+  title: SIZE_WRITE.title,
+  size: '2-5',
+  emailLabel: SIZE_WRITE.emailLabel,
+  send: SIZE_WRITE.send,
+  dismiss: SIZE_WRITE.dismiss,
+  disclosure: SIZE_WRITE.disclosure,
+  thanks: SIZE_WRITE.thanks,
+}
+
+/** Whether the small team's second step may still be shown: not answered, not closed. */
+export function smallWriteDue(now: number): boolean {
+  return isDue(kind(SMALL_WRITE.id, 'no'), now) && isDue(kind(SMALL_WRITE.id, 'sent'), now)
 }
 
 /** In the order they are tried: the first eligible one is the day's offer. */

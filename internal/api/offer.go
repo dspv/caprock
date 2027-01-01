@@ -99,6 +99,11 @@ var offerSchemas = func() map[string]map[string]map[string]bool {
 		"size-write": {
 			"q2": set("6-20", "21-50", "over-50"),
 		},
+		// The same step for "2 to 5" (W605, H449): the size is the one answered,
+		// and the address is required (offerNeedsEmail).
+		"small-write": {
+			"q2": set("2-5"),
+		},
 		// The first-run question, "How did you find Caprock?": one answer.
 		"found-via": {
 			"q1": set("colleague", "video", "ai", "search", "post", "other"),
@@ -112,7 +117,7 @@ var offerNoEmail = map[string]bool{"found-via": true, "first-size": true}
 
 // offerNeedsEmail is every offer that is an address to write back to: it is
 // refused without one.
-var offerNeedsEmail = map[string]bool{"size-write": true}
+var offerNeedsEmail = map[string]bool{"size-write": true, "small-write": true}
 
 // OfferAnswer is the body of POST /v1/offer.
 type OfferAnswer struct {

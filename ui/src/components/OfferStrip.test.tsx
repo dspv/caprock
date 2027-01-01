@@ -742,7 +742,7 @@ describe('first-size', () => {
       await screen.findByText('Thanks. That helps us decide.')
       expect(send.mock.calls[0]![0]).toEqual({ offer: 'first-size', answers: { q1: value } })
       expect(screen.getByText('See Caprock for Teams').getAttribute('href')).toBe('https://caprock.dev/teams/?ref=first-size')
-      fireEvent.click(screen.getByLabelText(value === '6-plus' ? 'Close, no thanks' : 'Close'))
+      fireEvent.click(screen.getByLabelText('Close, no thanks'))
       expect(screen.queryByText('See Caprock for Teams')).toBe(null)
     })
   }
@@ -795,7 +795,7 @@ describe('size-write', () => {
     expect(screen.queryByText(ASK)).toBe(null)
   })
 
-  for (const label of ['Just me', '2 to 5']) {
+  for (const label of ['Just me']) {
     it(`is not shown for "${label}"`, async () => {
       await sent(label)
       expect(screen.queryByText(ASK)).toBe(null)
@@ -855,6 +855,107 @@ describe('size-write', () => {
     await screen.findByRole('alert')
     expect(screen.getByText(ASK)).toBeTruthy()
     expect(isDue('offer-size-write-sent', NOW + 1)).toBe(true)
+  })
+})
+
+// The same step under "2 to 5" (W605, H449): no size to choose, the answer is sent as given.
+describe('small-write', () => {
+  const ASK = 'Want the developer to write to you about your team?'
+  async function sent(label: string) {
+    const send = given(3)
+    act(() => hydratePrompts({ 'offer-found-via-sent': NOW - DAY }))
+    const view = render(<OfferStrip now={NOW} quietMs={0} />)
+    await screen.findByText('How many developers on your team run coding agents?')
+    fireEvent.click(screen.getByText(label))
+    return { send, ...view }
+  }
+  const go = async () => {
+    fireEvent.click(screen.getByText('Send'))
+    await screen.findByText('Thanks. That helps us decide.')
+  }
+
+  it('is not shown before the first answer is sent', async () => {
+    await sent('2 to 5')
+    expect(screen.queryByText(ASK)).toBe(null)
+  })
+
+  for (const label of ['Just me', '6 or more']) {
+    it(`is not the step of "${label}"`, async () => {
+      const { send } = await sent(label)
+      await go()
+      if (label === 'Just me') expect(screen.queryByText(ASK)).toBe(null)
+      else expect(screen.queryAllByText('Developers who run agents')).toHaveLength(1)
+      expect(send.mock.calls.every((c) => c[0].offer !== 'small-write')).toBe(true)
+    })
+  }
+
+  it('is shown after "2 to 5" is sent, with its words and no size to choose', async () => {
+    const { send, container } = await sent('2 to 5')
+    await go()
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(ASK)).toBeTruthy()
+    expect(container.querySelectorAll('.of-opt')).toHaveLength(0)
+    expect(screen.getByText('Sends the team size and your email to caprock.dev, so the developer can write back. Nothing else.')).toBeTruthy()
+    expect(screen.getByText('See Caprock for Teams')).toBeTruthy()
+    expect(screen.getByText('No thanks')).toBeTruthy()
+  })
+
+  it('needs an address before Send, and sends exactly the answer and the address', async () => {
+    const { send } = await sent('2 to 5')
+    await go()
+    const btn = screen.getByText('Send') as HTMLButtonElement
+    expect(btn.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'not an address' } })
+    expect(btn.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    expect(btn.disabled).toBe(false)
+    fireEvent.click(btn)
+    await screen.findByText('Thanks. The developer will write to you.')
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1]![0]).toEqual({ offer: 'small-write', answers: { q2: '2-5' }, email: 'a@b.co' })
+    expect(isDue('offer-small-write-sent', NOW + 1)).toBe(false)
+    expect(isDue('offer-size-write-sent', NOW + 1)).toBe(true)
+  })
+
+  it('sends nothing on No thanks or ×, and never asks again', async () => {
+    const { send, unmount } = await sent('2 to 5')
+    await go()
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    fireEvent.click(screen.getByText('No thanks'))
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(isDue('offer-small-write-no', NOW + 1)).toBe(false)
+    expect(isDue('offer-size-write-no', NOW + 1)).toBe(true)
+    expect(screen.queryByText(ASK)).toBe(null)
+    unmount()
+  })
+
+  it('sends nothing on ×', async () => {
+    const { send } = await sent('2 to 5')
+    await go()
+    fireEvent.click(screen.getByLabelText('Close, no thanks'))
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(isDue('offer-small-write-no', NOW + 1)).toBe(false)
+  })
+
+  it('is not shown again once closed', async () => {
+    given(3)
+    act(() => hydratePrompts({ 'offer-found-via-sent': NOW - DAY, 'offer-small-write-no': NOW - DAY }))
+    render(<OfferStrip now={NOW} quietMs={0} />)
+    await screen.findByText('How many developers on your team run coding agents?')
+    fireEvent.click(screen.getByText('2 to 5'))
+    await go()
+    expect(screen.queryByText(ASK)).toBe(null)
+  })
+
+  it('shows an error and keeps the step when the site did not take it', async () => {
+    const { send } = await sent('2 to 5')
+    await go()
+    send.mockRejectedValueOnce(new Error('caprock.dev answered 500'))
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@b.co' } })
+    fireEvent.click(screen.getByText('Send'))
+    await screen.findByRole('alert')
+    expect(screen.getByText(ASK)).toBeTruthy()
+    expect(isDue('offer-small-write-sent', NOW + 1)).toBe(true)
   })
 })
 

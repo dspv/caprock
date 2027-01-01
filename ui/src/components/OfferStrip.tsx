@@ -40,7 +40,7 @@ import { useNarrowScreen } from '@/lib/phone'
 import { extTitle } from '@/lib/externalLinks'
 import {
   firstQuestion, forcedOffer, markOfferAnswered, markShown, offerForToday, OFFER_QUIET_MS,
-  SIZE_WRITE, sizeWriteDue, useKeyboardQuiet, type Offer, type OfferQuestion, type ThanksLink,
+  SIZE_WRITE, SMALL_WRITE, sizeWriteDue, smallWriteDue, useKeyboardQuiet, type Offer, type OfferQuestion, type ThanksLink,
 } from '@/lib/offer'
 import { Banner, BannerButton, BannerDismiss } from './Banner'
 import './OfferStrip.css'
@@ -74,6 +74,8 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
   const [error, setError] = useState('')
   // The second step under the thanks of "6 or more": asking, or thanked.
   const [step, setStep] = useState<null | 'ask' | 'thanks'>(null)
+  // Which answer the step follows: "6 or more" chooses a size, "2 to 5" sends the answer it was.
+  const [small, setSmall] = useState(false)
   const [writeSize, setWriteSize] = useState('')
   const [writeEmail, setWriteEmail] = useState('')
 
@@ -111,16 +113,18 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
   const close = () => { if (!forced) markOfferAnswered(offer, 'no', now); setHeld(null); setAnswers({}) }
 
   if (sent) {
-    const done = () => { setSent(false); setHeld(null); setAnswers({}); setStep(null); setWriteSize(''); setWriteEmail('') }
+    const done = () => { setSent(false); setHeld(null); setAnswers({}); setStep(null); setSmall(false); setWriteSize(''); setWriteEmail('') }
     const writeOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(writeEmail.trim())
-    const writeReady = !!writeSize && writeOk && !sending
-    const noThanks = () => { if (!forced) notePrompt('offer-size-write-no', now); done() }
+    const writeReady = (small || !!writeSize) && writeOk && !sending
+    const noThanks = () => { if (!forced) notePrompt(`offer-${small ? SMALL_WRITE.id : SIZE_WRITE.id}-no`, now); done() }
     const sendWrite = async () => {
       setSending(true)
       setError('')
       try {
-        await api.sendOffer({ offer: SIZE_WRITE.id, answers: { [SIZE_WRITE.question.key]: writeSize }, email: writeEmail.trim() })
-        if (!forced) notePrompt('offer-size-write-sent', now)
+        await api.sendOffer(small
+          ? { offer: SMALL_WRITE.id, answers: { [SIZE_WRITE.question.key]: SMALL_WRITE.size }, email: writeEmail.trim() }
+          : { offer: SIZE_WRITE.id, answers: { [SIZE_WRITE.question.key]: writeSize }, email: writeEmail.trim() })
+        if (!forced) notePrompt(`offer-${small ? SMALL_WRITE.id : SIZE_WRITE.id}-sent`, now)
         setStep('thanks')
       } catch (err) {
         setError(errText(err) || 'Could not send. Nothing was saved; try again.')
@@ -144,7 +148,7 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
             </span>}
             <span className="of-lede" style={{ marginTop: 8 }}><strong>{SIZE_WRITE.title}</strong></span>
             <form className="of-form" onSubmit={(e) => { e.preventDefault(); if (writeReady) void sendWrite() }}>
-              <Choice q={SIZE_WRITE.question} value={writeSize} onChange={setWriteSize} />
+              {!small && <Choice q={SIZE_WRITE.question} value={writeSize} onChange={setWriteSize} />}
               <label className="of-row">
                 <span className="of-q">{SIZE_WRITE.emailLabel}</span>
                 <input
@@ -200,7 +204,10 @@ export function OfferStrip({ now = Date.now(), busy = false, quietMs = OFFER_QUI
         if (offer.id === 'found-via' && answers.q1 === 'colleague') notePrompt('found-via-colleague', now)
       }
       // "6 or more": the thanks gets its second step, once (never after it was answered or closed).
-      setStep(offer.id === 'first-size' && answers.q1 === '6-plus' && (forced || sizeWriteDue(now)) ? 'ask' : null)
+      const big = offer.id === 'first-size' && answers.q1 === '6-plus' && (forced || sizeWriteDue(now))
+      const few = offer.id === 'first-size' && answers.q1 === '2-5' && !!(forced || smallWriteDue(now))
+      setSmall(few)
+      setStep(big || few ? 'ask' : null)
       setSent(true)
     } catch (err) {
       setError(errText(err) || 'Could not send. Nothing was saved; try again.')
