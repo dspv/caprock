@@ -77,12 +77,12 @@ export function BrainStart({ auto, owner, onStarted, onAddNote }: {
 
       {canStart && auto && (
         <>
-          <p className="max-w-[480px] text-[13px] leading-relaxed text-fg-muted" data-brain-start-line>{startLine(auto.daily_tokens)}</p>
+          <p className="max-w-[480px] text-[13px] leading-relaxed text-fg-muted" data-brain-start-line>{startLine(auto.daily_tokens, auto)}</p>
           <details className="w-full max-w-[420px] text-left text-[13.5px] leading-relaxed text-fg" data-brain-start-details>
             <summary className="cursor-pointer select-none text-center text-[12.5px] text-fg-muted hover:text-fg">Details</summary>
             <ul className="mt-2 grid list-disc gap-1 pl-5">
-              <li data-brain-read-with>Read with {readerName(auto)}{auto.model ? ` (${auto.model})` : ''}: your own agent reads each session’s prompts and answers</li>
-              <li>They go to {VENDOR[auto.reader ?? 'claude'] ?? 'its provider'} under your login, as your sessions do</li>
+              <li data-brain-read-with>Read with {readerName(auto)}{auto.model ? ` (${auto.model})` : ''}: {auto.reader === 'api' ? 'the model there' : 'your own agent'} reads each session’s prompts and answers</li>
+              <li>{auto.reader === 'api' ? <>They go to {auto.api?.host || 'the address you gave'}, with your API key</> : <>They go to {VENDOR[auto.reader ?? 'claude'] ?? 'its provider'} under your login, as your sessions do</>}</li>
               <li>Up to {tokensShort(auto.daily_tokens)} tokens a day · off any time in Settings</li>
             </ul>
           </details>

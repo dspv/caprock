@@ -126,7 +126,7 @@ export function isBuilding(auto: BrainAutoStatus | undefined): boolean {
 }
 
 /** The agents 2nd Brain reads with, by id, as a person names them (ADR-103). */
-export const READER_LABELS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', gemini: 'Gemini CLI' }
+export const READER_LABELS: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', gemini: 'Gemini CLI', api: 'Your own API' }
 
 /** Whether there is an agent to read with; an older daemon knew only claude. */
 export function readerFound(auto: BrainAutoStatus | undefined): boolean {
@@ -162,7 +162,12 @@ export function readsLimitReached(auto: BrainAutoStatus | undefined): boolean {
 }
 
 /** The line that says what turning it on sends, and where, for the agent that reads. */
-export function brainDisclosure(reader = 'claude'): string {
+export function brainDisclosure(reader = 'claude', own?: { host: string; local?: boolean }): string {
+  if (reader === 'api') {
+    return own?.local
+      ? `A finished session’s prompts and answers go to the model server on this computer (${own.host}). Nothing leaves it.`
+      : `A finished session’s prompts and answers go to ${own?.host || 'the address you gave'}, with your API key. Nothing is sent to Caprock.`
+  }
   const to = READER_VENDOR[reader] ?? READER_VENDOR.claude
   return `A finished session’s prompts and answers go to ${to}. Nothing is sent to Caprock.`
 }
@@ -252,8 +257,10 @@ export function tokensShort(v: number): string {
  * rest is under Details): whose model, what, where, how much, and that
  * nothing goes to Caprock. The cap is the daemon's, as the status says it.
  */
-export function startLine(dailyTokens: number): string {
-  return `Your own Claude reads your last ${BACKFILL_DAYS} days of sessions on this computer · up to ${tokensShort(dailyTokens)} tokens a day · nothing goes to Caprock`
+export function startLine(dailyTokens: number, auto?: BrainAutoStatus): string {
+  const reader = auto?.reader || 'claude'
+  const who = reader === 'claude' ? 'Your own Claude' : reader === 'api' ? `${auto?.api?.model ?? 'The model'} at ${auto?.api?.host ?? 'your address'}` : `Your own ${READER_LABELS[reader] ?? reader}`
+  return `${who} reads your last ${BACKFILL_DAYS} days of sessions on this computer · up to ${tokensShort(dailyTokens)} tokens a day · nothing goes to Caprock`
 }
 
 /** A build in figures: read of all, the days it reaches back (0 when it reads only from the yes), and the share done. */

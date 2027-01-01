@@ -2679,6 +2679,8 @@ export interface BrainAutoStatus {
   reader_problem?: string
   /** Every agent Read with offers, installed or not. */
   readers?: BrainReaderOption[]
+  /** The user's own API (ADR-138), set up or not; absent from an older daemon. Never its key. */
+  api?: { url: string; host: string; local?: boolean; model: string; key_set: boolean; key_where?: SecretWhere }
   /** The model the reader is asked for; `''` is its CLI's own default. */
   model: string
   daily_tokens: number
@@ -2829,8 +2831,8 @@ export interface BrainAgentRead { agent: string; sessions: number; last_at: numb
  *  `no_claude` is an older daemon's `no_reader`. */
 export type BrainStage = 'off' | 'no_reader' | 'no_claude' | 'failing' | 'limit' | 'extracting' | 'linking' | 'waiting' | 'up_to_date'
 
-/** The agents 2nd Brain can read with (ADR-103). */
-export type BrainReaderId = 'claude' | 'codex' | 'cursor' | 'gemini'
+/** What 2nd Brain can read with: an agent (ADR-103), or `api`, the user's own OpenAI-compatible API (ADR-138). */
+export type BrainReaderId = 'claude' | 'codex' | 'cursor' | 'gemini' | 'api'
 
 /** One agent as Read with lists it. */
 export interface BrainReaderOption {
@@ -2933,6 +2935,8 @@ export interface BrainSettings {
   exclude?: string[]
   /** Read with: `auto` or an agent (ADR-103). */
   reader?: 'auto' | BrainReaderId
+  /** The user's own API: `url: ''` removes it and its key; an address on another host drops the key. */
+  api?: { url?: string; key?: string }
   /** A model per agent other than Claude Code; `''` goes back to its CLI's default. */
   models?: Partial<Record<Exclude<BrainReaderId, 'claude'>, string>>
   /** The daily limit of reads whose agent reports no tokens. */
@@ -4202,6 +4206,8 @@ export const api = {
   unlinkBrain: (from: number, to: number, kind?: BrainEdgeKind) => post<void>('/v1/brain/links', kind ? { from, to, kind } : { from, to }, 'DELETE'),
   /** The automatic extraction: on or off and its limits (machine only). Turning it on wakes the reader at once. */
   brainSettings: (b: BrainSettings) => post<BrainAutoStatus>('/v1/brain/settings', b, 'PUT'),
+  /** Asks the user's own API for one word; nothing of a session is in it. */
+  brainAPICheck: () => post<{ ok: boolean; error?: string }>('/v1/brain/api/check', {}),
   /** The cloud backup (ADR-119): loopback only. `on` answers the new recovery key once, or none when an existing key carries on. */
   brainBackup: () => get<BrainBackupStatus>('/v1/brain/backup'),
   brainBackupOn: () => post<{ key?: string; status: BrainBackupStatus }>('/v1/brain/backup/on', {}),

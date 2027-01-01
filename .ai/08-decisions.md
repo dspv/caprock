@@ -14245,3 +14245,41 @@ sessions at once.
 
 **Revisit if** Claude Code gets a way to move a session itself, or `.env` is
 asked for: *Send secrets* (ADR-107) is where that would go.
+
+## ADR-138 — 2nd Brain can read with the user's own API, and only when they choose it
+
+**Date:** 2027-01-01 · **Status:** accepted. Extends
+[ADR-103](#adr-103--2nd-brain-reads-with-whichever-coding-agent-the-user-has-claude-code-codex-cursor-or-gemini-cli).
+
+**Context.** Every reader of ADR-103 is a coding CLI, so 2nd Brain's reads
+spend the same plan the user works on. A user asked for DeepSeek or any
+OpenAI-compatible address instead.
+
+**Decided.**
+
+- **A fifth reader, `api`**: an address, a model there and a key
+  (`brain.APIRunner`). One request with no tools, the answer's shape in the
+  instructions as for the CLIs. Only `model`, `messages` and `stream` are
+  sent, because servers that speak this API refuse different ones of the rest.
+- **Auto never picks it.** It may bill by the token, and it is somewhere the
+  sessions did not already go. Only the user's own choice sends reads there,
+  and when it has no address nothing else reads in its place.
+- **The key belongs to its host.** It is in the secret store, never in
+  config.json, the status or a log. An address on another host drops it, and
+  a redirect is an error, so neither the key nor a session reaches a host the
+  settings do not name.
+- **`https`, or `http` nearby**: this computer, a private address, a `.local`
+  name. A model server at home rarely has a certificate.
+- **Checked when saved.** One fixed question, nothing of the user's in it: a
+  wrong key is said at once and not when the next session ends.
+- **Tokens, no price.** The server's `usage` counts against the daily limit.
+  Without it the read counts against the daily reads limit. Caprock knows no
+  price for an arbitrary address and shows none (rule 6).
+
+**Not chosen.** *A list of providers, each with its own key field*, as Mail
+has: one address covers them all. *Using the DeepSeek key of Settings →
+Subscriptions*: it was given for sessions, not for this. *Talks through it*:
+a turn there is an agent's.
+
+**Revisit if** people ask for it for AI;DR or Talks, or a provider needs a
+header of its own.

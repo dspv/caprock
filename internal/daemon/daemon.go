@@ -341,6 +341,9 @@ type Daemon struct {
 	awake *keepawake.Keeper
 	// cfgMu guards opt.Config, which the settings endpoint mutates at runtime.
 	cfgMu sync.RWMutex
+	// brainAPIMu keeps 2nd Brain's own API address and its key together
+	// (brainAPI, setAPI).
+	brainAPIMu sync.Mutex
 	// brain is Second Brain's automatic extraction.
 	brain *brain.Engine
 	// instr drafts projects' instructions with the brain's reader (ADR-122).

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 
 const m = vi.hoisted(() => ({
   drop: vi.fn(),
+  apiCheck: vi.fn(),
   status: vi.fn(),
   brain: vi.fn(),
   node: vi.fn(),
@@ -16,7 +17,7 @@ vi.mock('@/lib/api', async (orig) => {
   const actual = await orig<typeof import('@/lib/api')>()
   return {
     ...actual,
-    api: { ...actual.api, dropBrain: m.drop, brainStatus: m.status, brain: m.brain, brainNode: m.node, brainSettings: m.settings, brainBackfill: m.backfill, brainHandoff: m.handoff, glance: m.glance, brainBackup: m.backup },
+    api: { ...actual.api, dropBrain: m.drop, brainStatus: m.status, brain: m.brain, brainNode: m.node, brainSettings: m.settings, brainAPICheck: m.apiCheck, brainBackfill: m.backfill, brainHandoff: m.handoff, glance: m.glance, brainBackup: m.backup },
   }
 })
 
@@ -197,6 +198,43 @@ describe('2nd Brain', () => {
     fireEvent.change(model, { target: { value: ' sonnet-4 ' } })
     fireEvent.keyDown(model, { key: 'Enter' })
     await waitFor(() => expect(m.settings).toHaveBeenLastCalledWith({ models: { cursor: 'sonnet-4' } }))
+  })
+
+  it('Settings reads with your own API: its fields open first, Save chooses it and checks it, and the key never comes back', async () => {
+    const readers = [
+      { id: 'claude', label: 'Claude Code', installed: true, sessions_30d: 4, model: 'haiku', reports_tokens: true, reports_cost: true },
+      { id: 'api', label: 'Your own API', installed: false, sessions_30d: 0, model: '', reports_tokens: true, reports_cost: false },
+    ] as BrainAutoStatus['readers']
+    const none = { url: '', host: '', model: '', key_set: false }
+    const set = { url: 'https://api.example.com/v1', host: 'api.example.com', model: 'tiny', key_set: true, key_where: { kind: 'keychain' } } as BrainAutoStatus['api']
+    m.status.mockResolvedValue(status({ auto: auto({ reader: 'claude', reader_setting: 'auto', reader_found: true, readers, api: none }) }))
+    m.settings.mockResolvedValue(auto({ api: set }))
+    m.apiCheck.mockResolvedValue({ ok: false, error: 'api.example.com did not accept the API key (401)' })
+    render(<BrainAutoSetting />)
+    fireEvent.click(await screen.findByRole('radio', { name: 'Your own API' }))
+    // Nothing is chosen until there is somewhere to send it, and it is no agent that is missing.
+    expect(m.settings).not.toHaveBeenCalled()
+    expect(screen.queryByText(/Not installed here/)).toBeNull()
+    const save = screen.getByRole('button', { name: 'Save and read with it' }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    fireEvent.change(screen.getByRole('textbox', { name: 'API address' }), { target: { value: 'https://api.example.com/v1/' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'API model' }), { target: { value: 'tiny' } })
+    fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'sk-made-up' } })
+    expect(document.querySelector('[data-brain-own-api-sends]')!.textContent).toMatch(/go to api\.example\.com, with your API key\. Nothing is sent to Caprock/)
+    m.status.mockResolvedValue(status({ auto: auto({ reader: 'api', reader_setting: 'api', reader_found: true, readers, api: set }) }))
+    fireEvent.click(save)
+    await screen.findByText('api.example.com did not accept the API key (401)')
+    expect(m.settings).toHaveBeenCalledWith({ reader: 'api', api: { url: 'https://api.example.com/v1/', key: 'sk-made-up' }, models: { api: 'tiny' } })
+    await waitFor(() => expect(document.querySelector('[data-brain-disclosure]')!.textContent).toMatch(/go to api\.example\.com/))
+    expect((screen.getByLabelText('API key') as HTMLInputElement).value).toBe('')
+    expect(document.querySelector('[data-secret-saved]')).not.toBeNull()
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+    // Another host: the kept key is not for it.
+    fireEvent.change(screen.getByRole('textbox', { name: 'API address' }), { target: { value: 'http://localhost:11434/v1' } })
+    expect(document.querySelector('[data-secret-saved]')).toBeNull()
+    expect(document.querySelector('[data-brain-own-api-sends]')!.textContent).toMatch(/Nothing leaves it/)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(m.settings).toHaveBeenLastCalledWith({ reader: 'auto', api: { url: '' }, models: { api: '' } }))
   })
 
   it('says in one sentence what reads need when no agent can read, instead of an old date', async () => {

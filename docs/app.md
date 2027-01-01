@@ -1335,6 +1335,13 @@ the 2nd Brain block in the app's sidebar.
   limit. These reads use your Claude
   plan like any other `claude -p` call; they do not show up as sessions and
   do not run your hooks.
+- **Choose what reads.** Settings → 2nd Brain → *Read with* picks the agent:
+  Auto, Claude Code, Codex, Cursor or Gemini CLI. Or **Your own API**, so the
+  reads spend none of your coding plan: any OpenAI-compatible address
+  (DeepSeek, OpenRouter, a model server on this computer), a model there and
+  your key. *Save and read with it* checks at once that it answers. The daily
+  token limit holds there too; what those tokens cost is between you and the
+  provider, and Caprock shows no price for them. Auto never picks it.
 - **Not everything is worth keeping.** A session a scheduled job starts
   through Caprock's API can say so (`"automation": true` on
   `POST /v1/agents`): 2nd Brain never reads it and hands it nothing.
@@ -1353,7 +1360,9 @@ the 2nd Brain block in the app's sidebar.
 nothing in it is sent to Caprock. Dropping memories in by hand sends nothing
 anywhere. Building it automatically is off until you say yes: then a finished
 session's prompts and answers go to your own `claude`, which sends them to
-Anthropic under your login, the place the session itself already went.
+Anthropic under your login, the place the session itself already went. With
+another agent or your own API chosen under *Read with*, they go there instead;
+the line under the switch names the place.
 
 ## Notifications
 

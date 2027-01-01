@@ -29,8 +29,9 @@ const (
 	ReaderAuto = "auto"
 )
 
-// ReaderOrder is every reader, in the order a tie is broken and the
-// settings list them: Claude Code first.
+// ReaderOrder is every agent, in the order a tie is broken and the
+// settings list them: Claude Code first. ReaderAPI, which is no agent and
+// which Auto never picks, is listed after them.
 var ReaderOrder = []string{ReaderClaude, ReaderCodex, ReaderCursor, ReaderGemini}
 
 // ReaderLabel is a reader's name as a person says it.
@@ -44,12 +45,17 @@ func ReaderLabel(id string) string {
 		return "Cursor"
 	case ReaderGemini:
 		return "Gemini CLI"
+	case ReaderAPI:
+		return "Your own API"
 	}
 	return id
 }
 
 // IsReader reports whether id names a reader.
 func IsReader(id string) bool {
+	if id == ReaderAPI {
+		return true
+	}
 	for _, r := range ReaderOrder {
 		if r == id {
 			return true
@@ -60,7 +66,8 @@ func IsReader(id string) bool {
 
 // ReportsTokens and ReportsCost say what each reader's headless answer
 // carries, from its own documentation (ADR-103): Claude Code reports tokens
-// and a cost, Codex and Gemini CLI tokens only, Cursor neither. Where tokens
+// and a cost, Codex, Gemini CLI and an OpenAI-compatible API tokens only,
+// Cursor neither. Where tokens
 // are not reported nothing is estimated: the read is recorded as not
 // reported and counted against the daily reads limit instead.
 func ReportsTokens(id string) bool { return id != ReaderCursor }

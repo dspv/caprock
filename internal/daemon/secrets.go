@@ -17,7 +17,10 @@ var (
 	deepSeekSecret   = secret.Item{Service: "dev.caprock.deepseek", Label: "Caprock DeepSeek API key", File: "deepseek-api-key", Noun: "key"}
 	kimiSecret       = secret.Item{Service: "dev.caprock.kimi", Label: "Caprock Kimi API key", File: "kimi-api-key", Noun: "key"}
 	openRouterSecret = secret.Item{Service: "dev.caprock.openrouter", Label: "Caprock OpenRouter API key", File: "openrouter-api-key", Noun: "key"}
-	telegramSecret   = secret.Item{Service: "dev.caprock.telegram", Label: "Caprock Telegram bot token", File: "telegram-bot-token", Noun: "token"}
+	// brainAPISecret is the key of 2nd Brain's own API (ADR-138): read from
+	// the store for each call, no copy kept in memory.
+	brainAPISecret = secret.Item{Service: "dev.caprock.brain-api", Label: "Caprock 2nd Brain API key", File: "brain-api-key", Noun: "key"}
+	telegramSecret = secret.Item{Service: "dev.caprock.telegram", Label: "Caprock Telegram bot token", File: "telegram-bot-token", Noun: "token"}
 )
 
 // secretStores builds each item's store once.

@@ -105,6 +105,14 @@ listed below.
   never a request for the transcript. Nothing is written to Pocket, and what
   comes back stays on this computer ([docs/pocket.md](docs/pocket.md),
   [ADR-128](.ai/08-decisions.md)).
+- **Your own API for 2nd Brain**, once you give its address and model in
+  Settings → 2nd Brain → *Read with* and choose it: that address only, with
+  your key. It gets what 2nd Brain's reads otherwise send your own agent: a
+  finished session's prompts and answers, and the memories they are compared
+  with. *Check* sends it one short question with nothing of yours. A redirect
+  is never followed, the key is kept in the login keychain or a file only you
+  can read, and **Remove** deletes both
+  ([ADR-138](.ai/08-decisions.md)).
 - **Caprock Mail**, once you add an account: the mail servers of that
   account, with its password or sign-in, to read, send and file your mail.
   Pictures in a message load from their own addresses only when you press

@@ -3,6 +3,7 @@ package brain
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -32,7 +33,8 @@ type ReaderOption struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
 	// Installed is whether its CLI is on this computer; only an installed
-	// one can be chosen.
+	// one can be chosen. For the user's own API: it has an address and a
+	// model.
 	Installed bool `json:"installed"`
 	// Sessions30d is its sessions active in the last 30 days, which Auto
 	// ranks by.
@@ -125,7 +127,11 @@ func (e *Engine) pick(ctx context.Context) Pick {
 		}
 	}
 	failing := map[string]string{}
-	for _, id := range ReaderOrder {
+	offered := ReaderOrder
+	if e.Readers[ReaderAPI] != nil {
+		offered = append(slices.Clone(ReaderOrder), ReaderAPI)
+	}
+	for _, id := range offered {
 		o := ReaderOption{ID: id, Label: ReaderLabel(id), Installed: e.installed(id), Sessions30d: used[id],
 			Model: e.modelFor(id), ReportsTokens: ReportsTokens(id), ReportsCost: ReportsCost(id)}
 		if o.Installed && e.Store != nil {
@@ -139,6 +145,10 @@ func (e *Engine) pick(ctx context.Context) Pick {
 	}
 	if p.Setting != ReaderAuto {
 		if !e.installed(p.Setting) {
+			if p.Setting == ReaderAPI {
+				p.Problem = "Your own API has no address or model, so nothing is read: fill them in under Read with, or choose an agent there."
+				return p
+			}
 			p.Problem = fmt.Sprintf("%s was not found on this computer, so nothing is read: install it and sign in, or choose another agent under Read with.", ReaderLabel(p.Setting))
 			return p
 		}
@@ -146,7 +156,9 @@ func (e *Engine) pick(ctx context.Context) Pick {
 	} else {
 		ranked := []ReaderOption{}
 		for _, o := range p.Options {
-			if o.Installed {
+			// Never the user's own API: it bills them by the token, so only
+			// their own choice sends reads there (ADR-138).
+			if o.Installed && o.ID != ReaderAPI {
 				ranked = append(ranked, o)
 			}
 		}
@@ -174,6 +186,9 @@ func (e *Engine) pick(ctx context.Context) Pick {
 
 // failingSentence says why reads with a failing reader stop, and what fixes it.
 func failingSentence(id string, auto bool, msg string) string {
+	if id == ReaderAPI {
+		return fmt.Sprintf("Reading with your own API has stopped working: %s. Check its address, model and key under Read with, or choose an agent there.", strings.TrimRight(msg, ". "))
+	}
 	name := ReaderLabel(id)
 	why := "its last reads failed"
 	m := strings.ToLower(msg)

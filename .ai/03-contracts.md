@@ -5105,7 +5105,8 @@ GET    /v1/brain/nodes/{id}          → {node, links}
 PATCH  /v1/brain/nodes/{id}          {kind?, title?, summary?, pinned?} → {node}
 DELETE /v1/brain/nodes/{id}          → 204; its edges go with it
 POST   /v1/brain/links               {from, to, kind?} → 204; DELETE with {from, to} → 204
-PUT    /v1/brain/settings            {auto?, daily_tokens?, model?, exclude?, reader?, models?, daily_reads?, names?} → BrainAutoStatus; no licence needed
+PUT    /v1/brain/settings            {auto?, daily_tokens?, model?, exclude?, reader?, api?, models?, daily_reads?, names?} → BrainAutoStatus; no licence needed
+POST   /v1/brain/api/check           → {ok, error?}; asks the user's own API for one word (ADR-138); this machine only
 POST   /v1/brain/backfill            {days?, dry_run?} → BrainEstimate; 409 while off (dry run: never)
 GET    /v1/terminals                 → {terminals: [{id, name}], preferred}; terminal apps installed here, most preferred first
 GET    /v1/editors                   → {editors: [{id, name}], preferred}; editors installed here (F18), this machine only
@@ -8554,7 +8555,8 @@ PATCH  /v1/brain/nodes/{id}     {kind?, title?, summary?, pinned?} → {node}
 DELETE /v1/brain/nodes/{id}     → 204
 POST   /v1/brain/links          {from, to, kind?} → 204
 DELETE /v1/brain/links          {from, to, kind?} → 204
-PUT    /v1/brain/settings       {auto?, daily_tokens?, model?, exclude?, reader?, models?, daily_reads?, names?} → BrainAutoStatus
+PUT    /v1/brain/settings       {auto?, daily_tokens?, model?, exclude?, reader?, api?, models?, daily_reads?, names?} → BrainAutoStatus
+POST   /v1/brain/api/check      → {ok: boolean, error?: string}
 POST   /v1/brain/backfill       {days?: 1–90 (30), dry_run?} → BrainEstimate
 ```
 
@@ -9087,6 +9089,22 @@ tools) is not folded.
   failing?}`. `model` is what the reader is asked for: claude's `model`
   setting (Haiku by default), another's from `models`, `""` for its CLI's
   own default. `claude_found` stays whether claude is installed.
+- **The user's own API** (ADR-138). `reader: "api"` reads through an
+  OpenAI-compatible API: `POST {url}/chat/completions` with `model`, a
+  system and a user message and `stream: false`, `Authorization: Bearer` when
+  a key is kept, three minutes at most, no redirect followed. It is the last
+  of `readers` with `installed` once it has an address and a model, and
+  `auto` never picks it. The status carries `api: {url, host, local?, model,
+  key_set, key_where?}`, never the key. `PUT` takes `api: {url?, key?}` and
+  the model as `models.api`: `url` is `https`, or `http` for this computer, a
+  private address or a `.local` name, with no login, query or fragment; a
+  trailing slash and `/chat/completions` are cut; `""` removes the address
+  and the key. `key` is write-only, kept by `internal/secret`
+  (`dev.caprock.brain-api`), and dropped when `url` moves to another scheme
+  or host without a new one. Its tokens are `usage.prompt_tokens` and
+  `usage.completion_tokens`; an answer without `usage` is a read with
+  `no_usage`. `POST /v1/brain/api/check` sends it one fixed question and
+  answers `200` with `ok`, or `ok: false` and why. Talks never use it.
 - **What each reader reports** (ADR-103). claude reports tokens and a
   cost; Codex tokens (`turn.completed.usage`: `input_tokens`, cached
   included, and `output_tokens`); Gemini CLI tokens (`stats.models.*.tokens`:
@@ -9141,8 +9159,8 @@ tools) is not folded.
   is 20,000–5,000,000 (the screen offers 100k, 300k and 1M; the default is
   300,000) and `model` is `""`, `haiku` (the default) or `sonnet` — Claude
   Code's; anything else is `400`. `reader` is `auto`, `claude`, `codex`,
-  `cursor` or `gemini` (`auto` is kept as absent); `models` sets the model
-  of `codex`, `cursor` or `gemini` — one word of letters, digits and `. _
+  `cursor`, `gemini` or `api` (`auto` is kept as absent); `models` sets the model
+  of `codex`, `cursor`, `gemini` or `api` — one word of letters, digits and `. _
   : / -`, at most 80 characters, since it goes on the CLI's command line
   — merged into what is kept, `""` going back to that CLI's default;
   `daily_reads` is 4–400. Anything else is `400`. `exclude` replaces the list of folders never read
@@ -9151,7 +9169,7 @@ tools) is not folded.
   the root, the home and the temp folder are refused, as is anything else
   (`400`, `brain.CleanExclude`). Kept in `config.json` as `brain: {auto?,
   since?, backfill_since?, daily_tokens?, model?, exclude?, reader?,
-  models?, daily_reads?, names?, read_older?}`; `read_older: true` reads
+  api_url?, api_key_stored?, models?, daily_reads?, names?, read_older?}`; `read_older: true` reads
   the sessions older than the recent window too and wakes the reader,
   `false` (or absent) leaves them; `auto` absent
   means the user has not answered, and nothing runs.
