@@ -23,6 +23,8 @@ import (
 // rows it reads are never compressed — not a tool.pre or tool.post — or when
 // it copies or measures the stored value without reading what is in it.
 var plainPayloadReads = map[string]string{
+	// Another program's table, not ours.
+	"internal/otherapps/orcadb.go:orcaDomain": "profile_state_documents.payload in Orca's own database",
 	// Prose and lifecycle rows: never compressed.
 	"internal/codex/ingest.go:(*Ingester).syncText":                  "turn.assistant text",
 	"internal/codex/ingest.go:(*Ingester).applyText":                 "turn.assistant text, guarded by json_valid",
