@@ -938,7 +938,7 @@ func EndCandidates(ctx context.Context, q Querier, before int64) ([]string, erro
 // Cursor's are the same (ADR-095): an editor chat has no process of its own
 // and a CLI chat seen through hooks has none Caprock started.
 func ownsItsProcess(agent string) bool {
-	return agent != "opencode" && agent != "codex" && agent != "deepseek" && agent != "hermes" && agent != "cursor"
+	return agent != "opencode" && agent != "codex" && agent != "deepseek" && agent != "antigravity" && agent != "hermes" && agent != "cursor"
 }
 
 // updateStatusByID sets one status on a known set of sessions, in chunks that

@@ -56,7 +56,7 @@ func exportCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "export [events|sessions]",
 		Short: "Write the normalized record out as TSV, CSV or JSON lines",
-		Long: "Every agent Caprock reads — Claude Code, Codex, OpenCode, Gemini CLI, DeepSeek — " +
+		Long: "Every agent Caprock reads — Claude Code, Codex, OpenCode, Gemini CLI, DeepSeek, Antigravity — " +
 			"lands in the same tables. This writes one of them out with a stable column set " +
 			"(docs/schema.md): events (one row per turn, tool call or lifecycle event) or " +
 			"sessions. It reads the database read-only, so it works with the daemon stopped.",

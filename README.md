@@ -186,7 +186,7 @@ In a terminal, `caprock cost` prints the same figures. Costs are estimates at AP
 - **[Export your data](docs/command-line.md#take-the-record-out).** Get every session as CSV, TSV or JSON.
 
 Details for each agent: [Codex, OpenCode, DeepSeek Harness](docs/agents.md#opencode-codex-and-deepseek-harness) ·
-[Cursor](docs/cursor.md) · [Hermes Agent](docs/hermes.md) ·
+[Cursor](docs/cursor.md) · [Antigravity](docs/agents.md#antigravity) · [Hermes Agent](docs/hermes.md) ·
 [Claude Code on DeepSeek](docs/agents.md#claude-code-on-deepseek) ·
 [Claude Code on OpenRouter](docs/agents.md#claude-code-on-openrouter)
 
@@ -502,13 +502,14 @@ Run [OpenCode](https://github.com/anomalyco/opencode),
 [Codex](https://developers.openai.com/codex),
 [DeepSeek Harness](https://github.com/deepseek-ai/DeepSeek-Harness),
 [Hermes Agent](https://github.com/NousResearch/hermes-agent),
-[Cursor](https://cursor.com) or
+[Cursor](https://cursor.com),
+[Antigravity](https://antigravity.google) or
 [Gemini CLI](https://github.com/google-gemini/gemini-cli) too? All are shown on
-the same screens — OpenCode, Hermes Agent and Cursor from their own databases, Codex
-and DeepSeek Harness from the transcripts they write, Gemini through the
+the same screens — OpenCode, Hermes Agent and Cursor from their own databases, Codex,
+DeepSeek Harness and Antigravity from the transcripts they write, Gemini through the
 telemetry it writes when Caprock starts it. See
 [OpenCode, Codex and DeepSeek Harness](docs/agents.md#opencode-codex-and-deepseek-harness) and
-[Hermes Agent](docs/agents.md#hermes-agent) and [Cursor](docs/agents.md#cursor) for what that covers and what it does not.
+[Hermes Agent](docs/agents.md#hermes-agent), [Cursor](docs/agents.md#cursor) and [Antigravity](docs/agents.md#antigravity) for what that covers and what it does not.
 
 Caprock starts Codex, OpenCode (1 or 2, whichever `opencode --version`
 says is installed), Gemini CLI, Hermes Agent and Cursor's `cursor-agent` sessions too: whichever of them
@@ -618,7 +619,7 @@ report says when. Details: [docs/doctor.md](docs/doctor.md).
 <details>
 <summary><b>Take the record out</b></summary>
 
-Every agent Caprock reads — Claude Code, Codex, OpenCode, Gemini CLI, DeepSeek, Hermes, Cursor —
+Every agent Caprock reads — Claude Code, Codex, OpenCode, Gemini CLI, DeepSeek, Antigravity, Hermes, Cursor —
 lands in the same tables with the same columns. `caprock export` writes one of
 them out, for a spreadsheet, a notebook or your own warehouse:
 
@@ -752,7 +753,7 @@ and the cost add up over all of them, and the rows carry each agent's own mark
 so you can still tell them apart.
 
 **Or see one at a time.** The Home screen carries
-`all / claude / opencode / gemini / codex / deepseek / hermes / cursor` in the middle of its
+`all / claude / opencode / gemini / codex / deepseek / antigravity / hermes / cursor` in the middle of its
 header, and it applies to the whole screen — today's totals, the live pulse, the
 activity feed, the projects list and the session cards all answer the same
 question. It appears only on a machine that runs more than one.

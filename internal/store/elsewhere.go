@@ -93,7 +93,7 @@ func SessionsStartedElsewhere(ctx context.Context, q Querier) ([]ElsewhereRow, e
 		SELECT session_id, native_id, agent, COALESCE(cwd, ''), COALESCE(repo_path, ''), COALESCE(project, ''),
 		       title, name, status, COALESCE(transcript_path, ''), COALESCE(last_event_at, 0)
 		  FROM sessions
-		 WHERE owned = 0 AND chat = 0 AND agent IN ('claude', '', 'codex', 'opencode', 'cursor', 'gemini')
+		 WHERE owned = 0 AND chat = 0 AND agent IN ('claude', '', 'codex', 'opencode', 'cursor', 'gemini', 'antigravity')
 		 ORDER BY last_event_at DESC`)
 	if err != nil {
 		return nil, err

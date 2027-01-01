@@ -60,7 +60,7 @@ export interface Session {
   /** Which coding agent produced this session. Absent means Claude Code,
    *  which is what every session was before OpenCode support. `claude.ai`
    *  and `chatgpt` are conversations imported from an export (ADR-074). */
-  agent?: 'claude' | 'opencode' | 'gemini' | 'codex' | 'deepseek' | 'hermes' | 'cursor' | 'claude.ai' | 'chatgpt'
+  agent?: 'claude' | 'opencode' | 'gemini' | 'codex' | 'deepseek' | 'antigravity' | 'hermes' | 'cursor' | 'claude.ai' | 'chatgpt'
   /** The agent's own id for a Codex or OpenCode session Caprock started under
    *  an id of its own — the thread or session its importer files under this
    *  one. Absent until the first message is sent, and for every other session. */
@@ -2065,6 +2065,8 @@ export interface Status {
   codex?: { sessions: number; events: number; unpriced?: number; last_poll_ms?: number }
   /** DeepSeek Harness reports the same terms; absent when DSH has no sessions. */
   deepseek?: { sessions: number; events: number; unpriced?: number; last_poll_ms?: number }
+  /** Google Antigravity's reader; absent while this computer has none of its conversations. */
+  antigravity?: { sessions: number; events: number; last_poll_ms?: number }
   /** Hermes Agent's reader (ADR-069): sessions read, events stored, turns
    *  Hermes could not price, and how many sessions ran in the background
    *  (cron, a gateway chat). Absent when there is no Hermes database. */

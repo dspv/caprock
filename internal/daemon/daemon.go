@@ -26,6 +26,7 @@ import (
 	"github.com/dspv/caprock/internal/agentcat"
 	"github.com/dspv/caprock/internal/agents"
 	"github.com/dspv/caprock/internal/alerts"
+	"github.com/dspv/caprock/internal/antigravity"
 	"github.com/dspv/caprock/internal/api"
 	"github.com/dspv/caprock/internal/board"
 	"github.com/dspv/caprock/internal/brain"
@@ -123,6 +124,9 @@ type Options struct {
 	// DeepseekDir overrides where DeepSeek Harness session transcripts are
 	// looked for. Empty means the default (~/.dsh/sessions); "off" disables it.
 	DeepseekDir string
+	// AntigravityDir overrides ~/.gemini, where Antigravity's homes are read
+	// from; "off" reads none, Orca's included.
+	AntigravityDir string
 	// HermesDB overrides where Hermes Agent's state database is looked for.
 	// Empty means Hermes's own (state.db under $HERMES_HOME, else ~/.hermes);
 	// "off" disables the import (ADR-069).
@@ -254,6 +258,8 @@ type Daemon struct {
 	// read-only file import — DSH writes a zstd JSONL transcript per session and
 	// Caprock reads it, so there is nothing to install and no config to rewrite.
 	dsIn *deepseek.Ingester
+	// agyIn reads Google Antigravity's session transcripts (.ai/31-antigravity.md).
+	agyIn *antigravity.Ingester
 	// hmIn reads Hermes Agent's state database (ADR-069), read-only. Guarded
 	// by ingMu: it starts whenever the database first appears.
 	hmIn *hermes.Ingester
@@ -1117,6 +1123,8 @@ func (d *Daemon) run(ctx context.Context) error {
 		}
 	}
 
+	d.startAntigravity(ctx)
+
 	// Hermes Agent, when this machine has it: one SQLite database with its
 	// own per-session cost, read-only, as OpenCode's is (ADR-069). Hermes
 	// creates it on its first conversation, so its absence is looked at again
@@ -1905,6 +1913,9 @@ type Status struct {
 	// Deepseek reports the DeepSeek Harness reader on the same terms, and is
 	// absent when the machine has no DSH transcripts.
 	Deepseek *deepseek.Stats `json:"deepseek,omitempty"`
+	// Antigravity reports the Antigravity reader, and is absent while this
+	// computer has none of its conversations.
+	Antigravity *antigravity.Stats `json:"antigravity,omitempty"`
 	// Hermes reports the Hermes Agent reader on the same terms, and is absent
 	// when the machine has no Hermes database (ADR-069).
 	Hermes *hermes.Stats `json:"hermes,omitempty"`
@@ -1990,6 +2001,7 @@ func (d *Daemon) status(ctx context.Context) any {
 		OpenCode:        d.openCodeStats(),
 		Codex:           d.codexStats(),
 		Deepseek:        d.deepseekStats(),
+		Antigravity:     d.antigravityStats(),
 		Hermes:          d.hermesStats(),
 		HermesAvailable: d.mgr.AgentAvailable(agents.AgentHermes),
 		Cursor:          d.cursorStats(),

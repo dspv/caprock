@@ -39,6 +39,20 @@ func localAppData(env Env) string {
 // orcaDirs: Electron's userData for the app named "orca".
 func orcaDirs(env Env) []string { return []string{filepath.Join(appData(env), "orca")} }
 
+// OrcaDirs is where Orca keeps its data on this computer, none when its
+// reading is switched off.
+func OrcaDirs(env Env) []string {
+	if env.Off[Orca] {
+		return nil
+	}
+	return orcaDirs(env)
+}
+
+func antigravityDirs(env Env) []string {
+	gemini := filepath.Join(env.Home, ".gemini")
+	return []string{filepath.Join(gemini, "antigravity"), filepath.Join(gemini, "antigravity-cli"), filepath.Join(gemini, "antigravity-ide")}
+}
+
 func claudeAppDirs(env Env) []string {
 	if env.GOOS == "linux" {
 		return nil // no Claude desktop app for Linux

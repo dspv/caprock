@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dspv/caprock/internal/antigravity"
 	"github.com/dspv/caprock/internal/api"
 	"github.com/dspv/caprock/internal/bus"
 	"github.com/dspv/caprock/internal/codex"
@@ -148,6 +149,13 @@ func readers(dataDir string, st *store.Store, rec *rollup.Recorder, log *slog.Lo
 				return in.Run(ctx)
 			}})
 		}
+	}
+	if homes := antigravity.Homes(antigravity.Dir(), nil); len(homes) > 0 {
+		in := antigravity.NewIngester(func() []string { return homes }, rec, log, every)
+		out = append(out, reader{"antigravity", func(ctx context.Context, first func()) error {
+			in.FirstRead = first
+			return in.Run(ctx)
+		}})
 	}
 	if p := opencode.DBPath(); p != "" {
 		if db, err := opencode.Open(p); err == nil {

@@ -179,6 +179,7 @@ export function agentDisplayName(agent?: string): string {
     case 'opencode': return 'OpenCode'
     case 'gemini': return 'Gemini'
     case 'deepseek': return 'DeepSeek'
+    case 'antigravity': return 'Antigravity'
     case 'hermes': return 'Hermes'
     case 'cursor': return 'Cursor'
     default: return 'The agent'

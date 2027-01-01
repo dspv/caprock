@@ -52,6 +52,9 @@ var agentGaps = map[string]map[string]string{
 	"gemini": {GapCacheWrite: "cache writes"},
 	// internal/deepseek: CacheWrite is 0, "DSH reports no cache-write split".
 	"deepseek": {GapCacheWrite: "cache writes"},
+	// internal/antigravity: a record has input, cache read and output tokens
+	// in some versions and none in others; never a cache write.
+	"antigravity": {GapCacheWrite: "cache writes"},
 	// internal/hermes: usage is Hermes's running total per session,
 	// stored as differences, never one request's size.
 	"hermes": {GapContext: "each request's tokens"},
@@ -88,6 +91,15 @@ func Gaps(agent string, f SessionFacts) map[string]string {
 	for k, what := range agentGaps[agent] {
 		out[k] = DoesntRecord(label, what)
 	}
+	if agent == "antigravity" && f.Tokens == 0 {
+		// Without token counts there is nothing to read a cache or a price
+		// from either.
+		return map[string]string{
+			GapTokens: DoesntRecord(label, "token counts"),
+			GapCache:  DoesntRecord(label, "cache reads or writes"),
+			GapCost:   DoesntRecord(label, "what a chat costs"),
+		}
+	}
 	if agent == "cursor" {
 		// A cursor-agent chat is seen through Cursor's hooks, and no hook
 		// carries usage; an editor chat has tokens from its database.
@@ -119,6 +131,8 @@ func gapLabel(agent string) string {
 		return "Gemini"
 	case "deepseek":
 		return "DeepSeek"
+	case "antigravity":
+		return "Antigravity"
 	case "hermes":
 		return "Hermes"
 	case "opencode":

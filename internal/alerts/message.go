@@ -182,6 +182,8 @@ func Mark(agent string) string {
 		return "🔵"
 	case "deepseek":
 		return "🐋"
+	case "antigravity":
+		return "🪐"
 	case "grok":
 		return "⬛"
 	case "hermes":
