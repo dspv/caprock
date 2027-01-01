@@ -79,6 +79,12 @@ Percentages are deliberately coarse — they answer "is this track started, half
 
 ## Log
 
+### 2027-01-01 — 0.255.0: a current Orca, Antigravity, and your own API for 2nd Brain
+
+One user's bug report, taken whole. Sessions run in a current Orca are found again, from the SQLite stores it moved to (#1653). Google Antigravity's sessions are read (#1655). 2nd Brain can read with the user's own OpenAI-compatible API ([ADR-138](08-decisions.md), #1656). The *Continue in…* brief names the earlier session, so an agent connected to Caprock can read more of it (#1654); the same conversation still cannot move between agents. Grok under the name `cursor-agent` is no longer taken for Cursor (#1652).
+
+Orca and Antigravity are read from what Orca's source says of their formats, with made-up data; neither was tried on a live install. The own API was tried against a stand-in server, not a real provider.
+
 ### 2026-12-30 — 0.254.1: a notification's click opens the session's tab
 
 A fix out of band, reported by the owner minutes after it happened. A click on a notification of a finished turn opened the Dashboard's page of that session, because the click event only knew the tabs of sessions in the inbox. It now opens the tab as a row on Home does. The macOS log of that click shows the app received it; the fix itself is tested in the page's tests, not by a click on a real notification.

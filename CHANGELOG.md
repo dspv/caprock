@@ -12,6 +12,38 @@ assembled into a version section here by `scripts/changelog.py` when a release i
 cut; `scripts/changelog.py preview` prints that section now. The format is in
 `changes/README.md`.
 
+## [0.255.0] - 2027-01-01
+
+### Added
+
+- **2nd Brain:** it can read your sessions with your own API instead of your
+  coding plan. In Settings → 2nd Brain → *Read with*, choose *Your own API* and
+  give an OpenAI-compatible address (DeepSeek, OpenRouter, a model server on
+  your computer), a model and a key. Caprock checks at once that it answers.
+  Auto never picks it, and the daily token limit holds there too.
+- **agents:** Google Antigravity sessions are in Caprock: those of its CLI, its
+  IDE and app, and the ones Orca runs. Prompts, replies and tool calls show
+  beside your other agents', in search and in 2nd Brain. Tokens and cost show
+  when Antigravity wrote them, and never as a guess.
+
+### Changed
+
+- **sessions:** the summary *Continue in…* starts another agent with now names
+  the earlier session, so an agent connected to Caprock can read more of what
+  was said there instead of only its last passage.
+
+### Fixed
+
+- **agents:** a computer with the new Grok Build CLI and no Cursor CLI no
+  longer shows Cursor as installed. Grok's installer puts its own program
+  under the name `cursor-agent` when that name is free, and Caprock took it
+  for Cursor's.
+- **other apps:** sessions you ran in a current Orca are found again. Orca now
+  keeps its tabs, workspaces and projects in a database instead of the file
+  Caprock read, so Caprock showed none of them, or an old list. Orca's own
+  chats are found too: a chat that went from one agent to another shows each
+  agent's session under the chat's name.
+
 ## [0.254.1] - 2026-12-30
 
 ### Changed
