@@ -1,11 +1,12 @@
 {
   "schema": 1,
-  "version": "2026-12-22.2",
+  "version": "2027-01-01.1",
   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
-  "fetched_at": "2026-12-22",
+  "fetched_at": "2027-01-01",
   "currency": "USD",
   "unit": "per_million_tokens",
   "notes": [
+    "2027-01-01.1 was prepared by the pricing-watch job and checked by the person who merged it. Pages read on 2027-01-01; input / 5m cache write / 1h cache write / cache read / output per 1M. cursor-grok-5-beta from https://cursor.com/docs/models: $1/$0/$0/$0.10/$3; the context window is not stated, so 0. cursor-grok-5-beta-576k from https://cursor.com/docs/models: $2/$0/$0/$0.20/$6; the context window is not stated, so 0. No correction for a new row: its turns were unpriced, not mispriced (PriceUnpriced). gemini-3.8-flash from https://ai.google.dev/gemini-api/docs/pricing.md.txt: $1.50/$0/$0/$0.15/$7.50 until 2026-12-31, then $0.75/$0/$0/$0.075/$3.75; 2027-01-01 is the first daily read that showed it. gemini-3.6-flash from https://ai.google.dev/gemini-api/docs/pricing.md.txt: $1.50/$0/$0/$0.15/$7.50 until 2026-12-31, then $0.75/$0/$0/$0.075/$3.75; 2027-01-01 is the first daily read that showed it.",
     "2026-12-22.2 acts on the pricing-watch issue (#1478) of 2026-12-22. kimi-k3.2-flash read from https://platform.kimi.ai/docs/pricing/chat on 2026-12-22 (the K3 table, rendered by the page's script), input / output / cached input / 5-minute write / 1-hour write per 1M: $0.30/$1.20/$0.006/$0.30/$0.60. The page says the model \"isn\u2019t available on the Kimi API Platform yet\" and to contact sales for access, but lists its price, and \"All K3 series models support a 1,048,576-token context window\". No correction: the id matched no row, so its turns were unpriced, not mispriced, and are priced on the next start (PriceUnpriced).",
     "2026-12-22.1 adds claude-opus-5-6 and claude-sonnet-5-6, read from https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-22. Base input / 5m cache write / 1h cache write / cache hit / output per 1M: Claude Opus 5.6 $4/$5/$8/$0.20/$20 and Claude Sonnet 5.6 $2/$2.50/$4/$0.10/$10, the same figures as Opus 5.5 and Sonnet 5.5. The page's footnote 2 prices cache hits on Opus 5.6, Opus 5.5, Sonnet 5.6 and Sonnet 5.5 at 0.05x the base input price. Claude 4.6 and later models other than Haiku 5.5 get the full 1M context window at standard pricing, so neither row has tiers. OpenRouter lists anthropic/claude-opus-5.6 and anthropic/claude-sonnet-5.6 at the same prices (https://openrouter.ai/api/v1/models, read 2026-12-22). No correction: since 2026-11-17.1 the exact-id matcher has not priced claude-opus-5-6 as claude-opus-5, so their turns were unpriced, not mispriced, and are priced on the next start (PriceUnpriced).",
     "2026-12-20.1 acts on the pricing-watch issue (#1415) of 2026-12-19. minimax-m4-highspeed read from https://platform.minimax.io/docs/guides/pricing-paygo.md on 2026-12-20: $1.60 input, $0.10 cache read, $6.20 output per 1M, twice minimax-m4; the page lists no cache write, so the write columns equal input as on the other MiniMax rows, and the US Hosting price (1.5x, by partners) is not modelled, because the transcript does not say which endpoint served a turn. Its context window is not stated on that page, so 0. gemini-helium read from https://ai.google.dev/gemini-api/docs/pricing.md.txt on 2026-12-20, Standard paid tier: $1.50 input, $0.075 context caching, $7.50 output per 1M, with a unified 1M-token (1,048,576) context window on its model page https://ai.google.dev/gemini-api/docs/models/gemini-helium.md.txt, same date; no cache write is billed now, so those columns are 0 as on the other Gemini rows. deepseek-flash does not change: the $0.30/$0.006/$1.20 the issue took from MiniMax's page is DeepSeek's peak-hours rate, and https://api-docs.deepseek.com/quick_start/pricing.md, same date, still lists $0.15/$0.003/$0.60 off-peak, the rate the row carries. No correction: both models' turns were unpriced, not mispriced.",
@@ -127,6 +128,16 @@
       "model": "gpt-5.6-sol",
       "from": "2026-12-01",
       "reason": "OpenAI's promotional $4/$20 ended on 2026-11-30 and the price is $5/$30 from 2026-12-01; until 2026-12-08.1 the table priced those turns at the promotional rate."
+    },
+    {
+      "model": "gemini-3.8-flash",
+      "from": "2027-01-01",
+      "reason": "The vendor's page showed $0.75/$0/$0/$0.075/$3.75 instead of $1.50/$0/$0/$0.15/$7.50 from 2027-01-01; earlier tables priced those turns at the old figures."
+    },
+    {
+      "model": "gemini-3.6-flash",
+      "from": "2027-01-01",
+      "reason": "The vendor's page showed $0.75/$0/$0/$0.075/$3.75 instead of $1.50/$0/$0/$0.15/$7.50 from 2027-01-01; earlier tables priced those turns at the old figures."
     }
   ],
   "models": [
@@ -662,6 +673,17 @@
       "cache_write_1h": 0.0,
       "cache_read": 0.15,
       "output": 7.5,
+      "context_window": 1048576,
+      "until": "2026-12-31"
+    },
+    {
+      "id": "gemini-3.8-flash",
+      "display": "Gemini 3.8 Flash",
+      "input": 0.75,
+      "cache_write_5m": 0.0,
+      "cache_write_1h": 0.0,
+      "cache_read": 0.075,
+      "output": 3.75,
       "context_window": 1048576
     },
     {
@@ -704,6 +726,17 @@
       "cache_write_1h": 0.0,
       "cache_read": 0.15,
       "output": 7.5,
+      "context_window": 1048576,
+      "until": "2026-12-31"
+    },
+    {
+      "id": "gemini-3.6-flash",
+      "display": "Gemini 3.6 Flash",
+      "input": 0.75,
+      "cache_write_5m": 0.0,
+      "cache_write_1h": 0.0,
+      "cache_read": 0.075,
+      "output": 3.75,
       "context_window": 1048576
     },
     {
@@ -1247,6 +1280,26 @@
       "cache_write_1h": 0.0,
       "cache_read": 0.2,
       "output": 2.5,
+      "context_window": 0
+    },
+    {
+      "id": "cursor-grok-5-beta-576k",
+      "display": "Grok 5 Beta 576k",
+      "input": 2.0,
+      "cache_write_5m": 0.0,
+      "cache_write_1h": 0.0,
+      "cache_read": 0.2,
+      "output": 6.0,
+      "context_window": 0
+    },
+    {
+      "id": "cursor-grok-5-beta",
+      "display": "Grok 5 Beta",
+      "input": 1.0,
+      "cache_write_5m": 0.0,
+      "cache_write_1h": 0.0,
+      "cache_read": 0.1,
+      "output": 3.0,
       "context_window": 0
     },
     {
