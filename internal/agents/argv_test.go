@@ -65,7 +65,7 @@ func TestCodexStartsItsTUIWithItsOwnFlags(t *testing.T) {
 
 func TestCodexPermissionModes(t *testing.T) {
 	for mode, want := range map[string][]string{
-		"acceptEdits":       {"--sandbox", "workspace-write", "--ask-for-approval", "on-request"},
+		"acceptEdits":       {"--sandbox", "workspace-write", "--ask-for-approval", "on-request", "-c", `approvals_reviewer="user"`},
 		"plan":              {"--sandbox", "read-only", "--ask-for-approval", "on-request"},
 		"bypassPermissions": {"--dangerously-bypass-approvals-and-sandbox"},
 		"dontAsk":           nil,
