@@ -1,0 +1,21 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Caprock",
+  "description": "Free, open-source desktop app for macOS, Windows and Linux that runs Claude Code, Codex, OpenCode, Gemini CLI, Cursor and other coding agents side by side, with their sessions, limits and estimated cost per project and pull request. Caprock Teams is its self-hosted dashboard for a team's usage and cost.",
+  "folders": ["docs"],
+  "excludeFiles": [
+    "CHANGELOG.md",
+    "CODE_OF_CONDUCT.md",
+    "RELEASING.md",
+    "app-window-footprint-2026-10-19.md",
+    "contributing-with-ai.md",
+    "mail-oauth.md",
+    "migration-audit.md",
+    "resource-usage-audit-2026-10-18.md"
+  ],
+  "rules": [
+    "The Caprock app is free for one person with every feature, Apache-2.0, no licence key. It has no Premium plan; text that mentions one is out of date. Optional cloud services have their own plans.",
+    "Caprock Teams is a separate commercial server that a company runs itself. It is free for up to 5 developers. Current prices: https://caprock.dev/pricing/",
+    "Costs shown by Caprock are estimates at API list prices, not a bill. On a subscription they are what the same work would cost through the API."
+  ]
+}

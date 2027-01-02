@@ -296,8 +296,10 @@ func codexLaunch(in launchInput) (launch, error) {
 func codexPermissions(mode string) []string {
 	switch mode {
 	case "acceptEdits":
-		// Edits inside the workspace without asking; anything else asks.
-		return []string{"--sandbox", "workspace-write", "--ask-for-approval", "on-request"}
+		// Edits inside the workspace without asking; anything else asks the
+		// person. Since Codex 0.180.0 an unset reviewer means a second model
+		// answers here (openai/codex #68884), so the reviewer is named.
+		return []string{"--sandbox", "workspace-write", "--ask-for-approval", "on-request", "-c", `approvals_reviewer="user"`}
 	case "plan":
 		// Reads, changes nothing.
 		return []string{"--sandbox", "read-only", "--ask-for-approval", "on-request"}
