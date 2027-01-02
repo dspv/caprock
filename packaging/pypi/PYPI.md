@@ -72,7 +72,7 @@ Your sessions stay on your computer. Caprock needs no account and has no telemet
 
 ## For teams
 
-[Caprock Teams](https://caprock.dev/teams/) is a self-hosted dashboard of what a team's coding agents cost, by repository
+[Caprock Teams](https://caprock.dev/teams/?ref=teams-pypi) is a self-hosted dashboard of what a team's coding agents cost, by repository
 and merged pull request. It is free for up to 5 developers. The server is a commercial product, not open source.
 
 ## Coming from version 0.3 or older?
